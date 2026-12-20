@@ -1,7 +1,5 @@
 #include "ekf.h"
-#include "imu_geom.h"
-
-#include <math.h>
+#include "math/angle.h"
 
 void ekf_init(ekf_t *e, float omega0) {
     mat_zero(&e->x, ST_DIM, 1);
@@ -58,83 +56,78 @@ void ekf_predict(ekf_t *e, float dt) {
 
     /* Jacobian F of the transition. */
     mat_t *F = &e->scratch.F, *FP = &e->scratch.FP, *FPFt = &e->scratch.FPFt;
-    mat_t *Q = &e->scratch.Q;
     mat_identity(F, ST_DIM);
     mat_set(F, ST_THETA, ST_OMEGA, dt);
     mat_set(F, ST_THETA, ST_ALPHA, 0.5f * dt * dt);
     mat_set(F, ST_OMEGA, ST_ALPHA, dt);
 
-    /* P = F P F^T + Q */
+    /* P = F P F^T + Q, with diagonal Q folded in */
     mat_mul(FP, F, &e->P);
     mat_mul_transpose(FPFt, FP, F);
-
-    mat_zero(Q, ST_DIM, ST_DIM);
-    mat_set(Q, ST_THETA, ST_THETA, e->q_theta * dt);
-    mat_set(Q, ST_OMEGA, ST_OMEGA, e->q_omega * dt);
-    mat_set(Q, ST_ALPHA, ST_ALPHA, e->q_alpha * dt);
-
-    mat_add(&e->P, FPFt, Q);
+    e->P = *FPFt;
+    mat_set(&e->P, ST_THETA, ST_THETA, mat_get(&e->P, ST_THETA, ST_THETA) + e->q_theta * dt);
+    mat_set(&e->P, ST_OMEGA, ST_OMEGA, mat_get(&e->P, ST_OMEGA, ST_OMEGA) + e->q_omega * dt);
+    mat_set(&e->P, ST_ALPHA, ST_ALPHA, mat_get(&e->P, ST_ALPHA, ST_ALPHA) + e->q_alpha * dt);
     mat_symmetrize(&e->P);
 }
 
 void ekf_update(ekf_t *e, const mat_t *z) {
-    /* Predicted measurement and Jacobian at the current state. */
     mat_t *h = &e->scratch.h, *H = &e->scratch.H;
     meas_predict(&e->x, h);
     meas_jacobian(&e->x, H);
 
-    /* Innovation y = z - h. */
-    mat_t *y = &e->scratch.y;
-    mat_sub(y, z, h);
-
-    /* Measurement noise R (diagonal), with saturation inflation. */
     bool sat[MEAS_DIM];
     meas_saturation_flags(z, sat);
 
-    mat_t *R = &e->scratch.R;
-    mat_zero(R, MEAS_DIM, MEAS_DIM);
+    /* R is diagonal, so the rows are independent. Fuse them one scalar
+     * Kalman step at a time instead of building and inverting a 7x7 S.
+     * The linearisation stays at the tick's starting state, as in the
+     * batched update. */
+    float x0[ST_DIM];
+    for (int j = 0; j < ST_DIM; j++) x0[j] = mat_get(&e->x, j, 0);
+
+    mat_t *A = &e->scratch.A, *AP = &e->scratch.AP;
+    mat_t *term1 = &e->scratch.term1, *term2 = &e->scratch.term2;
     for (int i = 0; i < MEAS_DIM; i++) {
-        float base = (i == MEAS_A_GYRO) ? e->r_gyro : e->r_accel;
-        if (sat[i]) base *= e->sat_inflation;
-        mat_set(R, i, i, base);
+        float r = (i == MEAS_A_GYRO) ? e->r_gyro : e->r_accel;
+        if (sat[i]) r *= e->sat_inflation;
+
+        /* p = P h_i^T, s = h_i p + r */
+        float p[ST_DIM];
+        for (int j = 0; j < ST_DIM; j++) {
+            p[j] = mat_get(&e->P, j, 0) * mat_get(H, i, 0) +
+                   mat_get(&e->P, j, 1) * mat_get(H, i, 1) +
+                   mat_get(&e->P, j, 2) * mat_get(H, i, 2);
+        }
+        float s = mat_get(H, i, 0) * p[0] + mat_get(H, i, 1) * p[1] +
+                  mat_get(H, i, 2) * p[2] + r;
+        if (s < 1e-12f) continue;  /* degenerate row */
+
+        /* innovation: z_i - h_i(x0), corrected for rows already applied */
+        float err = mat_get(z, i, 0) - mat_get(h, i, 0);
+        for (int j = 0; j < ST_DIM; j++) {
+            err -= mat_get(H, i, j) * (mat_get(&e->x, j, 0) - x0[j]);
+        }
+        float k[ST_DIM];
+        for (int j = 0; j < ST_DIM; j++) {
+            k[j] = p[j] / s;
+            mat_set(&e->x, j, 0, mat_get(&e->x, j, 0) + k[j] * err);
+        }
+
+        /* Joseph form: P = A P A^T + k r k^T, A = I - k h_i. Keeps P
+         * positive-definite under float32. */
+        mat_identity(A, ST_DIM);
+        for (int j = 0; j < ST_DIM; j++)
+            for (int c = 0; c < ST_DIM; c++)
+                mat_set(A, j, c, mat_get(A, j, c) - k[j] * mat_get(H, i, c));
+        mat_mul(AP, A, &e->P);
+        mat_mul_transpose(term1, AP, A);
+        mat_zero(term2, ST_DIM, ST_DIM);
+        for (int j = 0; j < ST_DIM; j++)
+            for (int c = 0; c < ST_DIM; c++)
+                mat_set(term2, j, c, k[j] * r * k[c]);
+        mat_add(&e->P, term1, term2);
     }
-
-    /* S = H P H^T + R */
-    mat_t *HP = &e->scratch.HP, *S = &e->scratch.S;
-    mat_mul(HP, H, &e->P);
-    mat_mul_transpose(S, HP, H);
-    mat_add(S, S, R);
-
-    /* K = P H^T S^-1 */
-    mat_t *Sinv = &e->scratch.Sinv;
-    if (!mat_invert(Sinv, S)) return;  /* skip update if degenerate */
-
-    mat_t *Ht = &e->scratch.Ht, *PHt = &e->scratch.PHt, *K = &e->scratch.K;
-    mat_transpose(Ht, H);
-    mat_mul(PHt, &e->P, Ht);
-    mat_mul(K, PHt, Sinv);
-
-    /* x += K y */
-    mat_t *Ky = &e->scratch.Ky;
-    mat_mul(Ky, K, y);
-    mat_add(&e->x, &e->x, Ky);
-
-    /* Joseph form: P = (I - KH) P (I - KH)^T + K R K^T
-     * Numerically robust; keeps P positive-definite under float32. */
-    mat_t *KH = &e->scratch.KH, *ImKH = &e->scratch.ImKH, *I = &e->scratch.I;
-    mat_mul(KH, K, H);
-    mat_identity(I, ST_DIM);
-    mat_sub(ImKH, I, KH);
-
-    mat_t *tmp = &e->scratch.tmp, *term1 = &e->scratch.term1;
-    mat_mul(tmp, ImKH, &e->P);
-    mat_mul_transpose(term1, tmp, ImKH);
-
-    mat_t *KR = &e->scratch.KR, *term2 = &e->scratch.term2;
-    mat_mul(KR, K, R);
-    mat_mul_transpose(term2, KR, K);
-
-    mat_add(&e->P, term1, term2);
     mat_symmetrize(&e->P);
 }
 
@@ -144,57 +137,4 @@ float ekf_alpha(const ekf_t *e) { return mat_get(&e->x, ST_ALPHA, 0); }
 
 float ekf_heading_wrapped(const ekf_t *e) {
     return wrap_0_2pi(ekf_theta(e));
-}
-
-void ekf_update_heading(ekf_t *e, float theta_meas, float r_theta) {
-    /* Scalar measurement: z = theta_meas, h(x) = x[ST_THETA].
-     * H = [1, 0, 0], so this simplifies to a 1D Kalman update
-     * on the theta state. We still use Joseph form for robustness. */
-    float theta = mat_get(&e->x, ST_THETA, 0);
-
-    /* Innovation with angle wrapping. */
-    float y = theta_meas - theta;
-    float two_pi = 2.0f * (float)M_PI;
-    while (y > (float)M_PI)  y -= two_pi;
-    while (y < -(float)M_PI) y += two_pi;
-
-    /* S = P[0,0] + R */
-    float p_tt = mat_get(&e->P, ST_THETA, ST_THETA);
-    float s = p_tt + r_theta;
-    if (s < 1e-12f) return;
-
-    /* K = P[:,0] / S (column vector). */
-    float k[ST_DIM];
-    for (int i = 0; i < ST_DIM; i++)
-        k[i] = mat_get(&e->P, i, ST_THETA) / s;
-
-    /* x += K * y */
-    for (int i = 0; i < ST_DIM; i++)
-        mat_set(&e->x, i, 0, mat_get(&e->x, i, 0) + k[i] * y);
-
-    /* Wrap theta back into [0, 2*pi). */
-    mat_set(&e->x, ST_THETA, 0,
-            wrap_0_2pi(mat_get(&e->x, ST_THETA, 0)));
-
-    /* Joseph form: P = (I - KH) P (I - KH)^T + K R K^T
-     * With H = [1,0,0], (I-KH) is identity minus first column scaled by k. */
-    mat_t *ImKH = &e->scratch.ImKH;
-    mat_identity(ImKH, ST_DIM);
-    for (int i = 0; i < ST_DIM; i++)
-        mat_set(ImKH, i, ST_THETA,
-                mat_get(ImKH, i, ST_THETA) - k[i]);
-
-    mat_t *tmp = &e->scratch.tmp, *term1 = &e->scratch.term1;
-    mat_mul(tmp, ImKH, &e->P);
-    mat_mul_transpose(term1, tmp, ImKH);
-
-    /* K R K^T */
-    mat_t *term2 = &e->scratch.term2;
-    mat_zero(term2, ST_DIM, ST_DIM);
-    for (int i = 0; i < ST_DIM; i++)
-        for (int j = 0; j < ST_DIM; j++)
-            mat_set(term2, i, j, k[i] * r_theta * k[j]);
-
-    mat_add(&e->P, term1, term2);
-    mat_symmetrize(&e->P);
 }

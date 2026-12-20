@@ -23,7 +23,6 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "app/control_loop.h"   /* drive_mode_t */
 
 /* Sticks (analog). Translation is the right stick; no throttle channel. */
 #define RC_CH_STICK_X    3   /* ch4: right X -> drift vector x (left/right) */
@@ -35,19 +34,8 @@
 #define RC_CH_MODE       7   /* ch8:  3-pos mode (STOP / SPIN / DRIFT)      */
 #define RC_CH_ATTACK     9   /* ch10: momentary attack button              */
 
-/* Spin power preset used whenever armed (no throttle stick), matching the
- * sim's "SPEED_HIGH while armed" behavior. */
-#define RC_SPEED_ARMED   SPEED_HIGH
-
 /* Position thresholds on the CRSF 172..1811 scale (center 992). */
 #define RC_SW_LOW    640
 #define RC_SW_HIGH   1360
 
 static inline bool rc_switch_high(uint16_t v) { return v > RC_SW_HIGH; }
-
-/* 3-position switch -> drive mode. Low=STOP, mid=SPIN, high=DRIFT. */
-static inline drive_mode_t rc_mode(uint16_t v) {
-    if (v < RC_SW_LOW)  return DRIVE_MODE_STOP;
-    if (v > RC_SW_HIGH) return DRIVE_MODE_DRIFT;
-    return DRIVE_MODE_SPIN;
-}

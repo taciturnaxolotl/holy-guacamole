@@ -1,7 +1,7 @@
 /*
  * Interactive SITL test-drive harness.
  *
- * Runs the EXACT estimation + control code (app_sensor_tick_si +
+ * Runs the EXACT estimation + control code (heading_ekf_step +
  * app_control_tick) against the Box2D plant, closing the loop, and
  * renders a top-down view so you can drive the robot and watch how the
  * EKF heading estimate tracks (or lags) the true heading.
@@ -21,9 +21,11 @@
 #include "raylib.h"
 
 #include "math/linalg.h"
+#include "math/angle.h"
 #include "estimation/ekf.h"
 #include "estimation/meas_model.h"
 #include "estimation/imu_geom.h"
+#include "estimation/heading_ekf.h"
 #include "app/control_loop.h"
 #include "zorro_input.h"
 #include "plant.h"
@@ -82,10 +84,8 @@ int main(void) {
         if (z.sc_switch < -0.5f) {
             mode = DRIVE_MODE_STOP;
         } else if (z.sc_switch > 0.5f) {
-            cfg.drift_enabled = true;
             mode = DRIVE_MODE_DRIFT;
         } else {
-            cfg.drift_enabled = false;
             mode = DRIVE_MODE_SPIN;
         }
 
@@ -107,7 +107,6 @@ int main(void) {
         cmd.mode = mode;
         cmd.speed = SPEED_HIGH;   /* always max when armed */
         cmd.attack = attack;
-        cmd.spin_cw = true;       /* default CW */
         cmd.base = base;
         cmd.stick_x = stick_x;
         cmd.stick_y = stick_y;
@@ -121,7 +120,7 @@ int main(void) {
             mat_t z;
             plant_read_imu(plant, &z, TICK_DT);
             last_z = z;
-            est = app_sensor_tick_si(&ekf, &z, TICK_DT);
+            est = heading_ekf_step(&ekf, &z, TICK_DT);
             motors = app_control_tick(&cfg, &cmd, &est, TICK_DT);
             plant_step(plant, motors.throttle_a, motors.throttle_b, TICK_DT);
             accumulator -= TICK_DT;
@@ -214,7 +213,7 @@ int main(void) {
         const char *mode_str = mode == DRIVE_MODE_STOP ? "OFF" :
                                mode == DRIVE_MODE_SPIN ? "SPIN" : "DRIFT";
         Color mode_col = mode == DRIVE_MODE_STOP ? RED :
-                         cfg.drift_enabled ? (Color){120, 240, 140, 255} : YELLOW;
+                         mode == DRIVE_MODE_DRIFT ? (Color){120, 240, 140, 255} : YELLOW;
         DrawText(TextFormat("%s   %s%s   armed=%d",
                             mode_str,
                             attack ? "[ATTACK] " : "",

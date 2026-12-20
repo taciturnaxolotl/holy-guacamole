@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * Heading estimator output, shared across all sensor sources and consumers.
+ * Heading estimator output, shared across the estimator and control loop.
  */
 
 typedef struct {

@@ -56,13 +56,8 @@ static uint8_t decode_gcr_nibble(uint8_t gcr) {
 }
 
 static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
-    tel->reads++;
-
     /* Telemetry must start with a 0 bit */
-    if (raw & 0x8000000000000000ULL) {
-        tel->errors++;
-        return false;
-    }
+    if (raw & 0x8000000000000000ULL) return false;
 
     /* Run-length decode GCR from raw sampled bits */
     uint32_t gcr_result = 0;
@@ -81,10 +76,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
             consecutive = 1;
         } else {
             consecutive++;
-            if (consecutive > 16) {
-                tel->errors++;
-                return false;
-            }
+            if (consecutive > 16) return false;
         }
     }
 
@@ -94,10 +86,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     if (current) gcr_result |= gcr_set_bits[len];
     bits_found += len;
 
-    if (bits_found < 21) {
-        tel->errors++;
-        return false;
-    }
+    if (bits_found < 21) return false;
 
     /* Trim to 21 MSB */
     gcr_result >>= (bits_found - 21);
@@ -110,10 +99,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     for (int i = 0; i < 4; i++) {
         uint8_t quintet = (gcr_result >> (15 - i * 5)) & 0x1F;
         uint8_t nibble = decode_gcr_nibble(quintet);
-        if (nibble == 0xFF) {
-            tel->errors++;
-            return false;
-        }
+        if (nibble == 0xFF) return false;
         result = (result << 4) | nibble;
     }
 
@@ -121,37 +107,13 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     uint8_t recv_crc = result & 0x0F;
     result >>= 4;
     uint8_t calc_crc = (~(result ^ (result >> 4) ^ (result >> 8))) & 0x0F;
-    if (recv_crc != calc_crc) {
-        tel->errors++;
-        return false;
-    }
+    if (recv_crc != calc_crc) return false;
 
-    /* Parse eRPM or extended telemetry */
-    if (result & 0x100) {
-        /* eRPM period */
-        uint32_t period_base = result & 0x1FF;
-        uint32_t shift = (result >> 9) & 0x07;
-        tel->erpm_period_us = period_base << shift;
-        if (tel->erpm_period_us > 0) {
-            tel->rpm = 60000000UL / (tel->erpm_period_us * MOTOR_POLE_PAIRS);
-        }
-    } else {
-        /* Extended telemetry */
-        uint8_t type = (result >> 8) & 0xFF;
-        uint8_t value = result & 0xFF;
-        switch (type) {
-            case DSHOT_EXT_TELE_TEMP:
-                tel->temperature_c = value;
-                break;
-            case DSHOT_EXT_TELE_VOLTAGE:
-                tel->voltage_cv = (uint16_t)value * 25;
-                break;
-            case DSHOT_EXT_TELE_CURRENT:
-                tel->current_a = value;
-                break;
-        }
-    }
-
+    /* Only eRPM frames are used; extended telemetry frames are ignored. */
+    if (!(result & 0x100)) return false;
+    uint32_t period_us = (result & 0x1FF) << ((result >> 9) & 0x07);
+    if (period_us == 0) return false;
+    tel->rpm = 60000000UL / (period_us * MOTOR_POLE_PAIRS);
     return true;
 }
 

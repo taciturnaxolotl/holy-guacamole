@@ -4,9 +4,8 @@
 #include "hardware/uart.h"
 #include "pico/stdlib.h"
 
-/* CRSF frame types */
+/* CRSF frame type */
 #define CRSF_TYPE_RC_CHANNELS   0x16
-#define CRSF_TYPE_LINK_STATS    0x14
 
 /* CRSF sync byte */
 #define CRSF_SYNC               0xC8
@@ -63,11 +62,6 @@ static void parse_rc_channels(const uint8_t *payload, uint8_t payload_len, crsf_
     state->last_frame_ms = to_ms_since_boot(get_absolute_time());
 }
 
-static void parse_link_stats(const uint8_t *payload, crsf_state_t *state) {
-    state->rssi_dbm = -(int8_t)payload[0];
-    state->link_quality = payload[1];
-}
-
 static void process_frame(const uint8_t *frame, uint8_t len, crsf_state_t *state) {
     /* frame[0] = type, frame[1..len-2] = payload, frame[len-1] = CRC */
     if (len < 2) return;
@@ -83,9 +77,6 @@ static void process_frame(const uint8_t *frame, uint8_t len, crsf_state_t *state
     switch (type) {
         case CRSF_TYPE_RC_CHANNELS:
             if (payload_len == 22) parse_rc_channels(payload, payload_len, state);
-            break;
-        case CRSF_TYPE_LINK_STATS:
-            if (payload_len >= 2) parse_link_stats(payload, state);
             break;
     }
 }

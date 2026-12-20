@@ -42,8 +42,3 @@ bool battery_ok(void);
  * last battery_update(). */
 bool battery_low(void);
 
-/* Current filtered pack voltage in volts. */
-float battery_voltage(void);
-
-/* Current filtered per-cell voltage in volts. */
-float battery_cell_voltage(void);

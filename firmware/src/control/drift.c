@@ -1,18 +1,13 @@
 #include "drift.h"
 
+#include "math/angle.h"
+
 #include <math.h>
 
 static float clamp01(float v) {
     if (v < 0.0f) return 0.0f;
     if (v > 1.0f) return 1.0f;
     return v;
-}
-
-/* Wrap angle difference into [-pi, pi]. */
-static float wrap_diff(float a) {
-    while (a > (float)M_PI)  a -= 2.0f * (float)M_PI;
-    while (a < -(float)M_PI) a += 2.0f * (float)M_PI;
-    return a;
 }
 
 static drift_throttles_t drift_sinusoidal(float theta, float base,
@@ -34,7 +29,7 @@ static drift_throttles_t drift_square(float theta, float base,
      * aligns the tangent force with the commanded direction (same as
      * sinusoidal). Braking window at transitions is handled by AM32's
      * internal ramping; we just switch which motor is boosted. */
-    float diff = wrap_diff(theta - phi - (float)M_PI / 2.0f);
+    float diff = wrap_pi(theta - phi - (float)M_PI / 2.0f);
     drift_throttles_t out;
     if (diff >= 0.0f) {
         /* Heading in the "A boost" half */

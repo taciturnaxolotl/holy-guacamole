@@ -45,15 +45,6 @@
  * so both use the same boundary. */
 #define SATURATION_FRAC 0.98f
 
-/* Wrap angle into [0, 2*pi). Single canonical implementation to prevent
- * drift between EKF, plant, and visualization. */
-static inline float wrap_0_2pi(float a) {
-    float two_pi = 2.0f * (float)M_PI;
-    a = fmodf(a, two_pi);
-    if (a < 0.0f) a += two_pi;
-    return a;
-}
-
 typedef struct {
     float radius_m;    /* distance from rotation centre */
     float angle_rad;   /* bearing of the chip from the rotation centre, CCW from

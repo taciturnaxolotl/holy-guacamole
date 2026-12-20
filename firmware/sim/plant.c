@@ -1,6 +1,7 @@
 #include "plant.h"
 #include "imu_synth.h"
 #include "estimation/imu_geom.h"
+#include "math/angle.h"
 
 #include <stdlib.h>
 #include <math.h>

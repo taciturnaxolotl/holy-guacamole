@@ -1,12 +1,6 @@
 #include "control_loop.h"
 
-#include "math/linalg.h"
 #include "control/pid.h"
-
-#if defined(SENSOR_SOURCE_IMU_EKF)
-#include "estimation/imu_convert.h"
-#include "estimation/accel_cal.h"
-#endif
 
 /* PID state is module-level runtime state, not config. This keeps the
  * shared config struct clean (serializable, no mutable state) and
@@ -16,31 +10,6 @@ static pid_t rpm_pid;
 /* dt guard: if timestep is outside this band, fall back to CONTROL_DT. */
 #define DT_MIN 0.0f
 #define DT_MAX 0.1f
-
-#if defined(SENSOR_SOURCE_IMU_EKF)
-heading_estimate_t app_sensor_tick(ekf_t *ekf, const imu_sample_t samples[IMU_COUNT],
-                               float dt) {
-    mat_t z;
-    imu_samples_to_meas(samples, &z);
-    return app_sensor_tick_si(ekf, &z, dt);
-}
-
-heading_estimate_t app_sensor_tick_si(ekf_t *ekf, const mat_t *z, float dt) {
-    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
-
-    mat_t zc = *z;
-    accel_cal_apply(&zc);
-
-    ekf_predict(ekf, dt);
-    ekf_update(ekf, &zc);
-
-    heading_estimate_t est;
-    est.heading = ekf_heading_wrapped(ekf);
-    est.omega = ekf_omega(ekf);
-    est.alpha = ekf_alpha(ekf);
-    return est;
-}
-#endif
 
 app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, float dt) {
@@ -91,11 +60,6 @@ app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
     }
 
     /* Drift mode. */
-    if (!cfg->drift_enabled) {
-        out.throttle_a = base;
-        out.throttle_b = base;
-        return out;
-    }
 
     float authority, phi;
     drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
@@ -108,13 +72,8 @@ app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
     return out;
 }
 
-void app_pid_reset(void) {
-    pid_reset(&rpm_pid);
-}
-
 void app_config_default(app_config_t *cfg) {
     cfg->max_authority = 0.5f;
-    cfg->drift_enabled = false;
     cfg->heading_trim = 0.0f;
     cfg->drift_phase = -0.225f;
     cfg->pid_enabled = false;

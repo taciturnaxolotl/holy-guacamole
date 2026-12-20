@@ -42,6 +42,10 @@ void battery_sample(void) {
     filtered_pack_v = filtered + FILTER_ALPHA * (pack_v - filtered);
 }
 
+static float battery_cell_voltage(void) {
+    return filtered_pack_v / (float)BATTERY_CELLS;
+}
+
 void battery_update(uint32_t now_ms, bool disarm_cmd) {
     battery_monitor_update(&monitor, battery_cell_voltage(), now_ms, disarm_cmd);
 }
@@ -54,10 +58,3 @@ bool battery_low(void) {
     return battery_monitor_low(&monitor);
 }
 
-float battery_voltage(void) {
-    return filtered_pack_v;
-}
-
-float battery_cell_voltage(void) {
-    return filtered_pack_v / (float)BATTERY_CELLS;
-}

@@ -12,8 +12,6 @@
 
 typedef struct {
     uint16_t channels[CRSF_NUM_CHANNELS];
-    uint8_t  link_quality;     /* 0-100 */
-    int8_t   rssi_dbm;         /* negative dBm */
     bool     valid;            /* true if last frame decoded OK */
     uint32_t last_frame_ms;    /* timestamp of last valid frame */
 } crsf_state_t;

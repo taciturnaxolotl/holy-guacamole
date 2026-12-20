@@ -39,16 +39,6 @@ void mat_mul(mat_t *dst, const mat_t *a, const mat_t *b) {
     }
 }
 
-void mat_transpose(mat_t *dst, const mat_t *a) {
-    dst->rows = a->cols;
-    dst->cols = a->rows;
-    for (int r = 0; r < a->rows; r++) {
-        for (int c = 0; c < a->cols; c++) {
-            dst->m[c * dst->cols + r] = a->m[r * a->cols + c];
-        }
-    }
-}
-
 void mat_mul_transpose(mat_t *dst, const mat_t *a, const mat_t *b) {
     /* dst = a * b^T : (a.rows x a.cols) * (b.cols x b.rows) */
     dst->rows = a->rows;
@@ -62,61 +52,6 @@ void mat_mul_transpose(mat_t *dst, const mat_t *a, const mat_t *b) {
             dst->m[r * dst->cols + c] = sum;
         }
     }
-}
-
-bool mat_invert(mat_t *dst, const mat_t *a) {
-    int n = a->rows;
-    if (n != a->cols) return false;
-
-    /* Work on an augmented copy [a | I]; reduce a to I, dst becomes inverse. */
-    float work[MAT_MAX_DIM * MAT_MAX_DIM];
-    for (int i = 0; i < n * n; i++) work[i] = a->m[i];
-    mat_identity(dst, n);
-
-    for (int col = 0; col < n; col++) {
-        /* Partial pivot: find largest magnitude in this column at/below diagonal. */
-        int pivot = col;
-        float best = fabsf(work[col * n + col]);
-        for (int r = col + 1; r < n; r++) {
-            float v = fabsf(work[r * n + col]);
-            if (v > best) {
-                best = v;
-                pivot = r;
-            }
-        }
-        if (best < 1e-20f) return false;  /* singular */
-
-        /* Swap pivot row into place in both work and dst. */
-        if (pivot != col) {
-            for (int c = 0; c < n; c++) {
-                float t = work[col * n + c];
-                work[col * n + c] = work[pivot * n + c];
-                work[pivot * n + c] = t;
-                t = dst->m[col * n + c];
-                dst->m[col * n + c] = dst->m[pivot * n + c];
-                dst->m[pivot * n + c] = t;
-            }
-        }
-
-        /* Normalize pivot row. */
-        float pv = work[col * n + col];
-        for (int c = 0; c < n; c++) {
-            work[col * n + c] /= pv;
-            dst->m[col * n + c] /= pv;
-        }
-
-        /* Eliminate this column from all other rows. */
-        for (int r = 0; r < n; r++) {
-            if (r == col) continue;
-            float factor = work[r * n + col];
-            if (factor == 0.0f) continue;
-            for (int c = 0; c < n; c++) {
-                work[r * n + c] -= factor * work[col * n + c];
-                dst->m[r * n + c] -= factor * dst->m[col * n + c];
-            }
-        }
-    }
-    return true;
 }
 
 void mat_symmetrize(mat_t *a) {

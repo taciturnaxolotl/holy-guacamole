@@ -1,6 +1,7 @@
 #include "test_assert.h"
 
 #include "estimation/ekf.h"
+#include "estimation/heading_ekf.h"
 #include "estimation/meas_model.h"
 #include "estimation/imu_geom.h"
 #include "estimation/accel_cal.h"
@@ -11,7 +12,7 @@
 
 /*
  * Closed-loop SITL scenarios: the REAL estimator + controller
- * (app_sensor_tick_si + app_control_tick) driven against the hand-rolled
+ * (heading_ekf_step + app_control_tick) driven against the hand-rolled
  * plant, with assertions on emergent behaviour. This is the digital-twin
  * regression layer -- it exercises physics + firmware together, where the
  * unit tests exercise modules in isolation.
@@ -25,7 +26,7 @@ static heading_estimate_t g_est;
 static void tick(plant_t *p, ekf_t *e, app_config_t *cfg, app_command_t *cmd) {
     mat_t z;
     plant_read_imu(p, &z, DT);
-    g_est = app_sensor_tick_si(e, &z, DT);
+    g_est = heading_ekf_step(e, &z, DT);
     app_motors_t m = app_control_tick(cfg, cmd, &g_est, DT);
     plant_step(p, m.throttle_a, m.throttle_b, DT);
 }
@@ -74,7 +75,6 @@ static void scenario_cruise_drift(void) {
     spin(p, &e, &cfg, 0.44f, 2.0f);  /* reach ~2700 rpm */
 
     float x0, y0; plant_position(p, &x0, &y0);
-    cfg.drift_enabled = true;
     app_command_t cmd = {0};
     cmd.armed = true; cmd.mode = DRIVE_MODE_DRIFT; cmd.base = 0.44f; cmd.stick_x = 1.0f; cmd.stick_y = 0.0f;
     for (int i = 0; i < 1500; i++) tick(p, &e, &cfg, &cmd);
