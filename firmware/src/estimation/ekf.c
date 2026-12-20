@@ -57,85 +57,84 @@ void ekf_predict(ekf_t *e, float dt) {
     /* alpha unchanged */
 
     /* Jacobian F of the transition. */
-    mat_t F;
-    mat_identity(&F, ST_DIM);
-    mat_set(&F, ST_THETA, ST_OMEGA, dt);
-    mat_set(&F, ST_THETA, ST_ALPHA, 0.5f * dt * dt);
-    mat_set(&F, ST_OMEGA, ST_ALPHA, dt);
+    mat_t *F = &e->scratch.F, *FP = &e->scratch.FP, *FPFt = &e->scratch.FPFt;
+    mat_t *Q = &e->scratch.Q;
+    mat_identity(F, ST_DIM);
+    mat_set(F, ST_THETA, ST_OMEGA, dt);
+    mat_set(F, ST_THETA, ST_ALPHA, 0.5f * dt * dt);
+    mat_set(F, ST_OMEGA, ST_ALPHA, dt);
 
     /* P = F P F^T + Q */
-    mat_t FP, FPFt;
-    mat_mul(&FP, &F, &e->P);
-    mat_mul_transpose(&FPFt, &FP, &F);
+    mat_mul(FP, F, &e->P);
+    mat_mul_transpose(FPFt, FP, F);
 
-    mat_t Q;
-    mat_zero(&Q, ST_DIM, ST_DIM);
-    mat_set(&Q, ST_THETA, ST_THETA, e->q_theta * dt);
-    mat_set(&Q, ST_OMEGA, ST_OMEGA, e->q_omega * dt);
-    mat_set(&Q, ST_ALPHA, ST_ALPHA, e->q_alpha * dt);
+    mat_zero(Q, ST_DIM, ST_DIM);
+    mat_set(Q, ST_THETA, ST_THETA, e->q_theta * dt);
+    mat_set(Q, ST_OMEGA, ST_OMEGA, e->q_omega * dt);
+    mat_set(Q, ST_ALPHA, ST_ALPHA, e->q_alpha * dt);
 
-    mat_add(&e->P, &FPFt, &Q);
+    mat_add(&e->P, FPFt, Q);
     mat_symmetrize(&e->P);
 }
 
 void ekf_update(ekf_t *e, const mat_t *z) {
     /* Predicted measurement and Jacobian at the current state. */
-    mat_t h, H;
-    meas_predict(&e->x, &h);
-    meas_jacobian(&e->x, &H);
+    mat_t *h = &e->scratch.h, *H = &e->scratch.H;
+    meas_predict(&e->x, h);
+    meas_jacobian(&e->x, H);
 
     /* Innovation y = z - h. */
-    mat_t y;
-    mat_sub(&y, z, &h);
+    mat_t *y = &e->scratch.y;
+    mat_sub(y, z, h);
 
     /* Measurement noise R (diagonal), with saturation inflation. */
     bool sat[MEAS_DIM];
     meas_saturation_flags(z, sat);
 
-    mat_t R;
-    mat_zero(&R, MEAS_DIM, MEAS_DIM);
+    mat_t *R = &e->scratch.R;
+    mat_zero(R, MEAS_DIM, MEAS_DIM);
     for (int i = 0; i < MEAS_DIM; i++) {
         float base = (i == MEAS_A_GYRO) ? e->r_gyro : e->r_accel;
         if (sat[i]) base *= e->sat_inflation;
-        mat_set(&R, i, i, base);
+        mat_set(R, i, i, base);
     }
 
     /* S = H P H^T + R */
-    mat_t HP, S;
-    mat_mul(&HP, &H, &e->P);
-    mat_mul_transpose(&S, &HP, &H);
-    mat_add(&S, &S, &R);
+    mat_t *HP = &e->scratch.HP, *S = &e->scratch.S;
+    mat_mul(HP, H, &e->P);
+    mat_mul_transpose(S, HP, H);
+    mat_add(S, S, R);
 
     /* K = P H^T S^-1 */
-    mat_t Sinv;
-    if (!mat_invert(&Sinv, &S)) return;  /* skip update if degenerate */
+    mat_t *Sinv = &e->scratch.Sinv;
+    if (!mat_invert(Sinv, S)) return;  /* skip update if degenerate */
 
-    mat_t Ht, PHt, K;
-    mat_transpose(&Ht, &H);
-    mat_mul(&PHt, &e->P, &Ht);
-    mat_mul(&K, &PHt, &Sinv);
+    mat_t *Ht = &e->scratch.Ht, *PHt = &e->scratch.PHt, *K = &e->scratch.K;
+    mat_transpose(Ht, H);
+    mat_mul(PHt, &e->P, Ht);
+    mat_mul(K, PHt, Sinv);
 
     /* x += K y */
-    mat_t Ky;
-    mat_mul(&Ky, &K, &y);
-    mat_add(&e->x, &e->x, &Ky);
+    mat_t *Ky = &e->scratch.Ky;
+    mat_mul(Ky, K, y);
+    mat_add(&e->x, &e->x, Ky);
 
     /* Joseph form: P = (I - KH) P (I - KH)^T + K R K^T
      * Numerically robust; keeps P positive-definite under float32. */
-    mat_t KH, ImKH, I;
-    mat_mul(&KH, &K, &H);
-    mat_identity(&I, ST_DIM);
-    mat_sub(&ImKH, &I, &KH);
+    mat_t *KH = &e->scratch.KH, *ImKH = &e->scratch.ImKH, *I = &e->scratch.I;
+    mat_mul(KH, K, H);
+    mat_identity(I, ST_DIM);
+    mat_sub(ImKH, I, KH);
 
-    mat_t tmp, term1;
-    mat_mul(&tmp, &ImKH, &e->P);
-    mat_mul_transpose(&term1, &tmp, &ImKH);
+    mat_t *tmp = &e->scratch.tmp, *term1 = &e->scratch.term1;
+    mat_mul(tmp, ImKH, &e->P);
+    mat_mul_transpose(term1, tmp, ImKH);
 
-    mat_t KR, term2;
-    mat_mul(&KR, &K, &R);
-    mat_mul_transpose(&term2, &KR, &K);
+    mat_t *KR = &e->scratch.KR, *term2 = &e->scratch.term2;
+    mat_mul(KR, K, R);
+    mat_mul_transpose(term2, KR, K);
 
-    mat_add(&e->P, &term1, &term2);
+    mat_add(&e->P, term1, term2);
     mat_symmetrize(&e->P);
 }
 
@@ -179,23 +178,23 @@ void ekf_update_heading(ekf_t *e, float theta_meas, float r_theta) {
 
     /* Joseph form: P = (I - KH) P (I - KH)^T + K R K^T
      * With H = [1,0,0], (I-KH) is identity minus first column scaled by k. */
-    mat_t ImKH;
-    mat_identity(&ImKH, ST_DIM);
+    mat_t *ImKH = &e->scratch.ImKH;
+    mat_identity(ImKH, ST_DIM);
     for (int i = 0; i < ST_DIM; i++)
-        mat_set(&ImKH, i, ST_THETA,
-                mat_get(&ImKH, i, ST_THETA) - k[i]);
+        mat_set(ImKH, i, ST_THETA,
+                mat_get(ImKH, i, ST_THETA) - k[i]);
 
-    mat_t tmp, term1;
-    mat_mul(&tmp, &ImKH, &e->P);
-    mat_mul_transpose(&term1, &tmp, &ImKH);
+    mat_t *tmp = &e->scratch.tmp, *term1 = &e->scratch.term1;
+    mat_mul(tmp, ImKH, &e->P);
+    mat_mul_transpose(term1, tmp, ImKH);
 
     /* K R K^T */
-    mat_t term2;
-    mat_zero(&term2, ST_DIM, ST_DIM);
+    mat_t *term2 = &e->scratch.term2;
+    mat_zero(term2, ST_DIM, ST_DIM);
     for (int i = 0; i < ST_DIM; i++)
         for (int j = 0; j < ST_DIM; j++)
-            mat_set(&term2, i, j, k[i] * r_theta * k[j]);
+            mat_set(term2, i, j, k[i] * r_theta * k[j]);
 
-    mat_add(&e->P, &term1, &term2);
+    mat_add(&e->P, term1, term2);
     mat_symmetrize(&e->P);
 }
