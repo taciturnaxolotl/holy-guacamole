@@ -47,15 +47,8 @@ void mat_sub(mat_t *dst, const mat_t *a, const mat_t *b);
 /* dst = a * b. Inner dims must match. dst must not alias a or b. */
 void mat_mul(mat_t *dst, const mat_t *a, const mat_t *b);
 
-/* dst = a^T. dst must not alias a. */
-void mat_transpose(mat_t *dst, const mat_t *a);
-
 /* dst = a * b^T. Convenience for covariance forms. */
 void mat_mul_transpose(mat_t *dst, const mat_t *a, const mat_t *b);
-
-/* Invert square matrix a into dst via Gauss-Jordan with partial
- * pivoting. Returns false if singular. dst must not alias a. */
-bool mat_invert(mat_t *dst, const mat_t *a);
 
 /* Force symmetry: a = (a + a^T) / 2. Guards covariance against
  * float32 rounding drift. Square only. */

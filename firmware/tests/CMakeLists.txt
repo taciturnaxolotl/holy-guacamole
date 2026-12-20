@@ -51,20 +51,19 @@ add_hg_test(test_arming)
 add_hg_test(test_battery_monitor)
 add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 
-# Closed-loop digital-twin scenarios: plant + the real app_ estimator and
+# Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
-# These tests exercise the IMU+EKF path, so define SENSOR_SOURCE_IMU_EKF.
 add_hg_test(test_scenarios
     ${EKF_SRCS}
     ${SIM_DIR}/plant.c
     ${SIM_DIR}/imu_synth.c
     ${SRC_DIR}/estimation/imu_convert.c
     ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
     ${SRC_DIR}/control/drift.c
     ${SRC_DIR}/control/pid.c
     ${SRC_DIR}/app/control_loop.c
 )
-target_compile_definitions(test_scenarios PRIVATE SENSOR_SOURCE_IMU_EKF)
 
 # IMU driver: the real latch and SPI driver built against fake_pico/, a
 # host stand-in for the pico-sdk calls they use that feeds a model of the

@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <string.h>
 #include <math.h>
 
 #include "pico/stdlib.h"
@@ -10,10 +9,13 @@
 #include "tusb.h"
 
 #include "hw_pins.h"
+#include "estimation/ekf.h"
+#include "estimation/heading_ekf.h"
 #include "estimation/heading_estimate.h"
+#include "estimation/imu_convert.h"
+#include "imu/imu_spi.h"
 #include "dshot/dshot.h"
 #include "crsf/crsf.h"
-#include "sensor/sensor_dispatch.h"
 #include "app/control_loop.h"
 #include "safety/watchdog.h"
 #include "safety/battery.h"
@@ -55,7 +57,15 @@ typedef struct {
 static shared_estimate_t shared_est;
 static spin_lock_t *est_lock;
 static app_config_t app_cfg;
+static ekf_t s_ekf;
 static volatile bool sensor_ok;
+
+/* 3-position mode switch: low=STOP, mid=SPIN, high=DRIFT. */
+static drive_mode_t rc_mode(uint16_t v) {
+    if (v < RC_SW_LOW)  return DRIVE_MODE_STOP;
+    if (v > RC_SW_HIGH) return DRIVE_MODE_DRIFT;
+    return DRIVE_MODE_SPIN;
+}
 
 static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
                                     bool est_ok, bool armed) {
@@ -93,7 +103,7 @@ static void core1_control_loop(void) {
     uint64_t est_us = 0;
     bool est_seen = false;
 
-    printf("Core 1 ready [%s]. Waiting for RC link...\n", sensor_primary.name);
+    printf("Core 1 ready. Waiting for RC link...\n");
 
     uint32_t c1_last_us = time_us_32();
 
@@ -134,9 +144,7 @@ static void core1_control_loop(void) {
         cmd.armed = arming_update(&arming, healthy, arm_low, arm_high);
         cmd.mode = rc_mode(rc.channels[RC_CH_MODE]);
         cmd.attack = rc_switch_high(rc.channels[RC_CH_ATTACK]);
-        cmd.speed = RC_SPEED_ARMED;   /* no throttle stick: preset spin power */
-        /* DRIFT mode actually translates; STOP/SPIN do not. */
-        app_cfg.drift_enabled = (cmd.mode == DRIVE_MODE_DRIFT);
+        cmd.speed = SPEED_HIGH;   /* no throttle stick: preset spin power */
         if (cmd.armed) {
             /* Translation is the right stick (X=left/right, Y=fwd/back). */
             cmd.stick_x = (float)((int16_t)rc.channels[RC_CH_STICK_X] - CRSF_CH_MID) /
@@ -195,7 +203,7 @@ static void core1_control_loop(void) {
 
 int main(void) {
     stdio_init_all();
-    printf("Holy Guacamole firmware starting [%s]...\n", sensor_primary.name);
+    printf("Holy Guacamole firmware starting...\n");
 
     app_config_default(&app_cfg);
 
@@ -206,13 +214,15 @@ int main(void) {
 
     /* On failure keep running with arming locked out, so core 1 can
      * blink the IMU-fault code instead of the board going dark. */
-    sensor_ok = sensor_primary.init();
-    if (!sensor_ok) printf("%s init failed, arming disabled\n", sensor_primary.name);
+    sensor_ok = imu_init();
+    ekf_init(&s_ekf, 0.0f);
+    if (!sensor_ok) printf("IMU init failed, arming disabled\n");
 
     watchdog_start(2000);
     multicore_launch_core1(core1_control_loop);
 
     uint64_t last_us = time_us_64();
+    uint64_t next_health_us = last_us;
 
     while (1) {
         /* Everything here is 64-bit time. A 32-bit microsecond count handed
@@ -224,10 +234,19 @@ int main(void) {
         float dt = (float)(t - last_us) * 1e-6f;
         last_us = t;
 
-        /* HOOK(imu-health): every ~250 ms, if (!imu_health_check()) sensor_ok = false; */
+        /* Catch a sensor that reset itself or dropped off the bus, and
+         * re-configure it if the mismatch can be recovered. */
+        if (t >= next_health_us) {
+            next_health_us = t + 250000;
+            if (!imu_health_check()) sensor_ok = imu_reinit();
+        }
 
         if (sensor_ok) {
-            heading_estimate_t est = sensor_primary.tick(dt);
+            imu_sample_t samples[IMU_COUNT];
+            imu_read_all(samples);
+            mat_t z;
+            imu_samples_to_meas(samples, &z);
+            heading_estimate_t est = heading_ekf_step(&s_ekf, &z, dt);
 
             uint32_t irq = spin_lock_blocking(est_lock);
             shared_est.est = est;

@@ -1,12 +1,11 @@
 #pragma once
 
 /*
- * Shared per-tick application logic, free of hardware dependencies.
+ * Shared per-tick control logic, free of hardware dependencies.
  *
  * Both the firmware (main.c, split across two cores) and the SITL
- * simulator call these exact functions. This is the "run the real code"
- * surface: EKF estimation and drift control live here, while the
- * hardware plumbing (SPI/PIO/DMA/multicore) stays in the callers.
+ * simulator call app_control_tick(), so the real control path is what the
+ * sim exercises. Estimation lives in estimation/heading_ekf.h.
  */
 
 #include <stdint.h>
@@ -14,11 +13,6 @@
 
 #include "estimation/heading_estimate.h"
 #include "control/drift.h"
-
-#if defined(SENSOR_SOURCE_IMU_EKF)
-#include "imu/imu_spi.h"
-#include "estimation/ekf.h"
-#endif
 
 /* rad/s → RPM conversion factor. */
 #define RAD_S_TO_RPM 9.5493f
@@ -57,7 +51,6 @@ typedef struct {
     drive_mode_t mode;   /* STOP / SPIN / DRIFT */
     speed_level_t speed; /* OFF / LOW / MED / HIGH */
     bool  attack;        /* momentary attack RPM button held */
-    bool  spin_cw;       /* true=CW, false=CCW */
 } app_command_t;
 
 /* Motor outputs. */
@@ -70,7 +63,6 @@ typedef struct {
  * it's runtime state managed internally by control_loop.c. */
 typedef struct {
     float max_authority;      /* drift authority cap [0,1] */
-    bool  drift_enabled;      /* false = open-loop spin (motors follow base) */
     float heading_trim;       /* rad subtracted from estimated heading so the
                                  operator can align "forward"; heading is not
                                  absolutely observable, so this is a stored
@@ -89,26 +81,11 @@ typedef struct {
     float rpm_attack;         /* attack button override RPM */
 } app_config_t;
 
-#if defined(SENSOR_SOURCE_IMU_EKF)
-/* Sensor-side tick: run the EKF on one IMU sample set over dt seconds
- * and return the current estimate. */
-heading_estimate_t app_sensor_tick(ekf_t *ekf, const imu_sample_t samples[IMU_COUNT],
-                               float dt);
-
-/* Sensor-side core operating directly on an SI measurement vector
- * (m/s^2, rad/s). app_sensor_tick calls this after raw-count conversion;
- * the SITL sim calls it directly, so both run the identical EKF path. */
-heading_estimate_t app_sensor_tick_si(ekf_t *ekf, const mat_t *z, float dt);
-#endif
-
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call
  * (for PID integration). */
 app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, float dt);
-
-/* Reset PID state (e.g., on disarm or mode change). */
-void app_pid_reset(void);
 
 /* Sensible defaults. */
 void app_config_default(app_config_t *cfg);

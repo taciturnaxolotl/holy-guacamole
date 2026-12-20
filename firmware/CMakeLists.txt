@@ -24,7 +24,7 @@ add_executable(holy_guacamole
     src/estimation/meas_model.c
     src/estimation/imu_convert.c
     src/estimation/accel_cal.c
-    src/sensor/sensor_imu_ekf.c
+    src/estimation/heading_ekf.c
     src/imu/latch.c
     src/imu/imu_spi.c
     src/control/drift.c
@@ -35,8 +35,6 @@ add_executable(holy_guacamole
     src/safety/battery.c
     src/safety/rc_health.c
 )
-
-target_compile_definitions(holy_guacamole PRIVATE SENSOR_SOURCE_IMU_EKF)
 
 # Generate PIO headers from .pio files
 pico_generate_pio_header(holy_guacamole ${CMAKE_CURRENT_SOURCE_DIR}/src/dshot/dshot_bidir_600.pio)

@@ -215,10 +215,9 @@ static void read_h3lis_into(uint8_t cs_bit, imu_sample_t *s) {
     s->gyro_z = 0;
 }
 
-bool imu_read_all(imu_sample_t samples[IMU_COUNT]) {
+void imu_read_all(imu_sample_t samples[IMU_COUNT]) {
     read_lsm6_into(&samples[IMU_A]);
     read_h3lis_into(imu_cs_bits[IMU_B], &samples[IMU_B]);
     read_h3lis_into(imu_cs_bits[IMU_C], &samples[IMU_C]);
     latch_deselect_all();
-    return true;
 }

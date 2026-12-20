@@ -60,7 +60,7 @@ the ExpressLRS Configurator over USB.
 |---|---|
 | Math (`linalg`) | implemented, unit-tested |
 | Estimation (`ekf`, `meas_model`, `imu_geom`, `imu_convert`) | implemented, tested; **reduced 3-state filter** (see §4) |
-| `accel_cal` | **wired** into the shared SI path (`app_sensor_tick_si` → `accel_cal_apply`, outer H3LIS channels); unit-tested + validated end-to-end. No-op until a table is loaded |
+| `accel_cal` | **wired** into the shared SI path (`heading_ekf_step` → `accel_cal_apply`, outer H3LIS channels); unit-tested + validated end-to-end. No-op until a table is loaded |
 | Control (`pid`, `drift`) | implemented; sinusoidal + square modulation |
 | Safety (`watchdog`, `rc_health`, `battery`) | implemented; dual-core spinlock watchdog |
 | App glue (`control_loop`) | implemented; shared by firmware and sim |
@@ -124,10 +124,11 @@ digital-twin scenarios). All build with the host compiler under `-Wall -Wextra -
 ```
 firmware/src/
   main.c                 app entry, dual-core bringup, arming logic
-  app/control_loop.{c,h} HW-free per-tick logic shared by firmware AND sim:
-                         app_sensor_tick_si (EKF) + app_control_tick (drift)
+  app/control_loop.{c,h} HW-free per-tick control logic shared by firmware AND sim:
+                         app_control_tick (pid + drift)
   estimation/
     ekf.{c,h}            reduced 3-state EKF (theta, omega, alpha)
+    heading_ekf.{c,h}    one estimator tick on an SI vector (firmware AND sim)
     meas_model.{c,h}     7-row measurement model + saturation flags
     imu_geom.{c,h}       sensor positions + shared physical constants
     imu_convert.{c,h}    raw counts -> SI
@@ -139,7 +140,6 @@ firmware/src/
     watchdog.{c,h}       dual-core spinlock watchdog
     rc_health.{c,h}      link-alive tracking
     battery.{c,h}        VBAT EMA + warn/halt thresholds
-  sensor/ sensor_imu_ekf     IMU + EKF behind the sensor_source_t interface
   imu/    imu_spi, latch     SPI + SN74HC595 chip-select latch
   dshot/  dshot + PIO        bidir DSHOT600
   crsf/   crsf               ELRS RC input
@@ -484,11 +484,6 @@ build) latent warnings. Decide per item: **wire it or delete it.**
   interrupt → process batch" is aspirational, not as-built. Drop the link
   deps until DMA lands, and note in the braindump that capture is currently
   polled.
-- **CRSF `link_quality` / `rssi_dbm` are parsed but never read.** Arming uses
-  only link-alive timeout + `rc_health` + battery + IMU init. Fine to keep
-  for future telemetry use, but nothing consumes them yet.
-- **`ekf_update_heading` has no caller.** It fuses an absolute heading
-  measurement; its only source was the removed ESP32 RSSI experiment.
 - **eRPM telemetry is decoded but not fused.** `dshot_read_telemetry` runs and
   `rpm` is printed in the status line, but the EKF has no eRPM measurement row
   (consistent with the 3-state filter). This is expected today; listed so the

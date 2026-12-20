@@ -223,7 +223,7 @@ static void test_read_all_returns_planted_samples(void) {
     fake_clear_counters();
     imu_sample_t s[IMU_COUNT];
     memset(s, 0x77, sizeof(s));
-    ASSERT_TRUE(imu_read_all(s));
+    imu_read_all(s);
 
     ASSERT_TRUE(s[IMU_A].gyro_x == 0x1234);
     ASSERT_TRUE(s[IMU_A].gyro_y == -2);
@@ -265,7 +265,7 @@ static void test_read_all_is_repeatable(void) {
     for (int i = 0; i < 5; i++) {
         imu_sample_t s[IMU_COUNT];
         put_le16(&fake_imu_regs(FAKE_IMU_A)[A_OUT_XL_HG], (int16_t)(100 * i));
-        ASSERT_TRUE(imu_read_all(s));
+        imu_read_all(s);
         ASSERT_TRUE(s[IMU_A].accel_x == 100 * i);
         ASSERT_TRUE(s[IMU_C].accel_x == 1234);
     }

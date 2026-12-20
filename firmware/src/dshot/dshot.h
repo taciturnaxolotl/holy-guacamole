@@ -12,19 +12,8 @@
 /* Motor pole count for RPM calculation (D2822: 14 poles = 7 pole pairs) */
 #define MOTOR_POLE_PAIRS    7
 
-/* Telemetry types from AM32 EDT */
-#define DSHOT_EXT_TELE_TEMP     0x02
-#define DSHOT_EXT_TELE_VOLTAGE  0x04
-#define DSHOT_EXT_TELE_CURRENT  0x06
-
 typedef struct {
-    uint32_t erpm_period_us;
     uint32_t rpm;
-    uint8_t  temperature_c;
-    uint16_t voltage_cv;      /* centivolts (V * 100) */
-    uint8_t  current_a;
-    uint16_t reads;
-    uint16_t errors;
 } dshot_telemetry_t;
 
 typedef struct {

@@ -20,13 +20,12 @@
 #include "meas_model.h"
 
 /* Working matrices for predict/update. Kept in the struct rather than on the
- * stack: ekf_update alone needs ~4.7 KB of them, and the RP2350 puts each
- * core's stack in a 4 KB SCRATCH bank (PICO_STACK_SIZE defaults to 2 KB). */
+ * stack: the RP2350 puts each core's stack in a 4 KB SCRATCH bank
+ * (PICO_STACK_SIZE defaults to 2 KB). */
 typedef struct {
-    mat_t F, FP, FPFt, Q;                     /* predict */
-    mat_t h, H, y, R, HP, S, Sinv, Ht;        /* update */
-    mat_t PHt, K, Ky, KH, ImKH, I;
-    mat_t tmp, term1, KR, term2;
+    mat_t F, FP, FPFt;                        /* predict */
+    mat_t h, H;                               /* update */
+    mat_t A, AP, term1, term2;                /* per-row Joseph form */
 } ekf_scratch_t;
 
 typedef struct {
@@ -66,9 +65,3 @@ float ekf_alpha(const ekf_t *e);
 
 /* Wrap heading into [0, 2*pi). */
 float ekf_heading_wrapped(const ekf_t *e);
-
-/* Fuse an external absolute heading measurement.
- * r_theta is the measurement noise variance in rad^2; use a large
- * value when confidence is low. This directly observes ST_THETA,
- * which is otherwise unobservable from IMU-only measurements. */
-void ekf_update_heading(ekf_t *e, float theta_meas, float r_theta);

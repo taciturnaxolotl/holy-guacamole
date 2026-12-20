@@ -3,6 +3,7 @@
 #include "hardware/pio.h"
 #include "hardware/timer.h"
 #include "head_led.pio.h"
+#include "math/angle.h"
 #include <math.h>
 #include <stdbool.h>
 
@@ -90,12 +91,6 @@ void head_led_on_estimate(const heading_estimate_t *est, uint32_t now_us) {
     s_have = true;
 }
 
-static float wrap_2pi(float a) {
-    const float two_pi = 2.0f * (float)M_PI;
-    a = fmodf(a, two_pi);
-    return a < 0.0f ? a + two_pi : a;
-}
-
 /* Signed difference so the 32-bit microsecond clock can wrap. */
 static bool reached(uint32_t now_us, uint32_t t_us) {
     return (int32_t)(now_us - t_us) >= 0;
@@ -109,8 +104,8 @@ static void tick_strobe(uint32_t now_us) {
      * the reference in the direction of rotation. */
     float dt = (float)(now_us - s_update_us) * 1e-6f;
     float heading = s_heading + s_omega * dt;
-    float ang = s_omega > 0.0f ? wrap_2pi(REF_HEADING - heading)
-                               : wrap_2pi(heading - REF_HEADING);
+    float ang = s_omega > 0.0f ? wrap_0_2pi(REF_HEADING - heading)
+                               : wrap_0_2pi(heading - REF_HEADING);
     float until_us = ang / fabsf(s_omega) * 1e6f - (float)(STROBE_US / 2u);
     if (until_us > (float)STROBE_LEAD_US) return;
 

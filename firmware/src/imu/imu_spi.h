@@ -52,8 +52,7 @@ bool imu_reinit(void);
  * concurrently with it. */
 bool imu_health_check(void);
 
-/* Read all three IMUs sequentially through the latch.
- * Fills samples[0..2]. Returns true on success.
+/* Read all three IMUs sequentially through the latch into samples[0..2].
  * Four SPI transactions (IMU_A needs two, its gyro and high-g outputs
  * are not adjacent registers), about 36 us of bus time at 10 MHz. */
-bool imu_read_all(imu_sample_t samples[IMU_COUNT]);
+void imu_read_all(imu_sample_t samples[IMU_COUNT]);
