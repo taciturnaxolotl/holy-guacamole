@@ -53,6 +53,7 @@ int main(void) {
     app_config_t cfg;
     app_config_default(&cfg);
     cfg.pid_enabled = true;
+    app_state_t state = {0};
     printf("drift_phase=%.3f rad (%.1f deg) — if this says -1.571 the binary is stale\n",
            (double)cfg.drift_phase, (double)(cfg.drift_phase * 57.2958));
 
@@ -96,7 +97,7 @@ int main(void) {
 
         /* Left stick X: heading trim. */
         if (fabsf(z.lstick_x) > 0.15f)
-            cfg.heading_trim -= z.lstick_x * 2.0f * GetFrameTime();
+            state.heading_trim -= z.lstick_x * 2.0f * GetFrameTime();
 
         /* Right stick: Y = forward/back, X = left/right. */
         float stick_x = z.rstick_x;
@@ -121,13 +122,13 @@ int main(void) {
             plant_read_imu(plant, &z, TICK_DT);
             last_z = z;
             est = heading_ekf_step(&ekf, &z, TICK_DT);
-            motors = app_control_tick(&cfg, &cmd, &est, TICK_DT);
+            motors = app_control_tick(&cfg, &cmd, &est, &state, TICK_DT);
             plant_step(plant, motors.throttle_a, motors.throttle_b, TICK_DT);
             accumulator -= TICK_DT;
 
             /* Strobe: fire when the trimmed estimated heading wraps past
              * the reference (once per revolution). Latch true heading. */
-            float trimmed = est.heading - cfg.heading_trim;
+            float trimmed = est.heading - state.heading_trim;
             trimmed = wrap_0_2pi(trimmed);
             if (prev_trimmed - trimmed > (float)M_PI) {
                 strobe_true = plant_true_heading(plant);
@@ -204,7 +205,7 @@ int main(void) {
         /* Control error = truth vs the TRIMMED estimate the controller
          * actually steers by. This is what matters; the raw offset is a
          * fixed spinup bias that trim cancels. */
-        float ctl_err = fabsf(fmodf(true_hdg - (est.heading - cfg.heading_trim)
+        float ctl_err = fabsf(fmodf(true_hdg - (est.heading - state.heading_trim)
                                     + 3.0f * TWO_PI, TWO_PI));
         if (ctl_err > TWO_PI - ctl_err) ctl_err = TWO_PI - ctl_err;
         DrawText(TextFormat("RPM %.0f   w %.0f rad/s", (double)rpm,
@@ -223,7 +224,7 @@ int main(void) {
 
         DrawText(TextFormat("lock err %.1f deg   trim %.0f deg   phase %.0f deg",
                             (double)(ctl_err * 57.2958f),
-                            (double)(cfg.heading_trim * 57.2958f),
+                            (double)(state.heading_trim * 57.2958f),
                             (double)(cfg.drift_phase * 57.2958f)),
                  20, 72, 20,
                  ctl_err < 0.17f ? (Color){120, 240, 140, 255} : RAYWHITE);

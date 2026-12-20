@@ -51,6 +51,10 @@ add_hg_test(test_arming)
 add_hg_test(test_battery_monitor)
 add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 
+# Pure mapping layers: CRSF channels -> command, LED blink/strobe schedule.
+add_hg_test(test_rc_command ${SRC_DIR}/app/rc_command.c)
+add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
+
 # Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
 add_hg_test(test_scenarios

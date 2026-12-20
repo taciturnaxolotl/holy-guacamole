@@ -24,7 +24,7 @@
 #define CH_MAX   1811
 
 /* Channels the flight firmware currently reads (for reference in the view),
- * by 0-based index. Mirrors include/rc_map.h; keep the two in step.
+ * by 0-based index. Mirrors src/app/rc_map.h; keep the two in step.
  * Everything else is free to assign. */
 static const char *role_of(int ch) {
     switch (ch) {

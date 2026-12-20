@@ -11,8 +11,9 @@ static pid_t rpm_pid;
 #define DT_MIN 0.0f
 #define DT_MAX 0.1f
 
-app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
-                              const heading_estimate_t *est, float dt) {
+app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
+                              const heading_estimate_t *est,
+                              const app_state_t *state, float dt) {
     app_motors_t out;
 
     if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
@@ -64,7 +65,7 @@ app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
     float authority, phi;
     drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
-    float heading = est->heading - cfg->heading_trim;
+    float heading = est->heading - state->heading_trim;
     phi -= cfg->drift_phase;
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
     out.throttle_a = d.a;
@@ -74,7 +75,6 @@ app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
 
 void app_config_default(app_config_t *cfg) {
     cfg->max_authority = 0.5f;
-    cfg->heading_trim = 0.0f;
     cfg->drift_phase = -0.225f;
     cfg->pid_enabled = false;
     cfg->target_rpm_max = 4250.0f;
