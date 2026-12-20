@@ -4,8 +4,10 @@
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
+#include "pico/bootrom.h"
 #include "hardware/sync.h"
 #include "hardware/pio.h"
+#include "tusb.h"
 
 #include "hw_pins.h"
 #include "estimation/heading_estimate.h"
@@ -24,6 +26,15 @@
 #define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
 #define SENSOR_PERIOD_US 1000   /* 1 kHz sensor cadence on core 0 */
+
+/* 1200-baud touch: a host that sets the CDC line coding to 1200 baud wants
+ * BOOTSEL without pressing the button (stty -f /dev/cu.usbmodemXXXX 1200). */
+void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding) {
+    (void)itf;
+    if (p_line_coding->bit_rate == 1200) {
+        reset_usb_boot(0, 0);
+    }
+}
 
 /* Core 1 holds the last estimate between core 0's 1 kHz publishes. If none
  * has arrived for this long the estimate is treated as a sensor fault.
