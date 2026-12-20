@@ -55,9 +55,25 @@ add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 add_hg_test(test_rc_command ${SRC_DIR}/app/rc_command.c)
 add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 
+# RAM fault recorder: wrap-around, coherent export, fault bit packing.
+add_hg_test(test_fault_log ${SRC_DIR}/safety/fault_log.c)
+
 # Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
 add_hg_test(test_scenarios
+    ${EKF_SRCS}
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/estimation/imu_convert.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+
+# Speed sweep benchmark: heading/omega tracking vs RPM (prints a table).
+add_hg_test(test_speed_sweep
     ${EKF_SRCS}
     ${SIM_DIR}/plant.c
     ${SIM_DIR}/imu_synth.c

@@ -42,3 +42,6 @@ bool battery_ok(void);
  * last battery_update(). */
 bool battery_low(void);
 
+/* Filtered pack voltage in volts, for logging and the dashboard. */
+float battery_pack_voltage(void);
+

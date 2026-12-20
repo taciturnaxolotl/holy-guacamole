@@ -21,6 +21,7 @@ typedef struct {
     uint     sm;
     uint     gpio;
     bool     initialized;
+    uint16_t dropped;      /* frames lost to a full TX FIFO (sticky counter) */
     dshot_telemetry_t telemetry;
 } dshot_esc_t;
 
@@ -33,11 +34,13 @@ bool dshot_load_program(PIO pio);
  * dshot_load_program must have been called first. */
 bool dshot_init(dshot_esc_t *esc, PIO pio, uint gpio);
 
-/* Send a raw DSHOT command (0-2047). Must be called at >= 200Hz. */
-void dshot_send(dshot_esc_t *esc, uint16_t command);
+/* Send a raw DSHOT command (0-2047). Must be called at >= 200Hz.
+ * Returns false if the frame was dropped (TX FIFO full or not initialized). */
+bool dshot_send(dshot_esc_t *esc, uint16_t command);
 
-/* Set throttle as a fraction [0.0, 1.0]. Maps to DSHOT command range. */
-void dshot_set_throttle(dshot_esc_t *esc, float throttle);
+/* Set throttle as a fraction [0.0, 1.0]. Maps to DSHOT command range.
+ * Returns false if the frame was dropped. */
+bool dshot_set_throttle(dshot_esc_t *esc, float throttle);
 
 /* Check for and decode pending telemetry. Returns true if new data available. */
 bool dshot_read_telemetry(dshot_esc_t *esc);

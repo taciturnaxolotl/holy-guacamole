@@ -144,25 +144,30 @@ bool dshot_init(dshot_esc_t *esc, PIO pio, uint gpio) {
     dshot_bidir_600_program_init(pio, esc->sm, shared_pio_offset, gpio);
     pio_sm_set_enabled(pio, esc->sm, true);
 
+    esc->dropped = 0;
     esc->initialized = true;
     return true;
 }
 
-void dshot_send(dshot_esc_t *esc, uint16_t command) {
-    if (!esc->initialized) return;
+bool dshot_send(dshot_esc_t *esc, uint16_t command) {
+    if (!esc->initialized) return false;
+    /* pio_sm_put is a raw write: on a full TX FIFO the hardware silently
+     * drops the word (TXOVER). Check first so a lost STOP is observable. */
+    if (pio_sm_is_tx_fifo_full(esc->pio, esc->sm)) {
+        esc->dropped++;
+        return false;
+    }
     uint32_t frame = dshot_encode(command);
     pio_sm_put(esc->pio, esc->sm, frame);
+    return true;
 }
 
-void dshot_set_throttle(dshot_esc_t *esc, float throttle) {
-    if (throttle <= 0.0f) {
-        dshot_send(esc, DSHOT_STOP);
-        return;
-    }
+bool dshot_set_throttle(dshot_esc_t *esc, float throttle) {
+    if (throttle <= 0.0f) return dshot_send(esc, DSHOT_STOP);
     if (throttle > 1.0f) throttle = 1.0f;
     uint16_t cmd = DSHOT_MIN_THROTTLE +
                    (uint16_t)(throttle * (DSHOT_MAX_THROTTLE - DSHOT_MIN_THROTTLE));
-    dshot_send(esc, cmd);
+    return dshot_send(esc, cmd);
 }
 
 

@@ -12,6 +12,7 @@
 #include "estimation/ekf.h"
 #include "estimation/heading_ekf.h"
 #include "estimation/heading_estimate.h"
+#include "math/angle.h"
 #include "estimation/imu_convert.h"
 #include "imu/imu_spi.h"
 #include "dshot/dshot.h"
@@ -22,18 +23,23 @@
 #include "safety/battery.h"
 #include "safety/rc_health.h"
 #include "safety/arming.h"
+#include "safety/fault_log.h"
+#include "safety/usb_log.h"
 #include "led/head_led.h"
 
 #define RAD_TO_DEG 57.2958f
 #define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
-#define SENSOR_PERIOD_US 1000   /* 1 kHz sensor cadence on core 0 */
+#define SENSOR_PERIOD_US 500    /* 2 kHz sensor cadence on core 0 */
 
 /* 1200-baud touch: a host that sets the CDC line coding to 1200 baud wants
- * BOOTSEL without pressing the button (stty -f /dev/cu.usbmodemXXXX 1200). */
+ * BOOTSEL without pressing the button (stty -f /dev/cu.usbmodemXXXX 1200).
+ * Ignored while armed: a host must not reboot the robot mid-spin. */
+static volatile bool armed_now;
+
 void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding) {
     (void)itf;
-    if (p_line_coding->bit_rate == 1200) {
+    if (p_line_coding->bit_rate == 1200 && !armed_now) {
         reset_usb_boot(0, 0);
     }
 }
@@ -60,6 +66,7 @@ static app_config_t app_cfg;
 static app_state_t app_state;
 static ekf_t s_ekf;
 static volatile bool sensor_ok;
+static volatile uint32_t sensor_fault_gen;  /* bumped on every fault->recovery */
 
 static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
                                     bool est_ok, bool armed) {
@@ -75,12 +82,21 @@ static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
 
 /* ---- Core 1: Control (DSHOT + CRSF) ---- */
 
-static void core1_control_loop(void) {
-    if (!dshot_load_program(pio0)) printf("DSHOT PIO program load failed\n");
+static volatile bool esc_ok;      /* both DSHOT drivers initialized */
+static volatile bool motor_fault; /* a command frame was dropped: latch stop */
 
+static void core1_control_loop(void) {
+    bool prog = dshot_load_program(pio0);
     dshot_esc_t esc1, esc2;
-    if (!dshot_init(&esc1, pio0, PIN_DSHOT1)) printf("DSHOT1 init failed\n");
-    if (!dshot_init(&esc2, pio0, PIN_DSHOT2)) printf("DSHOT2 init failed\n");
+    bool e1 = dshot_init(&esc1, pio0, PIN_DSHOT1);
+    bool e2 = dshot_init(&esc2, pio0, PIN_DSHOT2);
+    esc_ok = prog && e1 && e2;
+    if (!esc_ok) {
+        char msg[80];
+        snprintf(msg, sizeof msg, "DSHOT init failed (prog=%d esc1=%d esc2=%d), arming disabled",
+                 (int)prog, (int)e1, (int)e2);
+        usb_log_line(msg);
+    }
 
     crsf_init();
     rc_health_init();
@@ -96,8 +112,9 @@ static void core1_control_loop(void) {
     heading_estimate_t est = {0};
     uint64_t est_us = 0;
     bool est_seen = false;
+    uint32_t seen_fault_gen = 0;
 
-    printf("Core 1 ready. Waiting for RC link...\n");
+    usb_log_line("Core 1 ready. Waiting for RC link...");
 
     uint32_t c1_last_us = time_us_32();
 
@@ -122,17 +139,40 @@ static void core1_control_loop(void) {
             est_seen = true;
             head_led_on_estimate(&est, time_us_32());
         }
+        /* A sensor fault that recovered still invalidates the estimate:
+         * drop it and require a fresh low-to-high arming gesture. */
+        if (sensor_fault_gen != seen_fault_gen) {
+            seen_fault_gen = sensor_fault_gen;
+            est_seen = false;
+            arming_init(&arming);
+        }
         bool est_ok = est_seen && (time_us_64() - est_us) < EST_STALE_TIMEOUT_US;
+
+        /* Advance the estimate to "now": core 0 publishes at 1 kHz and this
+         * loop runs faster, so without this the drift modulation acts on a
+         * heading up to a full sensor period old (~24 deg at 4000 rpm). */
+        heading_estimate_t now_est = est;
+        if (est_ok) {
+            float age_s = (float)(time_us_64() - est_us) * 1e-6f;
+            now_est.heading = wrap_0_2pi(est.heading + est.omega * age_s);
+        }
 
         rc_command_t rc_cmd = rc_to_command(&rc, link_ok);
         battery_update(now, rc_cmd.arm_low);
 
-        bool healthy = sensor_ok && est_ok && link_ok && battery_ok();
+        bool healthy = sensor_ok && est_ok && link_ok && battery_ok()
+                       && esc_ok && !motor_fault;
 
         app_command_t cmd = rc_cmd.cmd;
-        cmd.armed = arming_update(&arming, healthy, rc_cmd.arm_low, rc_cmd.arm_high);
+        bool new_armed = arming_update(&arming, healthy, rc_cmd.arm_low, rc_cmd.arm_high);
+        if (new_armed != cmd.armed) {
+            fault_log_event(now, new_armed ? EVT_ARM : EVT_DISARM, (uint16_t)cmd.mode);
+        }
+        cmd.armed = new_armed;
+        armed_now = new_armed;
 
         uint32_t c1_now_us = time_us_32();
+        fault_log_note_gap(c1_now_us - c1_last_us);
         float c1_dt = (float)(c1_now_us - c1_last_us) * 1e-6f;
         c1_last_us = c1_now_us;
 
@@ -140,29 +180,48 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         app_state.heading_trim -= rc_trim_stick(&rc, link_ok) * 2.0f * c1_dt;
 
-        app_motors_t m = app_control_tick(&app_cfg, &cmd, &est, &app_state, c1_dt);
+        app_motors_t m = app_control_tick(&app_cfg, &cmd, &now_est, &app_state, c1_dt);
 
-        dshot_set_throttle(&esc1, m.throttle_a);
-        dshot_set_throttle(&esc2, m.throttle_b);
+        /* A dropped frame means the ESC may still be executing an old
+         * command; latch a fault so arming requires a fresh gesture. */
+        if (!dshot_set_throttle(&esc1, m.throttle_a) ||
+            !dshot_set_throttle(&esc2, m.throttle_b)) {
+            motor_fault = true;
+        }
 
         dshot_read_telemetry(&esc1);
         dshot_read_telemetry(&esc2);
 
-        static uint32_t last_print = 0;
-        if (now - last_print > STATUS_PRINT_INTERVAL_MS) {
-            last_print = now;
-            printf("hdg=%6.1f° w=%7.1f RPM=%lu/%lu a/b=%.2f/%.2f %s %s%s%s%s%s\n",
-                   (double)(est.heading * RAD_TO_DEG), (double)est.omega,
-                   (unsigned long)esc1.telemetry.rpm,
-                   (unsigned long)esc2.telemetry.rpm,
-                   (double)m.throttle_a, (double)m.throttle_b,
-                   link_ok ? "LINK" : "NO-LINK",
-                   cmd.armed ? "ARMED" : "DISARMED",
-                   battery_low() ? " LOW-BAT" : "",
-                   !battery_ok() ? " BAT-HALT" : "",
-                   !sensor_ok ? " IMU-FAULT" : "",
-                   (sensor_ok && !est_ok) ? " EST-STALE" : "");
+        /* Fault capture: 50 Hz, bounded stores only, no formatting here. */
+        static uint32_t last_rec = 0;
+        if (now - last_rec >= 20) {  // 50 Hz
+            last_rec = now;
+            fault_record_t rec;
+            rec.t_ms = now;
+            rec.rc_age_ms = rc.valid ? (uint16_t)(now > rc.last_frame_ms ? now - rc.last_frame_ms : 0) : 0xFFFFu;
+            rec.est_age_ms = est_seen ? (uint16_t)((time_us_64() - est_us) / 1000u) : 0xFFFFu;
+            rec.batt_mv = (uint16_t)(battery_pack_voltage() * 1000.0f);
+            rec.max_gap_us = 0;       /* filled from worst_gap inside the log */
+            rec.faults = (!sensor_ok ? FAULT_IMU : 0) |
+                         ((sensor_ok && !est_ok) ? FAULT_EST_STALE : 0) |
+                         (!link_ok ? FAULT_RC_LINK : 0) |
+                         (battery_low() ? FAULT_BAT_LOW : 0) |
+                         (!battery_ok() ? FAULT_BAT_HALT : 0) |
+                         (!esc_ok ? FAULT_ESC_INIT : 0) |
+                         (motor_fault ? FAULT_MOTOR_DROP : 0);
+            rec.armed = cmd.armed ? 1u : 0u;
+            rec.mode = (uint8_t)cmd.mode;
+            fault_log_sample(&rec);
+
+            usb_log_set(rec.rc_age_ms, rec.est_age_ms, rec.batt_mv,
+                        (uint16_t)esc1.telemetry.rpm, (uint16_t)esc2.telemetry.rpm,
+                        rec.faults, esc1.dropped + esc2.dropped,
+                        rec.armed, rec.mode, esc_ok ? 1u : 0u,
+                        motor_fault ? 1u : 0u,
+                        now_est.heading * RAD_TO_DEG, now_est.omega);
         }
+        usb_log_notice(now);
+        usb_log_service();
 
         head_led_set_status(led_status(&rc, link_ok, est_ok, cmd.armed));
         head_led_tick(time_us_32());
@@ -175,8 +234,8 @@ static void core1_control_loop(void) {
 /* ---- Core 0: Sensor acquisition (main) ---- */
 
 int main(void) {
-    stdio_init_all();
-    printf("Holy Guacamole firmware starting...\n");
+    usb_log_init();
+    usb_log_line("Holy Guacamole firmware starting...");
 
     app_config_default(&app_cfg);
 
@@ -189,7 +248,10 @@ int main(void) {
      * blink the IMU-fault code instead of the board going dark. */
     sensor_ok = imu_init();
     ekf_init(&s_ekf, 0.0f);
-    if (!sensor_ok) printf("IMU init failed, arming disabled\n");
+    if (!sensor_ok) usb_log_line("IMU init failed, arming disabled");
+
+    fault_log_init();
+    fault_log_event((uint32_t)(time_us_64() / 1000u), EVT_BOOT, 0);
 
     watchdog_start(2000);
     multicore_launch_core1(core1_control_loop);
@@ -211,7 +273,21 @@ int main(void) {
          * re-configure it if the mismatch can be recovered. */
         if (t >= next_health_us) {
             next_health_us = t + 250000;
-            if (!imu_health_check()) sensor_ok = imu_reinit();
+            if (!imu_health_check()) {
+                fault_log_event((uint32_t)(t / 1000u), EVT_FAULT_SET, FAULT_IMU);
+                sensor_ok = false;
+                /* Invalidate the published estimate so core 1 sees the fault
+                 * even if reinit succeeds immediately. */
+                uint32_t irq = spin_lock_blocking(est_lock);
+                shared_est.ready = false;
+                spin_unlock(est_lock, irq);
+                sensor_ok = imu_reinit();
+                fault_log_event((uint32_t)(t / 1000u), EVT_SENSOR_REINIT, sensor_ok ? 1u : 0u);
+                if (sensor_ok) {
+                    sensor_fault_gen++;
+                    fault_log_event((uint32_t)(t / 1000u), EVT_FAULT_CLEAR, FAULT_IMU);
+                }
+            }
         }
 
         if (sensor_ok) {

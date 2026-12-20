@@ -1,0 +1,211 @@
+#include "usb_log.h"
+
+#include "tusb.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "fault_log.h"
+
+/* Published snapshot for STATUS and the dump header. */
+static struct {
+    uint32_t now_ms;
+    uint16_t rc_age_ms, est_age_ms, batt_mv;
+    uint16_t esc1_rpm, esc2_rpm, faults, esc_dropped;
+    uint8_t  armed, mode, esc_ok, motor_fault;
+    float    heading_deg, omega;
+} s_dash;
+
+/* Bounded TX ring: written only by usb_log_service's single context,
+ * drained only as CDC space allows. */
+#define TX_RING 1024
+static char txbuf[TX_RING];
+static uint32_t tx_head, tx_tail, tx_count;
+
+static void tx_push(const char *s, uint32_t n) {
+    if (n > TX_RING - tx_count) return;      /* drop, never block */
+    for (uint32_t i = 0; i < n; i++) {
+        txbuf[tx_head] = s[i];
+        tx_head = (tx_head + 1) % TX_RING;
+    }
+    tx_count += n;
+}
+
+static void tx_push_str(const char *s) {
+    uint32_t n = (uint32_t)strlen(s);
+    tx_push(s, n);
+}
+
+void usb_log_line(const char *s) {
+    tx_push_str(s);
+    tx_push("\n", 1);
+}
+
+void usb_log_init(void) {
+    memset(&s_dash, 0, sizeof s_dash);
+    tx_head = tx_tail = tx_count = 0;
+    tusb_init();
+}
+
+void usb_log_notice(uint32_t now_ms) {
+    s_dash.now_ms = now_ms;
+}
+
+void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
+                 uint16_t esc1_rpm, uint16_t esc2_rpm,
+                 uint16_t faults, uint16_t esc_dropped,
+                 uint8_t armed, uint8_t mode, uint8_t esc_ok, uint8_t motor_fault,
+                 float heading_deg, float omega) {
+    s_dash.rc_age_ms = rc_age;
+    s_dash.est_age_ms = est_age;
+    s_dash.batt_mv = mv;
+    s_dash.esc1_rpm = esc1_rpm;
+    s_dash.esc2_rpm = esc2_rpm;
+    s_dash.faults = faults;
+    s_dash.esc_dropped = esc_dropped;
+    s_dash.armed = armed;
+    s_dash.mode = mode;
+    s_dash.esc_ok = esc_ok;
+    s_dash.motor_fault = motor_fault;
+    s_dash.heading_deg = heading_deg;
+    s_dash.omega = omega;
+}
+
+static char line[192];
+
+static void queue_status(void) {
+    int n = snprintf(line, sizeof line,
+        "STATUS t=%lums armed=%u mode=%u faults=0x%04x esc_ok=%u motor_fault=%u drop=%u\n",
+        (unsigned long)s_dash.now_ms, s_dash.armed, s_dash.mode,
+        s_dash.faults, s_dash.esc_ok, s_dash.motor_fault, s_dash.esc_dropped);
+    if (n > 0) tx_push(line, (uint32_t)n);
+    n = snprintf(line, sizeof line,
+        "  rc_age=%ums est_age=%ums batt=%umV esc=%u/%u rpm hdg=%.1fdeg w=%.1f\n",
+        s_dash.rc_age_ms, s_dash.est_age_ms, s_dash.batt_mv,
+        s_dash.esc1_rpm, s_dash.esc2_rpm,
+        (double)s_dash.heading_deg, (double)s_dash.omega);
+    if (n > 0) tx_push(line, (uint32_t)n);
+}
+
+typedef enum {
+    ST_IDLE = 0,
+    ST_HEADER,
+    ST_EVENTS,
+    ST_SAMPLES,
+    ST_TAIL,
+} dump_state_t;
+
+static dump_state_t st = ST_IDLE;
+static uint32_t dump_idx;
+static bool was_connected;
+static char rxbuf[32];
+static uint8_t rxlen;
+
+static void begin_dump(void) {
+    fault_log_pause();
+    fault_log_event(0, EVT_DUMP_START, 0);
+    st = ST_HEADER;
+    dump_idx = 0;
+}
+
+static void finish_dump(void) {
+    fault_log_resume();
+    fault_log_event(0, EVT_DUMP_END, 0);
+    st = ST_IDLE;
+}
+
+static void drain_tx(void) {
+    while (tx_count > 0) {
+        uint32_t avail = tud_cdc_write_available();
+        if (avail == 0) return;
+        uint32_t n = tx_count < avail ? tx_count : avail;
+        uint32_t first = TX_RING - tx_tail;
+        if (n > first) n = first;
+        tud_cdc_write(&txbuf[tx_tail], n);
+        tx_tail = (tx_tail + n) % TX_RING;
+        tx_count -= n;
+        tud_cdc_write_flush();
+    }
+}
+
+static void service_commands(void) {
+    if (!tud_cdc_connected()) { rxlen = 0; return; }
+    uint8_t b;
+    for (int budget = 0; budget < 32 && tud_cdc_read(&b, 1) == 1; budget++) {
+        if (b == '\r' || b == '\n') {
+            rxbuf[rxlen] = 0;
+            if (!strcmp(rxbuf, "DUMP") && st == ST_IDLE) begin_dump();
+            else if (!strcmp(rxbuf, "STATUS")) queue_status();
+            else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
+                tx_push_str("cmds: STATUS, DUMP, HELP\n");
+            rxlen = 0;
+        } else if (rxlen < sizeof rxbuf - 1) {
+            rxbuf[rxlen++] = (char)b;
+        } else {
+            rxlen = 0;
+        }
+    }
+}
+
+/* Emit at most one line per tick into the ring while it has room, so a
+ * full dump streams as fast as the host drains without ever blocking. */
+static void service_dump(void) {
+    switch (st) {
+    case ST_IDLE:
+        return;
+    case ST_HEADER: {
+        int n = snprintf(line, sizeof line, "BEGIN DUMP samples=%lu events=%lu\n",
+                         (unsigned long)fault_log_sample_count(),
+                         (unsigned long)fault_log_event_count());
+        if ((uint32_t)n > TX_RING - tx_count) return;
+        tx_push(line, (uint32_t)n);
+        st = ST_EVENTS;
+        dump_idx = 0;
+        return;
+    }
+    case ST_EVENTS: {
+        fault_event_t ev;
+        if (!fault_log_get_event(dump_idx, &ev)) { st = ST_SAMPLES; dump_idx = 0; return; }
+        int n = snprintf(line, sizeof line, "EV %lu %u %u\n",
+                         (unsigned long)ev.t_ms, ev.code, ev.arg);
+        if ((uint32_t)n > TX_RING - tx_count) return;
+        tx_push(line, (uint32_t)n);
+        dump_idx++;
+        return;
+    }
+    case ST_SAMPLES: {
+        fault_record_t r;
+        if (!fault_log_get_sample(dump_idx, &r)) { st = ST_TAIL; return; }
+        int n = snprintf(line, sizeof line,
+                         "S %lu %u %u %u %u %u %04x %u %u\n",
+                         (unsigned long)r.t_ms, r.rc_age_ms, r.est_age_ms,
+                         r.batt_mv, r.max_gap_us, r.faults,
+                         (unsigned)r.armed, (unsigned)r.mode);
+        if ((uint32_t)n > TX_RING - tx_count) return;
+        tx_push(line, (uint32_t)n);
+        dump_idx++;
+        return;
+    }
+    case ST_TAIL:
+        if (TX_RING - tx_count < 16) return;
+        tx_push_str("END DUMP\n");
+        finish_dump();
+        return;
+    }
+}
+
+void usb_log_service(void) {
+    tud_task();
+
+    bool conn = tud_cdc_connected();
+    if (conn && !was_connected) queue_status();   /* fresh host: show status */
+    if (!conn && was_connected) {                 /* host dropped mid-dump */
+        if (st != ST_IDLE) finish_dump();
+        tx_head = tx_tail = tx_count = 0;
+    }
+    was_connected = conn;
+
+    service_commands();
+    service_dump();
+    drain_tx();
+}
