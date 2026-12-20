@@ -17,12 +17,12 @@
 #include "dshot/dshot.h"
 #include "crsf/crsf.h"
 #include "app/control_loop.h"
+#include "app/rc_command.h"
 #include "safety/watchdog.h"
 #include "safety/battery.h"
 #include "safety/rc_health.h"
 #include "safety/arming.h"
 #include "led/head_led.h"
-#include "rc_map.h"
 
 #define RAD_TO_DEG 57.2958f
 #define STATUS_PRINT_INTERVAL_MS 100
@@ -57,15 +57,9 @@ typedef struct {
 static shared_estimate_t shared_est;
 static spin_lock_t *est_lock;
 static app_config_t app_cfg;
+static app_state_t app_state;
 static ekf_t s_ekf;
 static volatile bool sensor_ok;
-
-/* 3-position mode switch: low=STOP, mid=SPIN, high=DRIFT. */
-static drive_mode_t rc_mode(uint16_t v) {
-    if (v < RC_SW_LOW)  return DRIVE_MODE_STOP;
-    if (v > RC_SW_HIGH) return DRIVE_MODE_DRIFT;
-    return DRIVE_MODE_SPIN;
-}
 
 static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
                                     bool est_ok, bool armed) {
@@ -130,44 +124,23 @@ static void core1_control_loop(void) {
         }
         bool est_ok = est_seen && (time_us_64() - est_us) < EST_STALE_TIMEOUT_US;
 
-        /* A switch position only means something on a live link: with no
-         * frames the channels read 0, which looks like a low switch. */
-        uint16_t arm_ch = rc.channels[RC_CH_ARM];
-        bool arm_low = link_ok && arm_ch < RC_SW_LOW;
-        bool arm_high = link_ok && rc_switch_high(arm_ch);
-
-        battery_update(now, arm_low);
+        rc_command_t rc_cmd = rc_to_command(&rc, link_ok);
+        battery_update(now, rc_cmd.arm_low);
 
         bool healthy = sensor_ok && est_ok && link_ok && battery_ok();
 
-        app_command_t cmd = {0};
-        cmd.armed = arming_update(&arming, healthy, arm_low, arm_high);
-        cmd.mode = rc_mode(rc.channels[RC_CH_MODE]);
-        cmd.attack = rc_switch_high(rc.channels[RC_CH_ATTACK]);
-        cmd.speed = SPEED_HIGH;   /* no throttle stick: preset spin power */
-        if (cmd.armed) {
-            /* Translation is the right stick (X=left/right, Y=fwd/back). */
-            cmd.stick_x = (float)((int16_t)rc.channels[RC_CH_STICK_X] - CRSF_CH_MID) /
-                          (float)(CRSF_CH_MAX - CRSF_CH_MID);
-            cmd.stick_y = (float)((int16_t)rc.channels[RC_CH_STICK_Y] - CRSF_CH_MID) /
-                          (float)(CRSF_CH_MAX - CRSF_CH_MID);
-        }
+        app_command_t cmd = rc_cmd.cmd;
+        cmd.armed = arming_update(&arming, healthy, rc_cmd.arm_low, rc_cmd.arm_high);
 
         uint32_t c1_now_us = time_us_32();
         float c1_dt = (float)(c1_now_us - c1_last_us) * 1e-6f;
         c1_last_us = c1_now_us;
 
         /* Left stick X nudges the heading reference ("front"), matching the
-         * sim. Heading isn't absolutely observable, so this is a live trim.
-         * Only on a live link: before the first frame the channels are 0,
-         * which reads as a hard stick deflection, and after a failsafe they
-         * hold whatever the stick was doing when the link dropped. */
-        float trim_in = (float)((int16_t)rc.channels[RC_CH_TRIM] - CRSF_CH_MID) /
-                        (float)(CRSF_CH_MAX - CRSF_CH_MID);
-        if (link_ok && fabsf(trim_in) > 0.15f)
-            app_cfg.heading_trim -= trim_in * 2.0f * c1_dt;
+         * sim. Heading isn't absolutely observable, so this is a live trim. */
+        app_state.heading_trim -= rc_trim_stick(&rc, link_ok) * 2.0f * c1_dt;
 
-        app_motors_t m = app_control_tick(&app_cfg, &cmd, &est, c1_dt);
+        app_motors_t m = app_control_tick(&app_cfg, &cmd, &est, &app_state, c1_dt);
 
         dshot_set_throttle(&esc1, m.throttle_a);
         dshot_set_throttle(&esc2, m.throttle_b);

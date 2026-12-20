@@ -126,6 +126,7 @@ firmware/src/
   main.c                 app entry, dual-core bringup, arming logic
   app/control_loop.{c,h} HW-free per-tick control logic shared by firmware AND sim:
                          app_control_tick (pid + drift)
+  app/rc_command.{c,h}   pure CRSF channel -> command mapping
   estimation/
     ekf.{c,h}            reduced 3-state EKF (theta, omega, alpha)
     heading_ekf.{c,h}    one estimator tick on an SI vector (firmware AND sim)
@@ -144,6 +145,7 @@ firmware/src/
   dshot/  dshot + PIO        bidir DSHOT600
   crsf/   crsf               ELRS RC input
   led/    head_led + PIO     TinySLED heading strobe + status codes
+          head_led_sched     pure blink/strobe schedule
 
 firmware/sim/
   plant.{c,h}            physics plant (rigid disc, arena)

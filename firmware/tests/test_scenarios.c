@@ -23,11 +23,12 @@
 
 /* One closed-loop tick: sense -> estimate -> control -> actuate. */
 static heading_estimate_t g_est;
+static app_state_t g_state;
 static void tick(plant_t *p, ekf_t *e, app_config_t *cfg, app_command_t *cmd) {
     mat_t z;
     plant_read_imu(p, &z, DT);
     g_est = heading_ekf_step(e, &z, DT);
-    app_motors_t m = app_control_tick(cfg, cmd, &g_est, DT);
+    app_motors_t m = app_control_tick(cfg, cmd, &g_est, &g_state, DT);
     plant_step(p, m.throttle_a, m.throttle_b, DT);
 }
 

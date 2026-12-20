@@ -63,10 +63,6 @@ typedef struct {
  * it's runtime state managed internally by control_loop.c. */
 typedef struct {
     float max_authority;      /* drift authority cap [0,1] */
-    float heading_trim;       /* rad subtracted from estimated heading so the
-                                 operator can align "forward"; heading is not
-                                 absolutely observable, so this is a stored
-                                 alignment constant (set by eye on the robot). */
     float drift_phase;        /* rad; residual drive-phase calibration after
                                  geometric +90 deg compensation in drift_compute.
                                  0 nominal; bench-tune per robot. */
@@ -81,11 +77,19 @@ typedef struct {
     float rpm_attack;         /* attack button override RPM */
 } app_config_t;
 
+/* Live operator state, kept out of the tunables struct. */
+typedef struct {
+    float heading_trim;   /* rad subtracted from the estimated heading so the
+                             operator can align "front"; heading is not
+                             absolutely observable, so this is a live trim */
+} app_state_t;
+
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call
  * (for PID integration). */
-app_motors_t app_control_tick(app_config_t *cfg, const app_command_t *cmd,
-                              const heading_estimate_t *est, float dt);
+app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
+                              const heading_estimate_t *est,
+                              const app_state_t *state, float dt);
 
 /* Sensible defaults. */
 void app_config_default(app_config_t *cfg);

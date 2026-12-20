@@ -10,22 +10,13 @@
  * length off (duty <= 25%). If firmware hangs the queue drains and the LED
  * stays dark.
  *
- * Spinning with a fresh heading estimate: one 400 us strobe per revolution,
- * centred on the reference heading, painting a stationary dot for "front."
- * Otherwise the LED blinks the current status code.
+ * The blink/strobe schedule lives in head_led_sched.{c,h}; this layer only
+ * turns a scheduled pulse into a PIO word.
  */
 
 #include <stdint.h>
 #include "estimation/heading_estimate.h"
-
-typedef enum {
-    HEAD_LED_NO_LINK = 0,   /* boot, RC link never seen */
-    HEAD_LED_DISARMED,
-    HEAD_LED_ARMED,
-    HEAD_LED_LOW_BATTERY,
-    HEAD_LED_FAILSAFE,      /* RC link lost or stale after being up */
-    HEAD_LED_IMU_FAULT,
-} head_led_status_t;
+#include "head_led_sched.h"
 
 void head_led_init(void);
 

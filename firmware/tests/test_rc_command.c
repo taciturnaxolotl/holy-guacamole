@@ -1,0 +1,85 @@
+#include "test_assert.h"
+#include "app/rc_command.h"
+#include "app/rc_map.h"
+
+static crsf_state_t neutral(void) {
+    crsf_state_t rc;
+    for (int i = 0; i < CRSF_NUM_CHANNELS; i++) rc.channels[i] = CRSF_CH_MID;
+    rc.valid = true;
+    rc.last_frame_ms = 0;
+    return rc;
+}
+
+static void test_arm_switch_needs_link(void) {
+    crsf_state_t rc = neutral();
+    rc.channels[RC_CH_ARM] = CRSF_CH_MAX;
+
+    rc_command_t down = rc_to_command(&rc, false);
+    ASSERT_TRUE(!down.arm_low && !down.arm_high);
+    ASSERT_TRUE(!down.cmd.armed);
+
+    rc_command_t live = rc_to_command(&rc, true);
+    ASSERT_TRUE(!live.arm_low && live.arm_high);
+    ASSERT_TRUE(!live.cmd.armed);  /* arming interlock sets this */
+
+    rc.channels[RC_CH_ARM] = CRSF_CH_MIN;
+    rc_command_t low = rc_to_command(&rc, true);
+    ASSERT_TRUE(low.arm_low && !low.arm_high);
+
+    rc.channels[RC_CH_ARM] = CRSF_CH_MID;
+    rc_command_t mid = rc_to_command(&rc, true);
+    ASSERT_TRUE(!mid.arm_low && !mid.arm_high);
+}
+
+static void test_mode_and_attack(void) {
+    crsf_state_t rc = neutral();
+    rc.channels[RC_CH_MODE] = CRSF_CH_MIN;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.mode == DRIVE_MODE_STOP);
+
+    rc.channels[RC_CH_MODE] = CRSF_CH_MID;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.mode == DRIVE_MODE_SPIN);
+
+    rc.channels[RC_CH_MODE] = CRSF_CH_MAX;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.mode == DRIVE_MODE_DRIFT);
+
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MAX;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.attack);
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MID;
+    ASSERT_TRUE(!rc_to_command(&rc, true).cmd.attack);
+}
+
+static void test_sticks_and_speed(void) {
+    crsf_state_t rc = neutral();
+    rc.channels[RC_CH_STICK_X] = CRSF_CH_MAX;
+    rc.channels[RC_CH_STICK_Y] = CRSF_CH_MIN;
+
+    rc_command_t c = rc_to_command(&rc, true);
+    ASSERT_TRUE(c.cmd.speed == SPEED_HIGH);
+    ASSERT_NEAR(c.cmd.stick_x, 1.0f, 1e-4f);
+    ASSERT_NEAR(c.cmd.stick_y,
+                (float)((int16_t)CRSF_CH_MIN - CRSF_CH_MID) /
+                (float)(CRSF_CH_MAX - CRSF_CH_MID), 1e-4f);
+}
+
+static void test_trim_deadband_and_link(void) {
+    crsf_state_t rc = neutral();
+    ASSERT_NEAR(rc_trim_stick(&rc, true), 0.0f, 1e-6f);
+
+    rc.channels[RC_CH_TRIM] = CRSF_CH_MID + 100;  /* inside deadband */
+    ASSERT_NEAR(rc_trim_stick(&rc, true), 0.0f, 1e-6f);
+
+    rc.channels[RC_CH_TRIM] = CRSF_CH_MAX;
+    ASSERT_NEAR(rc_trim_stick(&rc, true), 1.0f, 1e-4f);
+    ASSERT_NEAR(rc_trim_stick(&rc, false), 0.0f, 1e-6f);
+
+    rc.channels[RC_CH_TRIM] = CRSF_CH_MIN;
+    ASSERT_TRUE(rc_trim_stick(&rc, true) < -0.99f);
+}
+
+int main(void) {
+    RUN_TEST(test_arm_switch_needs_link);
+    RUN_TEST(test_mode_and_attack);
+    RUN_TEST(test_sticks_and_speed);
+    RUN_TEST(test_trim_deadband_and_link);
+    return test_report();
+}

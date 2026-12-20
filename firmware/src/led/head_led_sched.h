@@ -1,0 +1,55 @@
+#pragma once
+
+/*
+ * Pure scheduling for the TinySLED heading/status LED.
+ *
+ * Decides when the next pulse should fire and how long it should last; the
+ * hardware layer (head_led.c) turns that into a PIO one-shot. Kept free of
+ * pico headers so the blink and strobe timing can be unit-tested.
+ *
+ * Spinning with a fresh heading estimate: one 400 us strobe per revolution,
+ * centred on the reference heading, painting a stationary dot for "front."
+ * Otherwise the LED blinks the current status code.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "estimation/heading_estimate.h"
+
+typedef enum {
+    HEAD_LED_NO_LINK = 0,   /* boot, RC link never seen */
+    HEAD_LED_DISARMED,
+    HEAD_LED_ARMED,
+    HEAD_LED_LOW_BATTERY,
+    HEAD_LED_FAILSAFE,      /* RC link lost or stale after being up */
+    HEAD_LED_IMU_FAULT,
+} head_led_status_t;
+
+/* A pulse to queue now: wait delay_us, then hold the LED on for on_us. */
+typedef struct {
+    uint32_t delay_us;
+    uint32_t on_us;
+} led_pulse_t;
+
+typedef struct {
+    head_led_status_t status;
+    uint32_t period_start_us;
+    uint8_t  blink_idx;
+    uint32_t busy_until_us;
+    float    heading;
+    float    omega;
+    uint32_t update_us;
+    bool     have_estimate;
+} led_sched_t;
+
+void led_sched_init(led_sched_t *s, uint32_t now_us);
+
+/* Select the status pattern shown while not spinning. */
+void led_sched_set_status(led_sched_t *s, head_led_status_t status);
+
+/* Feed a fresh heading estimate (call when a new one is available). */
+void led_sched_on_estimate(led_sched_t *s, const heading_estimate_t *est,
+                           uint32_t now_us);
+
+/* Advance the schedule. Returns true and fills *out when a pulse is due. */
+bool led_sched_tick(led_sched_t *s, uint32_t now_us, led_pulse_t *out);
