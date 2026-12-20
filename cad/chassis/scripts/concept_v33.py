@@ -67,7 +67,7 @@ LED_ANG, LED_R0, LED_L = 225.0, 38.0, 21.75                        # TinySLEDs r
 def rbox(r0, r1, hw, z0, z1, ang=LED_ANG): return boxr(r0, r1, -hw, hw, z0, z1).rotate((0, 0, 0), (0, 0, 1), ang)
 def led_pockets():   # 1.9 deep below the plate pocket floor: LED (1.6) + 0.3 foam; the plate clamps it. lead channel to the bay at the inner end
     v = rbox(LED_R0-0.5, LED_R0+LED_L+0.5, 3.6, H-PLK-1.9, H+5).union(rbox(LED_R0-0.5, LED_R0+LED_L+0.5, 3.6, -5, PLK+1.9))   # v3.4f: 0.4 round the LED
-    v = v.union(boxr(-28.5, -19.0, -28.5, -25.5, H-PLK-3.4, H+5)).union(boxr(-28.5, -19.0, -28.5, -25.5, -5, PLK+3.4))
+    v = v.union(boxr(-28.5, -19.0, -28.5, -25.0, H-PLK-3.4, H+5)).union(boxr(-28.5, -19.0, -28.5, -25.0, -5, PLK+3.4))   # N edge -25.0: the leads leave the LED end at y -25.8 (r 0.55)
     return v
 PLATE_T = 0.8                                                        # v3.4f: MJF PA11 0.8 (was Tegris 0.91); printed with the halves
 R_PL = 63.3; PLK = 0.6                                               # plates in a 0.6 deep pocket (R63.5) with a 1.2 mm land before the R8 round; 0.6 not flush: the on-end XT30 (top z 28.25) caps how far the top plate can drop
@@ -231,7 +231,8 @@ for sx in (1, -1):                                                              
     xr = (sx*RIB_X0, sx*(RIB_X0+RIB_T))
     for ya, yb in ((11.0, BAT_YC+BAT_L/2+1.0), (-22.5, -11.0)):   # N rib runs into the N stop block                                     # along the 55 mm pack (y -22.9..32.1)
         if ya < 0: yb = -19.2                                         # SE rib stops with its shelf: the bit beside the turned J6 had no shelf and cantilevered 5.5 mm under impact (119 MPa)
-        sk = sk.union(boxr(*xr, ya, yb, Z_SPLIT, H))
+        z0_rib = 20.5 if ya < 0 else Z_SPLIT                          # SE/SW ribs only 3.3 mm wide in y: shorter hang (5.0 vs 8.6 mm below the z 25.5 shelf) cuts bending + deflection while still catching the top 6.7 mm of the pack
+        sk = sk.union(boxr(*xr, ya, yb, z0_rib, H))
         for sa, sb in SHELF_SEGS[(sx, ya)]:
             sk = sk.union(boxr(sx*(RIB_X0+RIB_T-0.01), sx*(BAY[1]+0.01), sa, sb, 25.5, H))  # L-section (2.9 mm after the plate pocket; 1.9 doubled the rib deflection): shelf to the bay wall, above the wire corridor
 sk = sk.cut(tabpk).cut(tab_ins)
@@ -342,6 +343,9 @@ if FIN_P > 0:
         fins.append(f.cut(cham).mirror('XY', basePointVector=(0, 0, ZC)))
     for f in fins: sk = sk.union(f)
     print(f'skin fins: {len(fins)//2} per half at {FIN_P:g} deg pitch, {FIN_T} thick')
+# LED cradle bridges (Kieran: the cradles only hung off the rim, a ~33 mm cantilever with a 2 mm gap to the bay wall at r 34-36).
+# Tie each inner end into the bay wall; 7 mm deep so 3.5 mm stays under/over the lead channel that led_pockets() re-cuts through it.
+sk = sk.union(rbox(31.0, 42.5, 4.5, 21.5, H).union(rbox(31.0, 42.5, 4.5, 0.0, 7.5)).cut(boxr(*BAY, -5, H+5)))   # out past the channel (r 40.3) so the junction isn't 1 mm
 sk = sk.cut(led_pockets())
 sk = sk.cut(disc(R_PL+0.5, PLK+1, H-PLK)).cut(disc(R_PL+0.5, PLK+1, -1))   # v3.4f: 0.5 radial round the plates (was 0.2)   # plate pockets (plates sit 0.31 proud)
 # ring-bolt bosses poke up/down through the rind scallops to the pad faces: the nut/head clamps nylon, not TPU (compression limiter)
