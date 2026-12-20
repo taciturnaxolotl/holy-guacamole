@@ -36,6 +36,9 @@ add_executable(holy_guacamole
     src/safety/watchdog.c
     src/safety/battery.c
     src/safety/rc_health.c
+    src/safety/fault_log.c
+    src/safety/usb_log.c
+    src/usb/usb_descriptors.c
 )
 
 # Generate PIO headers from .pio files
@@ -45,6 +48,7 @@ pico_generate_pio_header(holy_guacamole ${CMAKE_CURRENT_SOURCE_DIR}/src/led/head
 target_include_directories(holy_guacamole PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/usb   # tusb_config.h
 )
 
 target_link_libraries(holy_guacamole PRIVATE
@@ -56,10 +60,12 @@ target_link_libraries(holy_guacamole PRIVATE
     hardware_uart
     hardware_dma
     hardware_irq
+    tinyusb_device
 )
 
 pico_add_extra_outputs(holy_guacamole)
 
 # Console over USB CDC, not UART: UART0 is dedicated to the CRSF receiver.
-pico_enable_stdio_usb(holy_guacamole 1)
+# Own TinyUSB directly (single owner in usb_log.c); no pico stdio on USB.
+pico_enable_stdio_usb(holy_guacamole 0)
 pico_enable_stdio_uart(holy_guacamole 0)

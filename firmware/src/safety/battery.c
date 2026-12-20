@@ -58,3 +58,7 @@ bool battery_low(void) {
     return battery_monitor_low(&monitor);
 }
 
+
+float battery_pack_voltage(void) {
+    return filtered_pack_v;
+}

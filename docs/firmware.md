@@ -141,6 +141,8 @@ firmware/src/
     watchdog.{c,h}       dual-core spinlock watchdog
     rc_health.{c,h}      link-alive tracking
     battery.{c,h}        VBAT EMA + warn/halt thresholds
+    fault_log.{c,h}      bounded RAM flight recorder (samples + events)
+    usb_log.{c,h}        single-owner TinyUSB port: STATUS / DUMP over CDC
   imu/    imu_spi, latch     SPI + SN74HC595 chip-select latch
   dshot/  dshot + PIO        bidir DSHOT600
   crsf/   crsf               ELRS RC input
