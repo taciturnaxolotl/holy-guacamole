@@ -19,6 +19,16 @@
 #include "math/linalg.h"
 #include "meas_model.h"
 
+/* Working matrices for predict/update. Kept in the struct rather than on the
+ * stack: ekf_update alone needs ~4.7 KB of them, and the RP2350 puts each
+ * core's stack in a 4 KB SCRATCH bank (PICO_STACK_SIZE defaults to 2 KB). */
+typedef struct {
+    mat_t F, FP, FPFt, Q;                     /* predict */
+    mat_t h, H, y, R, HP, S, Sinv, Ht;        /* update */
+    mat_t PHt, K, Ky, KH, ImKH, I;
+    mat_t tmp, term1, KR, term2;
+} ekf_scratch_t;
+
 typedef struct {
     mat_t x;   /* state, ST_DIM x 1 */
     mat_t P;   /* covariance, ST_DIM x ST_DIM */
@@ -34,6 +44,8 @@ typedef struct {
 
     /* Factor by which R is multiplied for a saturated channel. */
     float sat_inflation;
+
+    ekf_scratch_t scratch;
 } ekf_t;
 
 /* Initialize with sensible defaults and a given starting omega guess
