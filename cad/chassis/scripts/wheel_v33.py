@@ -37,13 +37,34 @@ for k in range(3):
 tread = cyl(R_T, 0, W).cut(cyl(R_H-GROOVE_D-0.01, -1, W+1)).cut(hub)
 bearing = cyl(BRG_OD/2, STUB_Z0, STUB_Z0+BRG_W).cut(cyl(BRG_ID/2, STUB_Z0-1, STUB_Z0+BRG_W+1))
 # --- mould: base (locates the hub on its bore + seals the rim face), ring (tread OD), lid (seals the other face, pour + vent) ---
-MO_R = R_T+5.0
-base = cyl(MO_R, -3.0, 0).union(cyl(R_RIM_IN-0.3, 0, 0.01)).union(cyl(BORE-0.08, 0, 6.0))
-base = base.cut(cq.Workplane('XY').circle(MO_R+1).circle(MO_R-1.5).extrude(1.5).translate((0, 0, -1.5)))   # register step for the ring
-ring = cyl(MO_R-1.6, -1.5, W).cut(cyl(R_T, -2, W+1)).union(cyl(MO_R, 0, W).cut(cyl(MO_R-1.6, -1, W+1)))
-lid = cyl(MO_R, W, W+3.0).cut(cyl(COL_R+0.3, W-1, W+4))                         # clears the column/stub
-lid = lid.cut(cq.Workplane('XY').center(0, (R_H+R_T)/2).circle(2.0).extrude(5).translate((0, 0, W-1)))      # pour
-lid = lid.cut(cq.Workplane('XY').center(0, -(R_H+R_T)/2).circle(1.0).extrude(5).translate((0, 0, W-1)))     # vent
+MO_R = R_T+5.0; REG = 1.5; MO_CLR = 0.15                     # register depth, FDM slip clearance per side
+LID_T, WELL_D = 8.0, 6.0                                      # lid thickness; overflow wells sunk into its top
+TAB_R, TAB_ANG = MO_R+5.0, (30, 150, 270)                     # 3 clamp tabs, M3 through-bolts (M3 x 30 + wing nut)
+R_POUR = (R_H+R_T)/2
+def polar(r, a): return r*math.cos(math.radians(a)), r*math.sin(math.radians(a))
+def hole(r, a, rad, z0, z1): x, y = polar(r, a); return cq.Workplane('XY').center(x, y).circle(rad).extrude(z1-z0).translate((0, 0, z0))
+def tabs(z0, z1):
+    t = None
+    for a in TAB_ANG:
+        x, y = polar(TAB_R, a)
+        k = cq.Workplane('XY').center(x, y).circle(4.5).extrude(z1-z0).translate((0, 0, z0)).union(
+            cq.Workplane('XY').box(TAB_R-MO_R+2, 9, z1-z0).translate(((TAB_R+MO_R-2)/2, 0, (z0+z1)/2)).rotate((0, 0, 0), (0, 0, 1), a))
+        t = k if t is None else t.union(k)
+    return t
+def bolts(z0, z1):
+    b = None
+    for a in TAB_ANG: h = hole(TAB_R, a, 1.7, z0, z1); b = h if b is None else b.union(h)
+    return b
+base = cyl(MO_R, -3.0, 0).union(cyl(R_RIM_IN-0.3, 0, 0.01)).union(cyl(BORE-0.08, 0, 6.0)).union(tabs(-3.0, 0))
+base = base.cut(cq.Workplane('XY').circle(MO_R+MO_CLR).circle(MO_R-REG).extrude(REG).translate((0, 0, -REG)))   # boss r MO_R-REG, the ring skirt drops over it
+base = base.cut(bolts(-4, 1))
+ring = cyl(MO_R, -REG, W).cut(cyl(R_T, -REG-1, W+1)).cut(cyl(MO_R-REG+MO_CLR, -REG-1, 0))   # counterbore skirt over the base boss
+lid = cyl(MO_R+REG, W, W+LID_T).union(tabs(W, W+LID_T)).union(cyl(MO_R+REG, W-REG, W).cut(cyl(MO_R+MO_CLR, W-REG-1, W+1)))   # cap with a skirt over the ring OD
+lid = lid.cut(cyl(BRG_ID/2+0.25, W-REG-1, W+LID_T+1)).cut(cyl(COL_R+0.25, W-REG-1, STUB_Z0+0.1))   # bearing stub centres the hub's top end
+lid = lid.cut(bolts(W-1, W+LID_T+1))
+lid = lid.cut(hole(R_POUR, 90, 2.0, W-1, W+LID_T+1)).cut(hole(R_POUR, 90, 4.0, W+LID_T-WELL_D, W+LID_T+1))   # pour + funnel well
+for a in (210, 330):                                                                # vents + overflow wells, spread so no air is trapped
+    lid = lid.cut(hole(R_POUR, a, 1.0, W-1, W+LID_T+1)).cut(hole(R_POUR, a, 3.0, W+LID_T-WELL_D, W+LID_T+1))
 if __name__ == '__main__':
     import os; HERE = os.path.dirname(os.path.abspath(__file__))
     STEP, FAB = os.path.join(HERE, '..', 'step'), os.path.join(HERE, '..', '..', 'fab', 'wheel_mould')

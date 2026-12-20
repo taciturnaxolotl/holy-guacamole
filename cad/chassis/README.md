@@ -3,7 +3,7 @@
 Units are mm. The spin axis is z, and the origin is the centre of the frame's bottom face. +y = N (switch / USB end), −y = S (ESC / receiver end), +x = E motor. Every file is in bot coordinates, so they all drop into one assembly without moving anything.
 
 **Status:**
-- **Mass:** 447 g (limit 454). Needs 2.9 g of balance trim at r44.
+- **Mass:** 448 g (limit 454). Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
 - **Fit:** every assembly, service and tool sweep passes, with no overlaps.
 - **Printing:** 0 trapped-powder cavities, and both halves are one solid each.
 - **FEA (`fea_v33.py`, 4000 rpm + impacts, allow 30 MPa):** ring-supported worst case FoS 1.03, same as v3.4g (1.00). The bearing end walls peak at 13.9 MPa (FoS 2.2). The bolts-only bound shows one 31.7–36.9 MPa node on the ring lip at the 150° ear; the next node down is 27.7 MPa, matching v3.4g, so it reads as a re-mesh spike, not a change from the wheels.
@@ -116,6 +116,7 @@ Nothing in the halves now needs better than MJF's ±0.3 mm, except the bearing s
   - J2 takes both LEDs through a Y-splice.
 - **TinySLED cradles:**
   - The lattice left nothing under the LEDs, so a pad in each half now runs out to r 71.5 and ties into the R8 skin.
+  - 2026-12-19: the pads were still a ~33 mm cantilever off the skin, with a 2 mm gap to the bay wall at r 34–36. A bridge in each half (r 31…42.5, 9 wide; upper z 21.5…28.4, lower z 0.6…7.5) now ties the inner end into the bay wall, with ≥ 3.5 mm left under the LED lead channel. The channel's N edge moved to y −25.0 so the leads clear the bridge (+0.65 g). Also fixed three stale load selectors in `fea_v33.py` (battery ribs, N stop, switch wall had been missed since v3.4f); with the 32 g battery loaded, the SE rib bent 1.95 mm at 37.6 MPa, so the SE/SW ribs now stop at z 20.5 (still catching the top 6.7 mm of the pack), cutting SE rib stress to 20.0 MPa and max deflection to 0.96 mm. The viewer and renders still show the old cradles/ribs.
   - Stack, top: pocket floor 26.5 | 0.3 foam | LED | plate.
   - Stack, bottom: plate | LED | 0.3 foam | ceiling 2.5.
 - **Receiver** (ELRS Lite flat; the chip antenna is on the board): sits on a tray in the S pocket, 0.4 VHB under it, with a 1 mm fence on W/E/S. The top plate is 0.4 above it. Mount it with the chip end facing S.

@@ -97,14 +97,14 @@ for s in (1, -1):
     ra = np.hypot(X[:, 1], X[:, 2]-ZC)
     m = (np.abs(X[:, 0]-s*(XB1+0.02)) < 0.1) & (ra > 5.25) & (ra < 6.05)
     loads.append((sel(m), 30e-3*w*w*0.048*np.array([s, 0.]), np.array([0., s]), 8e-3*DECEL))
-# battery 37.8 g: vertical/lateral shock -> in-plane share through the +x rib face (upper half, x=8.25, |y| 11..31.5)
-loads.append((sel((np.abs(X[:, 0]-8.75) < 0.1) & (X[:, 2] > 17.0) & (((X[:, 1] > 11.0) & (X[:, 1] < 31.5)) | ((X[:, 1] > -22.5) & (X[:, 1] < -11.0)))), np.array([0., 0.]), np.array([1., 0.]), 32.0e-3*SHOCK))   # 55 mm pack on the +x rib
-loads.append((sel((np.abs(X[:, 1]-32.0) < 0.1) & (np.abs(X[:, 0]) < 8.5) & (X[:, 2] > 17.2) & (X[:, 2] < 27.0)), 32.0e-3*w*w*0.0042*np.array([0, 1.]), np.array([0, 1.]), 32.0e-3*SHOCK))   # spin pull of the off-centre pack + shock into the N stop lip
+# battery 32 g: vertical/lateral shock -> in-plane share through the +x rib face (upper half, x=8.9, |y| 11..31.5)
+loads.append((sel((np.abs(X[:, 0]-8.9) < 0.1) & (X[:, 2] > 17.0) & (((X[:, 1] > 11.0) & (X[:, 1] < 31.5)) | ((X[:, 1] > -22.5) & (X[:, 1] < -11.0)))), np.array([0., 0.]), np.array([1., 0.]), 32.0e-3*SHOCK))   # 55 mm pack on the +x rib
+loads.append((sel((np.abs(X[:, 1]-32.2) < 0.1) & (np.abs(X[:, 0]) < 8.5) & (X[:, 2] > 17.2) & (X[:, 2] < 27.0)), 32.0e-3*w*w*0.0042*np.array([0, 1.]), np.array([0, 1.]), 32.0e-3*SHOCK))   # spin pull of the off-centre pack + shock into the N stop lip
 # XT30 3 g on the N ledge top (z 7.2) + bay wall, ESC 6 g on the S ledge top
 loads.append((sel((np.abs(X[:, 0]-20.5) < 0.1) & (X[:, 1] > 13.0) & (X[:, 1] < 34.0) & (X[:, 2] > 7.2) & (X[:, 2] < 15.5)), 3.0e-3*w*w*0.025*np.array([1., 0]), np.array([-1., 0]), 3.0e-3*SHOCK))
 loads.append((sel((np.abs(X[:, 2]-7.2) < 0.1) & (X[:, 1] < -37.2) & (X[:, 1] > -39.4) & (np.abs(X[:, 0]) < 13.0)), 6.0e-3*w*w*0.0383*np.array([0, -1.]), np.array([1., 0]), 6.0e-3*SHOCK))
-# switch 2.15 g -> socket outer wall (y=57.05); rx+LED 1.5 g -> S pocket outer wall (y=-58)
-loads.append((sel((np.abs(X[:, 1]-57.05) < 0.1) & (X[:, 0] > -8.4) & (X[:, 0] < -1.6) & (X[:, 2] > 16)), 2.15e-3*w*w*0.051*np.array([0, 1.]), np.array([-1., 0]), 2.15e-3*SHOCK))
+# switch 2.15 g -> socket outer wall (y=57.25); rx+LED 1.5 g -> S pocket outer wall (y=-58)
+loads.append((sel((np.abs(X[:, 1]-57.25) < 0.1) & (X[:, 0] > -8.4) & (X[:, 0] < -1.6) & (X[:, 2] > 16)), 2.15e-3*w*w*0.051*np.array([0, 1.]), np.array([-1., 0]), 2.15e-3*SHOCK))
 loads.append((sel((np.abs(X[:, 1]+58.0) < 0.1) & (np.abs(X[:, 0]) < 13.0)), 1.5e-3*w*w*0.051*np.array([0, -1.]), np.array([1., 0]), 1.5e-3*SHOCK))
 # PCB 9 g hangs on the 2 tab inserts (Ø4 bores above the tab pockets)
 pcb_sel = np.zeros(len(nt), bool)
