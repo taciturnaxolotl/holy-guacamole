@@ -61,14 +61,16 @@ read_first32:
     jmp y--, read_first32
 
     in pins, 1 [8]
-    push
+    push noblock ; telemetry is sampled at ~10 kHz but the control loop polls at ~2 kHz:
+                 ; a blocking push stalls the SM on a full RX FIFO, backs up the TX FIFO
+                 ; and wedges pio_sm_put in the control loop. Drop the sample instead.
 
     set y, 31
 read_next32:
     in pins, 1 [10]
     jmp y--, read_next32
 
-    push
+    push noblock
     jmp start_frame
 
 
