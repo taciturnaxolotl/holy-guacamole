@@ -24,6 +24,7 @@ add_executable(holy_guacamole
     src/estimation/meas_model.c
     src/estimation/imu_convert.c
     src/estimation/accel_cal.c
+    src/estimation/bias_cal.c
     src/estimation/heading_ekf.c
     src/imu/latch.c
     src/imu/imu_spi.c

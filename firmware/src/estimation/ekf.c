@@ -131,6 +131,19 @@ void ekf_update(ekf_t *e, const mat_t *z) {
     mat_symmetrize(&e->P);
 }
 
+void ekf_zupt(ekf_t *e) {
+    mat_set(&e->x, ST_OMEGA, 0, 0.0f);
+    mat_set(&e->x, ST_ALPHA, 0, 0.0f);
+    mat_set(&e->P, ST_THETA, ST_OMEGA, 0.0f);
+    mat_set(&e->P, ST_OMEGA, ST_THETA, 0.0f);
+    mat_set(&e->P, ST_THETA, ST_ALPHA, 0.0f);
+    mat_set(&e->P, ST_ALPHA, ST_THETA, 0.0f);
+    mat_set(&e->P, ST_OMEGA, ST_ALPHA, 0.0f);
+    mat_set(&e->P, ST_ALPHA, ST_OMEGA, 0.0f);
+    mat_set(&e->P, ST_OMEGA, ST_OMEGA, 1e-4f);
+    mat_set(&e->P, ST_ALPHA, ST_ALPHA, 1e-2f);
+}
+
 float ekf_theta(const ekf_t *e) { return mat_get(&e->x, ST_THETA, 0); }
 float ekf_omega(const ekf_t *e) { return mat_get(&e->x, ST_OMEGA, 0); }
 float ekf_alpha(const ekf_t *e) { return mat_get(&e->x, ST_ALPHA, 0); }

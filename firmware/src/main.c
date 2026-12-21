@@ -10,6 +10,7 @@
 
 #include "hw_pins.h"
 #include "estimation/ekf.h"
+#include "estimation/bias_cal.h"
 #include "estimation/heading_ekf.h"
 #include "estimation/heading_estimate.h"
 #include "math/angle.h"
@@ -65,6 +66,7 @@ static spin_lock_t *est_lock;
 static app_config_t app_cfg;
 static app_state_t app_state;
 static ekf_t s_ekf;
+static bias_cal_t s_bias_cal;
 static volatile bool sensor_ok;
 static volatile uint32_t sensor_fault_gen;  /* bumped on every fault->recovery */
 
@@ -257,6 +259,7 @@ int main(void) {
      * blink the IMU-fault code instead of the board going dark. */
     sensor_ok = imu_init();
     ekf_init(&s_ekf, 0.0f);
+    bias_cal_init(&s_bias_cal);
     if (!sensor_ok) usb_log_line("IMU init failed, arming disabled");
 
     fault_log_init();
@@ -307,7 +310,26 @@ int main(void) {
             imu_read_all(samples);
             mat_t z;
             imu_samples_to_meas(samples, &z);
-            heading_estimate_t est = heading_ekf_step(&s_ekf, &z, dt);
+
+            bool zupt = bias_cal_update(&s_bias_cal, &z, armed_now);
+            {
+                float raw_z[MEAS_DIM];
+                for (int i = 0; i < MEAS_DIM; i++) raw_z[i] = mat_get(&z, i, 0);
+                usb_log_meas(raw_z, bias_cal_is_locked(&s_bias_cal),
+                             bias_cal_is_stationary(&s_bias_cal),
+                             s_bias_cal.quiet_count);
+            }
+            bias_cal_apply(&s_bias_cal, &z);
+
+            heading_estimate_t est;
+            if (zupt) {
+                ekf_zupt(&s_ekf);
+                est.heading = ekf_heading_wrapped(&s_ekf);
+                est.omega = 0.0f;
+                est.alpha = 0.0f;
+            } else {
+                est = heading_ekf_step(&s_ekf, &z, dt);
+            }
 
             uint32_t irq = spin_lock_blocking(est_lock);
             shared_est.est = est;
