@@ -41,6 +41,12 @@ void fault_log_note_gap(uint32_t gap_us) {
 
 uint32_t fault_log_sample_count(void) { return sample_total; }
 uint32_t fault_log_event_count(void) { return event_total; }
+uint32_t fault_log_samples_stored(void) {
+    return sample_total < FAULT_LOG_SAMPLES ? sample_total : FAULT_LOG_SAMPLES;
+}
+uint32_t fault_log_events_stored(void) {
+    return event_total < FAULT_LOG_EVENTS ? event_total : FAULT_LOG_EVENTS;
+}
 
 bool fault_log_get_sample(uint32_t i, fault_record_t *out) {
     if (i >= sample_total) return false;
