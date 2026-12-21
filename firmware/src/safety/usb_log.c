@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "fault_log.h"
+#include "dshot/dshot.h"
 
 /* Published snapshot for STATUS and the dump header. */
 static struct {
@@ -14,6 +15,11 @@ static struct {
     uint16_t esc1_rpm, esc2_rpm, faults, esc_dropped;
     uint8_t  armed, mode, esc_ok, motor_fault;
     float    heading_deg, omega;
+    uint8_t  imu_who[3];
+    struct {
+        uint8_t init; uint32_t sent; uint16_t dropped, reads, errors;
+        uint32_t age_ms, rpm; int8_t temp_c; uint16_t volt_cv, curr_ca;
+    } esc[2];
 } s_dash;
 
 /* Bounded TX ring: written only by usb_log_service's single context,
@@ -51,6 +57,26 @@ void usb_log_notice(uint32_t now_ms) {
     s_dash.now_ms = now_ms;
 }
 
+void usb_log_imu(const uint8_t who[3]) {
+    s_dash.imu_who[0] = who[0];
+    s_dash.imu_who[1] = who[1];
+    s_dash.imu_who[2] = who[2];
+}
+
+void usb_log_esc(uint8_t idx, const struct dshot_esc *esc, uint32_t now_ms) {
+    if (idx > 1) return;
+    s_dash.esc[idx].init = esc->initialized ? 1 : 0;
+    s_dash.esc[idx].sent = esc->sent;
+    s_dash.esc[idx].dropped = esc->dropped;
+    s_dash.esc[idx].reads = esc->telemetry.reads;
+    s_dash.esc[idx].errors = esc->telemetry.errors;
+    s_dash.esc[idx].age_ms = esc->last_tele_ms ? now_ms - esc->last_tele_ms : 0xFFFFFFFFu;
+    s_dash.esc[idx].rpm = esc->telemetry.rpm;
+    s_dash.esc[idx].temp_c = esc->telemetry.temp_c;
+    s_dash.esc[idx].volt_cv = esc->telemetry.voltage_cv;
+    s_dash.esc[idx].curr_ca = esc->telemetry.current_ca;
+}
+
 void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
                  uint16_t esc1_rpm, uint16_t esc2_rpm,
                  uint16_t faults, uint16_t esc_dropped,
@@ -73,11 +99,25 @@ void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
 
 static char line[192];
 
+static void queue_esc(void) {
+    for (int i = 0; i < 2; i++) {
+        int n = snprintf(line, sizeof line,
+            "ESC %c init=%u sent=%lu drop=%u tele=%u err=%u age=%ld rpm=%lu temp=%d volt=%u curr=%u\n",
+            'A' + i, s_dash.esc[i].init, (unsigned long)s_dash.esc[i].sent,
+            s_dash.esc[i].dropped, s_dash.esc[i].reads, s_dash.esc[i].errors,
+            s_dash.esc[i].age_ms == 0xFFFFFFFFu ? -1L : (long)s_dash.esc[i].age_ms,
+            (unsigned long)s_dash.esc[i].rpm, s_dash.esc[i].temp_c,
+            s_dash.esc[i].volt_cv, s_dash.esc[i].curr_ca);
+        if (n > 0) tx_push(line, (uint32_t)n);
+    }
+}
+
 static void queue_status(void) {
     int n = snprintf(line, sizeof line,
-        "STATUS t=%lums armed=%u mode=%u faults=0x%04x esc_ok=%u motor_fault=%u drop=%u\n",
+        "STATUS t=%lums armed=%u mode=%u faults=0x%04x esc_ok=%u motor_fault=%u drop=%u imu=%02x/%02x/%02x\n",
         (unsigned long)s_dash.now_ms, s_dash.armed, s_dash.mode,
-        s_dash.faults, s_dash.esc_ok, s_dash.motor_fault, s_dash.esc_dropped);
+        s_dash.faults, s_dash.esc_ok, s_dash.motor_fault, s_dash.esc_dropped,
+        s_dash.imu_who[0], s_dash.imu_who[1], s_dash.imu_who[2]);
     if (n > 0) tx_push(line, (uint32_t)n);
     n = snprintf(line, sizeof line,
         "  rc_age=%ums est_age=%ums batt=%umV esc=%u/%u rpm hdg=%.1fdeg w=%.1f\n",
@@ -136,8 +176,9 @@ static void service_commands(void) {
             rxbuf[rxlen] = 0;
             if (!strcmp(rxbuf, "DUMP") && st == ST_IDLE) begin_dump();
             else if (!strcmp(rxbuf, "STATUS")) queue_status();
+            else if (!strcmp(rxbuf, "ESC")) queue_esc();
             else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                tx_push_str("cmds: STATUS, DUMP, HELP\n");
+                tx_push_str("cmds: STATUS, ESC, DUMP, HELP\n");
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {
             rxbuf[rxlen++] = (char)b;
@@ -177,9 +218,10 @@ static void service_dump(void) {
         fault_record_t r;
         if (!fault_log_get_sample(dump_idx, &r)) { st = ST_TAIL; return; }
         int n = snprintf(line, sizeof line,
-                         "S %lu %u %u %u %u %u %04x %u %u\n",
+                         "S %lu %u %u %u %u %04x %d %d %u %u %u %u\n",
                          (unsigned long)r.t_ms, r.rc_age_ms, r.est_age_ms,
                          r.batt_mv, r.max_gap_us, r.faults,
+                         r.heading_cdeg, r.omega_crads, r.rpm_a, r.rpm_b,
                          (unsigned)r.armed, (unsigned)r.mode);
         if ((uint32_t)n > TX_RING - tx_count) return;
         tx_push(line, (uint32_t)n);

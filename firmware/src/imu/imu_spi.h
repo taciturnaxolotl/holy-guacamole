@@ -56,3 +56,8 @@ bool imu_health_check(void);
  * Four SPI transactions (IMU_A needs two, its gyro and high-g outputs
  * are not adjacent registers), about 36 us of bus time at 10 MHz. */
 void imu_read_all(imu_sample_t samples[IMU_COUNT]);
+
+/* Per-IMU WHO_AM_I probe for the dashboard: fills who[IMU_COUNT] with the
+ * raw ID byte read from each sensor (0xFF if nothing answers). Cheap:
+ * three single-register reads. Same SPI context as imu_read_all(). */
+void imu_probe_who(uint8_t who[IMU_COUNT]);

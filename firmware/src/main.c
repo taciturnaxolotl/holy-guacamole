@@ -189,8 +189,8 @@ static void core1_control_loop(void) {
             motor_fault = true;
         }
 
-        dshot_read_telemetry(&esc1);
-        dshot_read_telemetry(&esc2);
+        if (dshot_read_telemetry(&esc1)) esc1.last_tele_ms = now;
+        if (dshot_read_telemetry(&esc2)) esc2.last_tele_ms = now;
 
         /* Fault capture: 50 Hz, bounded stores only, no formatting here. */
         static uint32_t last_rec = 0;
@@ -209,6 +209,13 @@ static void core1_control_loop(void) {
                          (!battery_ok() ? FAULT_BAT_HALT : 0) |
                          (!esc_ok ? FAULT_ESC_INIT : 0) |
                          (motor_fault ? FAULT_MOTOR_DROP : 0);
+            rec.heading_cdeg = (int16_t)(now_est.heading * RAD_TO_DEG * 100.0f);
+            float w_c = now_est.omega * 100.0f;
+            if (w_c > 32767.0f) w_c = 32767.0f;
+            if (w_c < -32768.0f) w_c = -32768.0f;
+            rec.omega_crads = (int16_t)w_c;
+            rec.rpm_a = (uint16_t)esc1.telemetry.rpm;
+            rec.rpm_b = (uint16_t)esc2.telemetry.rpm;
             rec.armed = cmd.armed ? 1u : 0u;
             rec.mode = (uint8_t)cmd.mode;
             fault_log_sample(&rec);
@@ -219,6 +226,8 @@ static void core1_control_loop(void) {
                         rec.armed, rec.mode, esc_ok ? 1u : 0u,
                         motor_fault ? 1u : 0u,
                         now_est.heading * RAD_TO_DEG, now_est.omega);
+            usb_log_esc(0, &esc1, now);
+            usb_log_esc(1, &esc2, now);
         }
         usb_log_notice(now);
         usb_log_service();
@@ -273,6 +282,9 @@ int main(void) {
          * re-configure it if the mismatch can be recovered. */
         if (t >= next_health_us) {
             next_health_us = t + 250000;
+            uint8_t who[IMU_COUNT];
+            imu_probe_who(who);
+            usb_log_imu(who);
             if (!imu_health_check()) {
                 fault_log_event((uint32_t)(t / 1000u), EVT_FAULT_SET, FAULT_IMU);
                 sensor_ok = false;

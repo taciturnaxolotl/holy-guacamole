@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* One sample record, 16 bytes, packed little-endian. */
+/* One sample record, 24 bytes, packed little-endian. */
 typedef struct __attribute__((packed)) {
     uint32_t t_ms;         /* milliseconds since boot */
     uint16_t rc_age_ms;    /* age of last valid RC frame (0xffff = never) */
@@ -25,6 +25,10 @@ typedef struct __attribute__((packed)) {
     uint16_t batt_mv;      /* filtered pack voltage, mV */
     uint16_t max_gap_us;   /* worst control-tick gap since previous record */
     uint16_t faults;       /* fault bitmask, see FAULT_* below */
+    int16_t  heading_cdeg; /* estimated heading, centidegrees [0,36000) */
+    int16_t  omega_crads;  /* estimated omega, centirad/s (clamped +-327) */
+    uint16_t rpm_a;        /* ESC A telemetry RPM */
+    uint16_t rpm_b;        /* ESC B telemetry RPM */
     uint8_t  armed;        /* arming state at capture */
     uint8_t  mode;         /* drive mode at capture */
 } fault_record_t;
@@ -56,7 +60,7 @@ typedef struct __attribute__((packed)) {
 #define EVT_DUMP_START    7
 #define EVT_DUMP_END      8
 
-/* Ring sizes. 8192 samples * 16 B = 128 KB (~164 s at 50 Hz);
+/* Ring sizes. 8192 samples * 24 B = 192 KB (~164 s at 50 Hz);
  * 256 events * 8 B = 2 KB. Both fit comfortably in the 520 KB SRAM. */
 #define FAULT_LOG_SAMPLES 8192
 #define FAULT_LOG_EVENTS  256

@@ -12,16 +12,28 @@
 /* Motor pole count for RPM calculation (D2822: 14 poles = 7 pole pairs) */
 #define MOTOR_POLE_PAIRS    7
 
-typedef struct {
-    uint32_t rpm;
-} dshot_telemetry_t;
+/* AM32 extended telemetry frame types (EDT). */
+#define DSHOT_EXT_TEMP     0x02
+#define DSHOT_EXT_VOLTAGE  0x04
+#define DSHOT_EXT_CURRENT  0x06
 
 typedef struct {
+    uint32_t rpm;
+    uint16_t reads;        /* good telemetry frames decoded */
+    uint16_t errors;       /* frames rejected (start bit / GCR / CRC) */
+    int8_t   temp_c;       /* EDT temperature, deg C (INT8_MIN = never seen) */
+    uint16_t voltage_cv;   /* EDT pack voltage, centivolts (0 = never seen) */
+    uint16_t current_ca;   /* EDT current, centiamps (0 = never seen) */
+} dshot_telemetry_t;
+
+typedef struct dshot_esc {
     PIO      pio;
     uint     sm;
     uint     gpio;
     bool     initialized;
+    uint32_t sent;         /* frames successfully queued to the PIO */
     uint16_t dropped;      /* frames lost to a full TX FIFO (sticky counter) */
+    uint32_t last_tele_ms; /* caller-stamped time of last good decode */
     dshot_telemetry_t telemetry;
 } dshot_esc_t;
 
