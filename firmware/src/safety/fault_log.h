@@ -82,6 +82,8 @@ void fault_log_note_gap(uint32_t gap_us);
  * with capture unless capture is paused (export pauses it). */
 uint32_t fault_log_sample_count(void);   /* total written, may exceed capacity */
 uint32_t fault_log_event_count(void);
+uint32_t fault_log_samples_stored(void); /* actually retrievable (<= capacity) */
+uint32_t fault_log_events_stored(void);
 bool     fault_log_get_sample(uint32_t index_from_oldest, fault_record_t *out);
 bool     fault_log_get_event(uint32_t index_from_oldest, fault_event_t *out);
 

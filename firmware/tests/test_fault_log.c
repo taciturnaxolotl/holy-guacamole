@@ -26,6 +26,7 @@ static void test_fifo_and_wrap(void) {
         r = mk(i + 1); fault_log_sample(&r);
     }
     ASSERT_TRUE(fault_log_sample_count() == FAULT_LOG_SAMPLES + 10);
+    ASSERT_TRUE(fault_log_samples_stored() == FAULT_LOG_SAMPLES);
     ASSERT_TRUE(!fault_log_get_sample(FAULT_LOG_SAMPLES + 9, &got));  /* cap */
     for (uint32_t i = 0; i < FAULT_LOG_SAMPLES; i++) {
         ASSERT_TRUE(fault_log_get_sample(i, &got));

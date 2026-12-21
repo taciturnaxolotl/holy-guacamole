@@ -27,7 +27,7 @@ static struct {
 
 /* Bounded TX ring: written only by usb_log_service's single context,
  * drained only as CDC space allows. */
-#define TX_RING 1024
+#define TX_RING 4096
 static char txbuf[TX_RING];
 static uint32_t tx_head, tx_tail, tx_count;
 
@@ -154,13 +154,32 @@ typedef enum {
     ST_EVENTS,
     ST_SAMPLES,
     ST_TAIL,
+    ST_B_BEGIN_HDR,
+    ST_B_BEGIN_EVENTS,
+    ST_B_CHUNK_HDR,
+    ST_B_CHUNK_SAMPLES,
+    ST_B_CRC,
 } dump_state_t;
 
 static dump_state_t st = ST_IDLE;
 static uint32_t dump_idx;
+static uint32_t bchunk_start, bchunk_end;
+static bool bdump_paused;
+static uint32_t bdump_crc;
 static bool was_connected;
 static char rxbuf[32];
 static uint8_t rxlen;
+
+static uint32_t crc32_update(uint32_t crc, const void *data, uint32_t len) {
+    const uint8_t *p = (const uint8_t *)data;
+    for (uint32_t i = 0; i < len; i++) {
+        crc ^= p[i];
+        for (int b = 0; b < 8; b++) {
+            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(crc & 1u)));
+        }
+    }
+    return crc;
+}
 
 static void begin_dump(void) {
     fault_log_pause();
@@ -170,23 +189,37 @@ static void begin_dump(void) {
 }
 
 static void finish_dump(void) {
-    fault_log_resume();
-    fault_log_event(0, EVT_DUMP_END, 0);
+    if (!bdump_paused) {
+        fault_log_resume();
+        fault_log_event(0, EVT_DUMP_END, 0);
+    }
+    st = ST_IDLE;
+}
+
+static void finish_bdump_session(void) {
+    if (bdump_paused) {
+        bdump_paused = false;
+        fault_log_resume();
+        fault_log_event(0, EVT_DUMP_END, 0);
+    }
     st = ST_IDLE;
 }
 
 static void drain_tx(void) {
+    bool flushed = false;
     while (tx_count > 0) {
         uint32_t avail = tud_cdc_write_available();
-        if (avail == 0) return;
+        if (avail == 0) break;
         uint32_t n = tx_count < avail ? tx_count : avail;
         uint32_t first = TX_RING - tx_tail;
         if (n > first) n = first;
-        tud_cdc_write(&txbuf[tx_tail], n);
-        tx_tail = (tx_tail + n) % TX_RING;
-        tx_count -= n;
-        tud_cdc_write_flush();
+        uint32_t written = tud_cdc_write(&txbuf[tx_tail], n);
+        if (written == 0) break;
+        tx_tail = (tx_tail + written) % TX_RING;
+        tx_count -= written;
+        flushed = true;
     }
+    if (flushed) tud_cdc_write_flush();
 }
 
 static void service_commands(void) {
@@ -195,12 +228,37 @@ static void service_commands(void) {
     for (int budget = 0; budget < 32 && tud_cdc_read(&b, 1) == 1; budget++) {
         if (b == '\r' || b == '\n') {
             rxbuf[rxlen] = 0;
-            if (!strcmp(rxbuf, "DUMP") && st == ST_IDLE) begin_dump();
-            else if (!strcmp(rxbuf, "STATUS")) queue_status();
-            else if (!strcmp(rxbuf, "ESC")) queue_esc();
-            else if (!strcmp(rxbuf, "IMU")) queue_imu();
-            else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                tx_push_str("cmds: STATUS, ESC, IMU, DUMP, HELP\n");
+            if (st == ST_IDLE) {
+                unsigned long arg_s = 0, arg_n = 0;
+                if (!strcmp(rxbuf, "DUMP")) begin_dump();
+                else if (!strcmp(rxbuf, "BBEGIN")) {
+                    if (!bdump_paused) {
+                        fault_log_pause();
+                        fault_log_event(0, EVT_DUMP_START, 0);
+                        bdump_paused = true;
+                    }
+                    st = ST_B_BEGIN_HDR;
+                    dump_idx = 0;
+                    bdump_crc = 0xFFFFFFFFu;
+                } else if (sscanf(rxbuf, "BREAD %lu %lu", &arg_s, &arg_n) == 2) {
+                    uint32_t stored = fault_log_samples_stored();
+                    if (arg_s > stored) arg_s = stored;
+                    if (arg_n > 128) arg_n = 128;
+                    if (arg_s + arg_n > stored) arg_n = stored - arg_s;
+                    bchunk_start = (uint32_t)arg_s;
+                    bchunk_end = (uint32_t)(arg_s + arg_n);
+                    dump_idx = bchunk_start;
+                    bdump_crc = 0xFFFFFFFFu;
+                    st = ST_B_CHUNK_HDR;
+                } else if (!strcmp(rxbuf, "BEND")) {
+                    finish_bdump_session();
+                    tx_push_str("OK\n");
+                } else if (!strcmp(rxbuf, "STATUS")) queue_status();
+                else if (!strcmp(rxbuf, "ESC")) queue_esc();
+                else if (!strcmp(rxbuf, "IMU")) queue_imu();
+                else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
+                    tx_push_str("cmds: STATUS, ESC, IMU, DUMP, BBEGIN/BREAD/BEND, HELP\n");
+            }
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {
             rxbuf[rxlen++] = (char)b;
@@ -218,8 +276,8 @@ static void service_dump(void) {
         return;
     case ST_HEADER: {
         int n = snprintf(line, sizeof line, "BEGIN DUMP samples=%lu events=%lu\n",
-                         (unsigned long)fault_log_sample_count(),
-                         (unsigned long)fault_log_event_count());
+                         (unsigned long)fault_log_samples_stored(),
+                         (unsigned long)fault_log_events_stored());
         if ((uint32_t)n > TX_RING - tx_count) return;
         tx_push(line, (uint32_t)n);
         st = ST_EVENTS;
@@ -255,6 +313,75 @@ static void service_dump(void) {
         tx_push_str("END DUMP\n");
         finish_dump();
         return;
+    case ST_B_BEGIN_HDR: {
+        struct __attribute__((packed)) {
+            char     magic[4];
+            uint16_t version;
+            uint16_t sample_size;
+            uint32_t n_events;
+            uint32_t n_samples;
+        } hdr = {
+            { 'G', 'U', 'A', 'C' },
+            1u,
+            (uint16_t)sizeof(fault_record_t),
+            fault_log_events_stored(),
+            fault_log_samples_stored(),
+        };
+        if (TX_RING - tx_count < sizeof hdr) return;
+        tx_push((const char *)&hdr, (uint32_t)sizeof hdr);
+        bdump_crc = crc32_update(bdump_crc, &hdr, (uint32_t)sizeof hdr);
+        st = ST_B_BEGIN_EVENTS;
+        dump_idx = 0;
+        return;
+    }
+    case ST_B_BEGIN_EVENTS: {
+        for (int k = 0; k < 16 && TX_RING - tx_count >= sizeof(fault_event_t); k++) {
+            fault_event_t ev;
+            if (!fault_log_get_event(dump_idx, &ev)) { st = ST_B_CRC; return; }
+            tx_push((const char *)&ev, (uint32_t)sizeof ev);
+            bdump_crc = crc32_update(bdump_crc, &ev, (uint32_t)sizeof ev);
+            dump_idx++;
+        }
+        return;
+    }
+    case ST_B_CHUNK_HDR: {
+        struct __attribute__((packed)) {
+            char     magic[4];
+            uint32_t start;
+            uint16_t count;
+            uint16_t reserved;
+        } chdr = {
+            { 'G', 'C', 'H', 'K' },
+            bchunk_start,
+            (uint16_t)(bchunk_end - bchunk_start),
+            0u,
+        };
+        if (TX_RING - tx_count < sizeof chdr) return;
+        tx_push((const char *)&chdr, (uint32_t)sizeof chdr);
+        bdump_crc = crc32_update(bdump_crc, &chdr, (uint32_t)sizeof chdr);
+        st = ST_B_CHUNK_SAMPLES;
+        return;
+    }
+    case ST_B_CHUNK_SAMPLES: {
+        /* 16 records/tick (~384 B per 500 us) keeps peak rate inside macOS's
+         * TTY buffer so Web Serial never drops bytes and triggers retries. */
+        for (int k = 0; k < 16 && TX_RING - tx_count >= sizeof(fault_record_t); k++) {
+            if (dump_idx >= bchunk_end) { st = ST_B_CRC; return; }
+            fault_record_t r;
+            if (!fault_log_get_sample(dump_idx, &r)) { st = ST_B_CRC; return; }
+            tx_push((const char *)&r, (uint32_t)sizeof r);
+            bdump_crc = crc32_update(bdump_crc, &r, (uint32_t)sizeof r);
+            dump_idx++;
+        }
+        return;
+    }
+    case ST_B_CRC: {
+        if (TX_RING - tx_count < sizeof(uint32_t)) return;
+        uint32_t final_crc = ~bdump_crc;
+        tx_push((const char *)&final_crc, (uint32_t)sizeof final_crc);
+        st = ST_IDLE;
+        return;
+    }
     }
 }
 
@@ -265,6 +392,7 @@ void usb_log_service(void) {
     if (conn && !was_connected) queue_status();   /* fresh host: show status */
     if (!conn && was_connected) {                 /* host dropped mid-dump */
         if (st != ST_IDLE) finish_dump();
+        if (bdump_paused) finish_bdump_session();
         tx_head = tx_tail = tx_count = 0;
     }
     was_connected = conn;
