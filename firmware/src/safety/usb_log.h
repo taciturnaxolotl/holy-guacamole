@@ -30,3 +30,10 @@ void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
                  uint16_t faults, uint16_t esc_dropped,
                  uint8_t armed, uint8_t mode, uint8_t esc_ok, uint8_t motor_fault,
                  float heading_deg, float omega);
+
+/* Per-IMU WHO_AM_I bytes (0xFF = no answer), refreshed by the health probe. */
+void usb_log_imu(const uint8_t who[3]);
+
+/* Per-ESC detail snapshot (idx 0/1), refreshed each record tick. */
+struct dshot_esc;
+void usb_log_esc(uint8_t idx, const struct dshot_esc *esc, uint32_t now_ms);

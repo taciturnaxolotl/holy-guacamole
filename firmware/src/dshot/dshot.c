@@ -1,4 +1,6 @@
 #include "dshot.h"
+
+#include <stdint.h>
 #include "dshot_bidir_600.pio.h"
 
 #include "hardware/pio.h"
@@ -56,8 +58,12 @@ static uint8_t decode_gcr_nibble(uint8_t gcr) {
 }
 
 static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
+    /* No ESC answering: the pull-up leaves the line high, so the PIO
+     * samples all ones. That is "no telemetry", not a decode error. */
+    if (raw == 0xFFFFFFFFFFFFFFFFULL) return false;
+
     /* Telemetry must start with a 0 bit */
-    if (raw & 0x8000000000000000ULL) return false;
+    if (raw & 0x8000000000000000ULL) { tel->errors++; return false; }
 
     /* Run-length decode GCR from raw sampled bits */
     uint32_t gcr_result = 0;
@@ -76,7 +82,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
             consecutive = 1;
         } else {
             consecutive++;
-            if (consecutive > 16) return false;
+            if (consecutive > 16) { tel->errors++; return false; }
         }
     }
 
@@ -86,7 +92,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     if (current) gcr_result |= gcr_set_bits[len];
     bits_found += len;
 
-    if (bits_found < 21) return false;
+    if (bits_found < 21) { tel->errors++; return false; }
 
     /* Trim to 21 MSB */
     gcr_result >>= (bits_found - 21);
@@ -99,7 +105,7 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     for (int i = 0; i < 4; i++) {
         uint8_t quintet = (gcr_result >> (15 - i * 5)) & 0x1F;
         uint8_t nibble = decode_gcr_nibble(quintet);
-        if (nibble == 0xFF) return false;
+        if (nibble == 0xFF) { tel->errors++; return false; }
         result = (result << 4) | nibble;
     }
 
@@ -107,13 +113,25 @@ static bool dshot_decode_telemetry(uint64_t raw, dshot_telemetry_t *tel) {
     uint8_t recv_crc = result & 0x0F;
     result >>= 4;
     uint8_t calc_crc = (~(result ^ (result >> 4) ^ (result >> 8))) & 0x0F;
-    if (recv_crc != calc_crc) return false;
+    if (recv_crc != calc_crc) { tel->errors++; return false; }
 
-    /* Only eRPM frames are used; extended telemetry frames are ignored. */
-    if (!(result & 0x100)) return false;
-    uint32_t period_us = (result & 0x1FF) << ((result >> 9) & 0x07);
-    if (period_us == 0) return false;
-    tel->rpm = 60000000UL / (period_us * MOTOR_POLE_PAIRS);
+    tel->reads++;
+    if (result & 0x100) {
+        /* eRPM period frame */
+        uint32_t period_us = (result & 0x1FF) << ((result >> 9) & 0x07);
+        if (period_us == 0) return false;
+        tel->rpm = 60000000UL / (period_us * MOTOR_POLE_PAIRS);
+    } else {
+        /* AM32 extended telemetry: type in bits 8-15, value in bits 0-7 */
+        uint8_t type = (result >> 8) & 0xFF;
+        uint8_t value = result & 0xFF;
+        switch (type) {
+            case DSHOT_EXT_TEMP:    tel->temp_c = (int8_t)value; break;
+            case DSHOT_EXT_VOLTAGE: tel->voltage_cv = (uint16_t)value * 25; break;
+            case DSHOT_EXT_CURRENT: tel->current_ca = (uint16_t)value * 100; break;
+            default: break;
+        }
+    }
     return true;
 }
 
@@ -144,7 +162,14 @@ bool dshot_init(dshot_esc_t *esc, PIO pio, uint gpio) {
     dshot_bidir_600_program_init(pio, esc->sm, shared_pio_offset, gpio);
     pio_sm_set_enabled(pio, esc->sm, true);
 
+    esc->sent = 0;
     esc->dropped = 0;
+    esc->last_tele_ms = 0;
+    esc->telemetry.reads = 0;
+    esc->telemetry.errors = 0;
+    esc->telemetry.temp_c = INT8_MIN;
+    esc->telemetry.voltage_cv = 0;
+    esc->telemetry.current_ca = 0;
     esc->initialized = true;
     return true;
 }
@@ -159,6 +184,7 @@ bool dshot_send(dshot_esc_t *esc, uint16_t command) {
     }
     uint32_t frame = dshot_encode(command);
     pio_sm_put(esc->pio, esc->sm, frame);
+    esc->sent++;
     return true;
 }
 

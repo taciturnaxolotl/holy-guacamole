@@ -140,6 +140,13 @@ static void h3lis_configure(uint8_t cs_bit) {
     }
 }
 
+void imu_probe_who(uint8_t who[IMU_COUNT]) {
+    who[IMU_A] = imu_read_reg(LATCH_BIT_CS_A, LSM6DSV320X_WHO_AM_I);
+    who[IMU_B] = imu_read_reg(LATCH_BIT_CS_B, H3LIS_WHO_AM_I);
+    who[IMU_C] = imu_read_reg(LATCH_BIT_CS_C, H3LIS_WHO_AM_I);
+    latch_deselect_all();
+}
+
 bool imu_health_check(void) {
     bool ok = lsm6_check() &&
               h3lis_check(LATCH_BIT_CS_B) &&
