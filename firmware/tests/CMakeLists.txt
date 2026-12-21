@@ -44,6 +44,7 @@ add_hg_test(test_ekf ${EKF_SRCS})
 add_hg_test(test_sim_convergence ${EKF_SRCS} ${SIM_DIR}/robot_sim.c ${SIM_DIR}/imu_synth.c)
 add_hg_test(test_drift ${SRC_DIR}/control/drift.c)
 add_hg_test(test_accel_cal ${EKF_SRCS} ${SRC_DIR}/estimation/accel_cal.c)
+add_hg_test(test_bias_cal ${EKF_SRCS} ${SRC_DIR}/estimation/bias_cal.c)
 
 # Safety logic: arming interlock, battery halt/warn decisions, RC link health.
 # arming.h and battery_monitor.h are header-only.

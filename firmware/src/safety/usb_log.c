@@ -16,6 +16,9 @@ static struct {
     uint8_t  armed, mode, esc_ok, motor_fault;
     float    heading_deg, omega;
     uint8_t  imu_who[3];
+    float    raw_z[7];
+    uint8_t  cal_locked, cal_stationary;
+    uint32_t cal_quiet;
     struct {
         uint8_t init; uint32_t sent; uint16_t dropped, reads, errors;
         uint32_t age_ms, rpm; int8_t temp_c; uint16_t volt_cv, curr_ca;
@@ -63,6 +66,13 @@ void usb_log_imu(const uint8_t who[3]) {
     s_dash.imu_who[2] = who[2];
 }
 
+void usb_log_meas(const float z[7], bool cal_locked, bool cal_stationary, uint32_t quiet_count) {
+    for (int i = 0; i < 7; i++) s_dash.raw_z[i] = z[i];
+    s_dash.cal_locked = cal_locked ? 1 : 0;
+    s_dash.cal_stationary = cal_stationary ? 1 : 0;
+    s_dash.cal_quiet = quiet_count;
+}
+
 void usb_log_esc(uint8_t idx, const struct dshot_esc *esc, uint32_t now_ms) {
     if (idx > 1) return;
     s_dash.esc[idx].init = esc->initialized ? 1 : 0;
@@ -98,6 +108,17 @@ void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
 }
 
 static char line[192];
+
+static void queue_imu(void) {
+    int n = snprintf(line, sizeof line,
+        "IMU cal=%u zupt=%u quiet=%lu gz=%.4f a=%.2f/%.2f b=%.2f/%.2f c=%.2f/%.2f\n",
+        s_dash.cal_locked, s_dash.cal_stationary, (unsigned long)s_dash.cal_quiet,
+        (double)s_dash.raw_z[2],
+        (double)s_dash.raw_z[0], (double)s_dash.raw_z[1],
+        (double)s_dash.raw_z[3], (double)s_dash.raw_z[4],
+        (double)s_dash.raw_z[5], (double)s_dash.raw_z[6]);
+    if (n > 0) tx_push(line, (uint32_t)n);
+}
 
 static void queue_esc(void) {
     for (int i = 0; i < 2; i++) {
@@ -177,8 +198,9 @@ static void service_commands(void) {
             if (!strcmp(rxbuf, "DUMP") && st == ST_IDLE) begin_dump();
             else if (!strcmp(rxbuf, "STATUS")) queue_status();
             else if (!strcmp(rxbuf, "ESC")) queue_esc();
+            else if (!strcmp(rxbuf, "IMU")) queue_imu();
             else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                tx_push_str("cmds: STATUS, ESC, DUMP, HELP\n");
+                tx_push_str("cmds: STATUS, ESC, IMU, DUMP, HELP\n");
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {
             rxbuf[rxlen++] = (char)b;

@@ -17,6 +17,7 @@
  *   HELP     list commands
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 void usb_log_init(void);
@@ -33,6 +34,9 @@ void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
 
 /* Per-IMU WHO_AM_I bytes (0xFF = no answer), refreshed by the health probe. */
 void usb_log_imu(const uint8_t who[3]);
+
+/* Latest raw SI measurements + bias_cal state (queried via IMU command). */
+void usb_log_meas(const float z[7], bool cal_locked, bool cal_stationary, uint32_t quiet_count);
 
 /* Per-ESC detail snapshot (idx 0/1), refreshed each record tick. */
 struct dshot_esc;

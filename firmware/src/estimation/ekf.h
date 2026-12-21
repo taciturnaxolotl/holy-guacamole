@@ -58,6 +58,9 @@ void ekf_predict(ekf_t *e, float dt);
  * Saturated radial channels are automatically down-weighted. */
 void ekf_update(ekf_t *e, const mat_t *z);
 
+/* Zero-velocity update: clamp omega and alpha to 0 without advancing theta. */
+void ekf_zupt(ekf_t *e);
+
 /* Convenience accessors. */
 float ekf_theta(const ekf_t *e);
 float ekf_omega(const ekf_t *e);
