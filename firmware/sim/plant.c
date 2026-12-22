@@ -512,6 +512,10 @@ void plant_velocity(const plant_t *p, float *vx, float *vy) {
     *vx = (float)p->vx;
     *vy = (float)p->vy;
 }
+void plant_wheel_rpm(const plant_t *p, float *a, float *b) {
+    *a = p->wheel_a * (60.0f / TWO_PI);
+    *b = p->wheel_b * (60.0f / TWO_PI);
+}
 float plant_wheel_slip(const plant_t *p)    { return p->slip; }
 float plant_battery_volts(const plant_t *p) { return p->volts; }
 float plant_battery_mah(const plant_t *p)   { return p->used_mah; }

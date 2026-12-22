@@ -360,25 +360,12 @@ static void core1_control_loop(void) {
 
         /* Flight log: bounded stores only, no formatting here. */
         if (fault_log_due(c1_now_us, now, rc_cmd.test_log)) {
-            fault_record_t rec = {0};
-            rec.t_10us = (uint32_t)(now_us64 / 10u);
-            rec.heading = log_quant_turn16(now_est.heading);
-            rec.omega = (int16_t)log_quant(now_est.omega, LOG_OMEGA_PER_RADS, INT16_MIN, INT16_MAX);
-            log_set_imu(&rec, raw);
-            rec.rpm_a = log_fresh_rpm(&esc1, now);
-            rec.rpm_b = log_fresh_rpm(&esc2, now);
-            rec.batt_mv = batt_mv;
-            rec.throttle_a = (uint8_t)log_quant(m.throttle_a, 255.0f, 0, 255);
-            rec.throttle_b = (uint8_t)log_quant(m.throttle_b, 255.0f, 0, 255);
-            rec.stick_x = (int8_t)log_quant(cmd.stick_x, 127.0f, -127, 127);
-            rec.stick_y = (int8_t)log_quant(cmd.stick_y, 127.0f, -127, 127);
-            rec.heading_trim = (uint8_t)(log_quant_turn16(app_state.heading_trim) >> 8);
-            rec.flags = (cmd.armed ? LOG_ARMED : 0) |
-                        (uint8_t)((uint8_t)cmd.mode << LOG_MODE_SHIFT) |
-                        (cmd.attack ? LOG_ATTACK : 0) | (calibrating ? LOG_CAL : 0);
-            rec.faults = faults;
-            rec.rc_age_4ms = log_quant_age(rc_age_us, 4000u);
-            rec.est_age_100us = log_quant_age(est_age_us, 100u);
+            fault_record_t rec = log_pack(&(log_inputs_t){
+                .now_us = now_us64, .est = &now_est, .raw = raw, .cmd = &cmd, .motors = &m,
+                .heading_trim = app_state.heading_trim,
+                .rpm_a = log_fresh_rpm(&esc1, now), .rpm_b = log_fresh_rpm(&esc2, now),
+                .batt_mv = batt_mv, .calibrating = calibrating, .faults = faults,
+                .rc_age_us = rc_age_us, .est_age_us = est_age_us });
             fault_log_sample(&rec);
         }
 

@@ -140,8 +140,11 @@ firmware/src/
     watchdog.{c,h}       dual-core spinlock watchdog
     rc_health.{c,h}      link-alive tracking
     battery.{c,h}        VBAT EMA + warn/halt thresholds
-    fault_log.{c,h}      bounded RAM flight recorder (samples + events)
-    usb_log.{c,h}        single-owner TinyUSB port: STATUS / DUMP over CDC
+    log_record.h         one flight-log sample and its units
+    fault_log.{c,h}      RAM flight recorder: samples, events, sessions
+    log_store.{c,h}      saves finished sessions to flash (see logging.md)
+    log_flash.{c,h}      the flash writes behind it
+    usb_log.{c,h}        single-owner TinyUSB port: STATUS / log download
   imu/    imu_spi, latch     SPI + SN74HC595 chip-select latch
   dshot/  dshot + PIO        bidir DSHOT600
   crsf/   crsf               ELRS RC input
@@ -151,6 +154,8 @@ firmware/src/
 firmware/sim/
   plant.{c,h}            physics plant (rigid disc, arena)
   imu_synth.{c,h}        truth-state -> noisy/saturated measurement vector
+  logfit.c, log_fit.{c,h}  tunes the plant from flight logs (see logging.md)
+  log_sim.{c,h}          simulated logging session; log_file.{c,h} reads files
   robot_sim.{c,h}        headless pure-angular kinematic sim
   drive.c                interactive raylib test-drive harness
   zorro_input.{c,h}      RadioMaster Zorro stick input for drive (raw HID on macOS)
@@ -197,6 +202,7 @@ FIFO drains and the LED stays dark; `R17` keeps the gate low before init.
 | RC failsafe | link timed out or `rc_health` stale after a good frame | 3 x 50 ms, 200 ms apart, every 1.5 s |
 | No link | no valid CRSF frame since boot | 50 ms every 2 s |
 | Low battery | `battery_low()` | 40 ms at 5 Hz |
+| Log saved | the flight log reached flash; shown for 4.5 s | 5 x 50 ms, 200 ms apart, every 1.5 s |
 | Armed | `is_safe_to_arm()` true | 2 x 50 ms, 200 ms apart, at 1 Hz |
 | Disarmed | link up, arm switch off | 50 ms at 1 Hz |
 
