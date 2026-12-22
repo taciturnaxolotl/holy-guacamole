@@ -74,6 +74,8 @@ R_PL = 63.3; PLK = 0.6                                               # plates in
 RIND_T = 0.8
 RHO = {'mjf': 1.05, 'fdm': 1.10}[VARIANT]                     # MJF PA11 (tougher than PA12: 50% vs 20% elongation, 6 vs 3.6 kJ/m2 notched Izod)
 
+PLATE_RHO = float(os.environ.get('PLATE_RHO', RHO))            # g/cc; nylon like the halves by default, PLATE_RHO=1.85 for FR4 (check_v33.py reads it too)
+
 def box(x, y, z, dx, dy, dz): return cq.Workplane('XY').box(dx, dy, dz).translate((x, y, z))
 def boxr(x0, x1, y0, y1, z0, z1): return box((x0+x1)/2, (y0+y1)/2, (z0+z1)/2, abs(x1-x0), abs(y1-y0), abs(z1-z0))
 def disc(r, h, z0=0.0): return cq.Workplane('XY').circle(r).extrude(h).translate((0, 0, z0))
@@ -438,7 +440,7 @@ for s in 'RL':
     sg = 1 if s == 'R' else -1
     parts['motor'+s] = (motor(sg), '#222222'); parts['wheel'+s] = (wheel(sg), '#222222'); parts['hub'+s] = (hub(sg), '#9be36a'); parts['brg'+s] = (brg(sg), '#bbbbbb')
 MASS = {'usbf': 1.5, 'hubR': 3.5, 'hubL': 3.5, 'brgR': 1.3, 'brgL': 1.3, 'battery': 32.0, 'switch': 2.15, 'xt30': 3.0, 'esc': 6.0, 'rx': 0.5, 'pcb': 12.0, 'pcbcomp': 0.0, 'ledT': 0.4, 'ledB': 0.4, 'motorR': 44.0, 'motorL': 44.0, 'wheelR': 5.0, 'wheelL': 5.0}   # battery = 3S 300 mAh (pocket kept at the 450 envelope)
-DENS = {'lower': RHO, 'upper': RHO, 'ring': 7.85, 'top': 0.84, 'bot': 0.84, 'rindT': 1.21, 'rindB': 1.21, 'liner': 1.21}
+DENS = {'lower': RHO, 'upper': RHO, 'ring': 7.85, 'top': PLATE_RHO, 'bot': PLATE_RHO, 'rindT': 1.21, 'rindB': 1.21, 'liner': 1.21}
 
 if __name__ == '__main__':
     tot = 0; mx = np.zeros(3); mtot = 0
