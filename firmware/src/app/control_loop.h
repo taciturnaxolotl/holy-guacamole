@@ -99,7 +99,26 @@ typedef struct {
     float heading_trim;   /* rad subtracted from the estimated heading so the
                              operator can align "front"; heading is not
                              absolutely observable, so this is a live trim */
+    bool  upside_down;    /* on its back: see app_state_step() */
+    float spin_against_s; /* s the spin has disagreed with upside_down */
 } app_state_t;
+
+/* How fast the trim stick moves the heading reference, rad/s at full stick. */
+#define TRIM_RATE 2.0f
+
+/* Deciding which way up it is: this fast the other way, for this long. The time
+ * outlasts the heading filter putting right a sign that a hit got wrong. */
+#define FLIP_OMEGA_RADS 50.0f     /* about 480 rpm */
+#define FLIP_CONFIRM_S  0.05f
+
+/* Once per control tick, before app_control_tick(): apply the trim stick
+ * [-1, 1] and work out which way up the robot is.
+ *
+ * The motors only push one way, so the robot always spins the same way seen
+ * from above. On its back that is backwards in its own frame, so the sign of
+ * omega says which way up it is. Below FLIP_OMEGA_RADS the last answer stands. */
+void app_state_step(app_state_t *state, const heading_estimate_t *est,
+                    float trim_stick, float dt);
 
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call

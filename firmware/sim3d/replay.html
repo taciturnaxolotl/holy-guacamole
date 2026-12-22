@@ -61,8 +61,8 @@ const CLIPS = @@CLIPS@@;
 const ABOUT = {
   hit: ["Thrown by a vertical spinner", "The spinner catches the ring and throws the robot, which stays level because it is spinning."],
   flip: ["Flipped", "A rare hit at full spin that turns it over."],
-  drive: ["Upside down, firmware today", "On its back the trim stick works in reverse. The simulated driver tries to bring the orange light to the front (the far wall) and it settles at the back instead. The stick is then pushed towards the far wall."],
-  "drive-aware": ["Upside down, with a fix", "The same start, with steering and trim mirrored when the filter says the robot is spinning backwards. The light comes to the front and it handles as it does upright. It still slides to one side, as it does the right way up."],
+  drive: ["Upside down, before the fix", "Without the fix, the trim stick works in reverse on its back. The simulated driver tries to bring the orange light to the front (the far wall) and it settles at the back instead. The stick is then pushed towards the far wall."],
+  "drive-aware": ["Upside down, with the fix", "The same start, with steering and trim mirrored when the firmware sees that the robot is spinning backwards. The light comes to the front and it handles as it does upright. It still slides to one side, as it does the right way up."],
 };
 const $ = i => document.getElementById(i), cv = $("c");
 const gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true });

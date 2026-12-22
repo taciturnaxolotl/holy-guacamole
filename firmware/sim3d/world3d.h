@@ -23,7 +23,7 @@ typedef struct {
     ekf_t ekf;
     heading_estimate_t est;
     bool power;            /* false = every motor off */
-    bool flip_aware;       /* swap the stick and trim when spinning backwards */
+    bool never_flips;      /* steer as if always upright, as the firmware once did */
 
     float duty[2], amps[2], ceil[2], volts;
     float led_error;       /* the heading LED's dot against straight ahead, rad */
@@ -47,6 +47,8 @@ void world3d_open_floor(world3d_t *w);
  * or not. */
 void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
                    bool inverted);
+/* Turn the melty over where it is, spinning the same way seen from above. */
+void world3d_turn_over(world3d_t *w);
 /* Place the opponent at (x, y) facing `heading`, with its weapon at `share` of
  * full speed, moving forwards at `speed`. */
 void world3d_place_foe(world3d_t *w, double x, double y, double heading, double share,

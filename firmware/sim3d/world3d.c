@@ -27,7 +27,6 @@
 #define FOE_WHEEL_R 0.020
 #define WEAPON_FULL 1257.0                         /* rad/s: 12,000 rpm */
 #define WEAPON_TORQUE 0.08                         /* N m, about 0.5 s to spin up */
-#define TRIM_RATE 2.0f                             /* rad/s at full stick, as in main.c */
 
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -101,7 +100,7 @@ void world3d_reset(world3d_t *w) {
     w->volts = BATTERY_V;
     w->led_error = w->shown_prev = 0.0f;
     w->power = true;
-    w->flip_aware = false;
+    w->never_flips = false;
 }
 
 void world3d_open_floor(world3d_t *w) {
@@ -127,6 +126,18 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
     v[5] = inverted ? -spin : spin;
     w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * WHEEL_OFFSET / WHEEL_R;
     ekf_init(&w->ekf, (float)v[5]);
+    mj_forward(w->m, w->d);
+}
+
+void world3d_turn_over(world3d_t *w) {
+    mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
+    /* Half a turn about the wheel axle; the angular part of v is in the body's
+     * own frame. */
+    mjtNum half[4] = { 0, 1, 0, 0 }, now[4];
+    mju_copy(now, q + 3, 4);
+    mju_mulQuat(q + 3, now, half);
+    v[4] = -v[4];
+    v[5] = -v[5];
     mj_forward(w->m, w->d);
 }
 
@@ -248,15 +259,8 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, bool auto_trim,
     float trim = 0.0f;
     if (auto_trim && fabsf(w->led_error) > 0.12f)
         trim = clampf(1.5f * w->led_error, -1.0f, 1.0f);
-    /* On its back the robot turns backwards in its own frame, so its idea of
-     * the arena is a mirror image and the thrust arrives early, not late. */
-    bool mirrored = w->flip_aware && w->est.omega < 0.0f;
-    if (mirrored) {
-        cmd.stick_y = -stick_y;
-        trim = -trim;
-    }
-    w->cfg.drift_phase = mirrored ? -DRIFT_PHASE : DRIFT_PHASE;
-    w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
+    if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
+    else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "foe_l")] = foe_speed / FOE_WHEEL_R;

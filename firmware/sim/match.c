@@ -7,7 +7,6 @@
 #include <stddef.h>
 
 #define PILOT_TICKS ((int)(PILOT_PERIOD_S / MATCH_DT + 0.5f))
-#define TRIM_RATE 2.0f      /* rad/s at full stick, as in main.c */
 
 void match_config_default(match_config_t *c) {
     *c = (match_config_t){0};
@@ -102,7 +101,7 @@ void match_step_command(match_t *m, const app_command_t *cmd, float trim_stick) 
     float rpm = match_rpm(m);
     plant_read_imu(m->plant, &z, MATCH_DT);
     m->est = heading_ekf_step(&m->ekf, &z, MATCH_DT);
-    m->state.heading_trim -= trim_stick * TRIM_RATE * MATCH_DT;
+    app_state_step(&m->state, &m->est, trim_stick, MATCH_DT);
 
     float shown = wrap_0_2pi(m->est.heading - m->state.heading_trim);
     if (m->shown_prev - shown > 3.14159265f)

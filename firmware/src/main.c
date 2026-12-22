@@ -251,7 +251,7 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
-        if (!calibrating) app_state.heading_trim -= trim_stick * 2.0f * c1_dt;
+        app_state_step(&app_state, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
 
         /* Calibrating: the same stick trims measured speed instead, and the
          * attack button saves a point. */

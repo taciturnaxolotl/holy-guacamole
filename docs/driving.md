@@ -257,12 +257,26 @@ each, followed for two seconds:
 
 Flips at speed are rare, not impossible: other batches gave up to 4%.
 
-**Upside down, today's firmware steers wrongly.** The robot still spins the
-same way seen from above, but backwards in its own frame. The heading light
-turns against the trim stick, so trimming it to the front leaves it 179° off,
-and steering is mirrored. Negating stick y, trim and the drift phase
-while the estimated spin is negative makes it handle as it does upright. That is
-tried in the 3D sim only (`flip_aware`); the firmware does not do it.
+**Upside down, steering has to be mirrored.** The robot still spins the same
+way seen from above, but backwards in its own frame. Without a correction the
+heading light turns against the trim stick, so trimming it to the front leaves
+it 179° off, and steering is mirrored. `app_state_step()` works out which way up
+the robot is and swaps the stick, trim and drift phase to match. It then drives
+the same way as upright, to within a degree.
+
+![Driving on its back, before and after](upside-down.png)
+
+It goes by the direction of spin, because the motors only push one way. It
+changes its mind after 50 ms above 480 rpm the other way; slower than that, the
+last answer stands. In 192 simulated hits, 24 for each starting speed and way
+up, it was right by the end every time the robot was fast enough to steer, and
+wrong for 0.2 s at the longest.
+
+- A hit that really spins the robot backwards while upright fools it until the
+  motors turn it round again, about 0.6 s. It is too slow to steer then anyway.
+- After a flip the light settles somewhere new, so trim it to the front again.
+- To check it on the robot: spin it up on its back, with the weapon guarded, and
+  see that the trim stick moves the light the way it does upright.
 
 **Travel depends on the tread's vertical stiffness**, which the flat sim leaves
 out. Full stick at the default stiffness, upright (90° is where the stick

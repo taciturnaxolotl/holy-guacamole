@@ -96,8 +96,7 @@ int main(void) {
         bool attack = z.sa_pressed;
 
         /* Left stick X: heading trim. */
-        if (fabsf(z.lstick_x) > 0.15f)
-            state.heading_trim -= z.lstick_x * 2.0f * GetFrameTime();
+        float trim_stick = fabsf(z.lstick_x) > 0.15f ? z.lstick_x : 0.0f;
 
         /* Right stick: Y = forward/back, X = left/right. */
         float stick_x = z.rstick_x;
@@ -122,6 +121,7 @@ int main(void) {
             plant_read_imu(plant, &z, TICK_DT);
             last_z = z;
             est = heading_ekf_step(&ekf, &z, TICK_DT);
+            app_state_step(&state, &est, trim_stick, TICK_DT);
             motors = app_control_tick(&cfg, &cmd, &est, &state, TICK_DT);
             plant_step(plant, motors.throttle_a, motors.throttle_b, TICK_DT);
             accumulator -= TICK_DT;

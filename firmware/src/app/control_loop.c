@@ -36,6 +36,25 @@ static void grip_limit(const app_config_t *cfg, float omega, float *base,
     *base = most;
 }
 
+void app_state_step(app_state_t *state, const heading_estimate_t *est,
+                    float trim_stick, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+
+    float forwards = state->upside_down ? -est->omega : est->omega;
+    if (forwards > -FLIP_OMEGA_RADS) {
+        state->spin_against_s = 0.0f;
+    } else {
+        state->spin_against_s += dt;
+        if (state->spin_against_s >= FLIP_CONFIRM_S) {
+            state->upside_down = !state->upside_down;
+            state->spin_against_s = 0.0f;
+        }
+    }
+
+    float turn = trim_stick * TRIM_RATE * dt;
+    state->heading_trim -= state->upside_down ? -turn : turn;
+}
+
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
                               const app_state_t *state, float dt) {
@@ -68,7 +87,7 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     /* If no speed target, fall back to analog base throttle. */
     float base;
     if (target_rpm > 0.0f && cfg->pid_enabled) {
-        float current_rpm = est->omega * RAD_S_TO_RPM;
+        float current_rpm = fabsf(est->omega) * RAD_S_TO_RPM;
         base = pid_compute(&rpm_pid, target_rpm, current_rpm, dt);
     } else if (target_rpm > 0.0f) {
         /* PID disabled but speed level set: map level to fixed throttle. */
@@ -83,8 +102,10 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
         base = cmd->base;
     }
 
+    /* On its back the robot's own idea of the arena is a mirror image. */
+    float mirror = state->upside_down ? -1.0f : 1.0f;
     float authority, phi;
-    drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
+    drift_from_stick(cmd->stick_x, mirror * cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
     grip_limit(cfg, est->omega, &base, &authority);
 
@@ -97,7 +118,7 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
 
     /* Drift mode. */
     float heading = est->heading - state->heading_trim;
-    phi -= cfg->drift_phase + drive_lead(cfg, est->omega, dt);
+    phi -= mirror * cfg->drift_phase + drive_lead(cfg, est->omega, dt);
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
     out.throttle_a = d.a;
     out.throttle_b = d.b;
