@@ -129,6 +129,21 @@ void ekf_update(ekf_t *e, const mat_t *z) {
         mat_add(&e->P, term1, term2);
     }
     mat_symmetrize(&e->P);
+
+    /* omega^2 r cannot tell which way the robot spins, so a hard hit can push
+     * omega through zero and leave it settled at the right speed with the
+     * wrong sign: heading then runs backwards until the robot slows into the
+     * gyro's range. A railed gyro is no use for speed but its sign is still
+     * right, so take the direction from it. */
+    float omega = mat_get(&e->x, ST_OMEGA, 0);
+    if (sat[MEAS_A_GYRO] && omega * mat_get(z, MEAS_A_GYRO, 0) < 0.0f) {
+        mat_set(&e->x, ST_OMEGA, 0, -omega);
+        for (int j = 0; j < ST_DIM; j++) {
+            if (j == ST_OMEGA) continue;
+            mat_set(&e->P, j, ST_OMEGA, -mat_get(&e->P, j, ST_OMEGA));
+            mat_set(&e->P, ST_OMEGA, j, -mat_get(&e->P, ST_OMEGA, j));
+        }
+    }
 }
 
 void ekf_zupt(ekf_t *e) {
