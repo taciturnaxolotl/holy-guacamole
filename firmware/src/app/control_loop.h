@@ -75,6 +75,10 @@ typedef struct {
     float rpm_med;            /* SPEED_MED target RPM */
     float rpm_high;           /* SPEED_HIGH target RPM */
     float rpm_attack;         /* attack button override RPM */
+    float attack_throttle_max; /* [0,1] base-throttle ceiling for attack while
+                                 the PID is off. 0.75 is about 3,900 rpm no-load
+                                 on a full 3S HV pack, under the 4,000 rpm the
+                                 frame was simulated at. Raise after bench spins. */
 } app_config_t;
 
 /* Live operator state, kept out of the tunables struct. */

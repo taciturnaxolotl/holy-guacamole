@@ -47,8 +47,9 @@ add_hg_test(test_accel_cal ${EKF_SRCS} ${SRC_DIR}/estimation/accel_cal.c)
 add_hg_test(test_bias_cal ${EKF_SRCS} ${SRC_DIR}/estimation/bias_cal.c)
 
 # Safety logic: arming interlock, battery halt/warn decisions, RC link health.
-# arming.h and battery_monitor.h are header-only.
+# arming.h, battery_monitor.h and motor_fault.h are header-only.
 add_hg_test(test_arming)
+add_hg_test(test_motor_fault)
 add_hg_test(test_battery_monitor)
 add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 
@@ -58,6 +59,13 @@ add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 
 # RAM fault recorder: wrap-around, coherent export, fault bit packing.
 add_hg_test(test_fault_log ${SRC_DIR}/safety/fault_log.c)
+
+# Throttle command per speed level, including the attack ceiling.
+add_hg_test(test_control_loop
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
 
 # Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
