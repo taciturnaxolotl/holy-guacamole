@@ -1,8 +1,8 @@
-"""Find walls too thin to print: slice an STL every 0.2 mm (z up, as printed) and list where a wall is narrower than <min mm>.
-usage: wall_check.py <part.stl> [min_wall=1.15]      (1.15 = 3 lines of a 0.4 mm nozzle, less rounding)
-Needs trimesh, shapely, networkx, rtree."""
-import sys, numpy as np, trimesh
-m = trimesh.load(sys.argv[1]); t = float(sys.argv[2]) if len(sys.argv) > 2 else 1.15; hits = {}
+"""Find walls too thin to print: slice a STEP every 0.2 mm (z up, as printed) and list where a wall is narrower than <min mm>.
+usage: wall_check.py <part.step> [min_wall=1.15]      (1.15 = 3 lines of a 0.4 mm nozzle, less rounding)
+Needs cadquery, trimesh, shapely, networkx, rtree."""
+import sys, numpy as np, trimesh, cadquery as cq
+v, f = cq.importers.importStep(sys.argv[1]).val().tessellate(.02, .1); m = trimesh.Trimesh([p.toTuple() for p in v], f); t = float(sys.argv[2]) if len(sys.argv) > 2 else 1.15; hits = {}
 for z in np.arange(m.bounds[0][2]+.1, m.bounds[1][2], .2):
     sec = m.section([0, 0, 1], [0, 0, z])
     if sec is None: continue

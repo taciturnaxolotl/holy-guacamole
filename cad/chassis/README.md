@@ -18,7 +18,7 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 | `harness/` | `harness.js` (route source of truth), the sampler and the collision checker, sampled points |
 | `viewer/holy-guacamole.html` | the offline 3D viewer: wiring view, section, explode, build animation (v3.4h). Rebuild it from `viewer/src/` |
 | `renders/` | README stills, rendered from the current `step/` parts and the KiCad board: hero, underside, exploded, section, internals, board top and bottom. The scripts are in `renders/src/`. `drawing.jpg` and `wiring.jpg` (+ SVG) come from the older viewer pipeline |
-| `scripts/` | generator + checks: cadquery → gmsh → CalculiX. Run `concept_v33.py topo_v33_0.12.npz mjf` from here, then `check_v33`, `hw_v33`, `printcheck_v33`, `tools_v33`, `fea_v33`; it writes `v33m_*` next to itself (ignored by git), and the kept parts are copied into `step/`. `ring_fea.py` is the ring's 2D shape (`ring2d`, imported by the generator) and its tooth-hit FEA sweep. `wheel_v33.py` writes the wheel STEPs into `step/` and the hub + mould STLs into `../fab/wheel_mould/` |
+| `scripts/` | generator + checks: cadquery → gmsh → CalculiX. Run `concept_v33.py topo_v33_0.12.npz mjf` from here, then `check_v33`, `hw_v33`, `printcheck_v33`, `tools_v33`, `fea_v33`; it writes `v33m_*` next to itself (ignored by git), and the kept parts are copied into `step/`. `ring_fea.py` is the ring's 2D shape (`ring2d`, imported by the generator) and its tooth-hit FEA sweep. `wheel_v33.py` writes the wheel STEPs into `step/` and the mould STEPs into `../fab/wheel_mould/` |
 | `scripts/wheel_sim/` | tread and hub FEA, load checks and results |
 | `vendor/` | bought-part models the generator imports: PBB D2822 `motor.step`, Fingertech `switch.step` |
 

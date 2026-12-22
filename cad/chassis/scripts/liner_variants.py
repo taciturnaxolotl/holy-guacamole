@@ -33,5 +33,5 @@ for gap in (0.30, 0.15, 0.05):
     s = prism(one, 0, RING_T)
     t = CLR+LINER_T-0.05-gap
     n = f'{od}/ear_liner_t{t:.2f}_gap{gap:.2f}'
-    cq.exporters.export(s, n+'.stl', tolerance=0.01, angularTolerance=0.1); cq.exporters.export(s, n+'.step')
+    cq.exporters.export(s, n+'.step')
     print(n, f'wall {t:.2f} mm, ear clearance {gap:.2f}, h {RING_T:.3f}')

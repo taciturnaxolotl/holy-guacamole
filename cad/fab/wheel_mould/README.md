@@ -6,10 +6,10 @@
 
 | File | Qty | Which way down |
 |---|---|---|
-| `mould_base.stl` | 1 | flat bottom on the bed |
-| `mould_ring.stl` | 1 | plain end down, stepped end up; sand the inside smooth, layer lines copy onto the tread |
-| `mould_lid.stl` | 1 | flipped, funnel side on the bed |
-| `mould_pusher.stl` | 1 | flange on the bed |
+| `mould_base.step` | 1 | flat bottom on the bed |
+| `mould_ring.step` | 1 | plain end down, stepped end up; sand the inside smooth, layer lines copy onto the tread |
+| `mould_lid.step` | 1 | flipped, funnel side on the bed |
+| `mould_pusher.step` | 1 | flange on the bed |
 
 **Hardware:** 3 × M3 × 20 and 3 × M3 nuts. The nuts sit in traps, so one hex key does everything and the mould sits flat on the bench.
 

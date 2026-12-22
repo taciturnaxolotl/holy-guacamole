@@ -76,5 +76,5 @@ Needs `cadquery gmsh scipy jax pypardiso` and `ccx`.
     python3 hub_fea.py ../../step/wheel_hub.step 1800 1.05 1.4 pa11   # <step> <E MPa> <g/cc> <mesh mm> <tag>
     python3 wheel_loads.py
     python3 no_line.py channel A 0.5          # or: no_line.py holes 0.4
-    python3 wall_check.py ../../../fab/wheel_mould/wheel_hub.stl   # needs trimesh shapely networkx rtree
+    python3 wall_check.py ../../step/wheel_hub.step   # needs trimesh shapely networkx rtree
     python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/ and mould.png

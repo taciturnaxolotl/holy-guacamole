@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ø42 x 12 hub-motor wheel (v3.4h: was 9): MJF PA11 ribbed hub + cast urethane tread (VytaFlex 40 over 8 turns of braided line), plus a printable mould (base, ring, lid) and a push-out stand.
 local coords: wheel axis = +z, z=0 is the face that bolts to the motor can (3x M2 on Ø12).
-exports ../step/wheel_{hub,tread,bearing}.step and ../../fab/wheel_mould/{wheel_hub,mould_base,mould_ring,mould_lid,mould_pusher}.stl
+exports ../step/wheel_{hub,tread,bearing}.step and ../../fab/wheel_mould/mould_{base,ring,lid,pusher}.step
 """
 import math, cadquery as cq
 W = 12.0; W_T = 11.4; R_T = 21.0; R_H = 18.5; R_RIM_IN = 16.1          # hub width, tread width (0.6 short outboard: 40A leans ~0.7 mm that way at 4000 rpm), tread OD, hub OD (= tread ID), hub rim ID
@@ -97,6 +97,5 @@ if __name__ == '__main__':
     print('valid', hub.val().isValid(), tread.val().isValid())
     for n, v in (('wheel_hub', hub), ('wheel_tread', tread), ('wheel_bearing', bearing)):
         cq.exporters.export(v, os.path.join(STEP, n+'.step'))
-        if n == 'wheel_hub': cq.exporters.export(v, os.path.join(FAB, n+'.stl'), tolerance=0.02, angularTolerance=0.1)
     for n, v in (('mould_base', base), ('mould_ring', ring), ('mould_lid', lid), ('mould_pusher', pusher)):
-        cq.exporters.export(v, os.path.join(FAB, n+'.stl'), tolerance=0.02, angularTolerance=0.1)
+        cq.exporters.export(v, os.path.join(FAB, n+'.step'))
