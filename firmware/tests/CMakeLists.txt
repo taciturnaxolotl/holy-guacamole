@@ -81,6 +81,20 @@ add_hg_test(test_scenarios
     ${SRC_DIR}/app/control_loop.c
 )
 
+# Heading-LED calibration with a scripted driver, plus the drive-phase lead.
+add_hg_test(test_spin_cal
+    ${EKF_SRCS}
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/estimation/imu_convert.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/spin_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+
 # Speed sweep benchmark: heading/omega tracking vs RPM (prints a table).
 add_hg_test(test_speed_sweep
     ${EKF_SRCS}

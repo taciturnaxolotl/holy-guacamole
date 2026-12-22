@@ -28,7 +28,25 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     /* Translation is the right stick (X=left/right, Y=fwd/back). */
     out.cmd.stick_x = stick_norm(rc->channels[RC_CH_STICK_X]);
     out.cmd.stick_y = stick_norm(rc->channels[RC_CH_STICK_Y]);
+
+    out.cal = link_ok && out.cmd.mode == DRIVE_MODE_SPIN &&
+              rc_switch_high(rc->channels[RC_CH_CAL]);
+    if (out.cal) {
+        out.cal_save = out.cmd.attack;
+        out.cal_throttle_stick =
+            fabsf(out.cmd.stick_y) > RC_TRIM_DEADBAND ? out.cmd.stick_y : 0.0f;
+        out.cmd.attack = false;
+        out.cmd.speed = SPEED_OFF;   /* use cmd.base, set by the caller */
+    }
     return out;
+}
+
+float cal_throttle_step(float base, bool running, float stick, float max, float dt) {
+    if (!running) return CAL_THROTTLE_START;
+    base += stick * CAL_THROTTLE_RATE * dt;
+    if (base > max) base = max;
+    if (base < CAL_THROTTLE_MIN) base = CAL_THROTTLE_MIN;
+    return base;
 }
 
 float rc_trim_stick(const crsf_state_t *rc, bool link_ok) {

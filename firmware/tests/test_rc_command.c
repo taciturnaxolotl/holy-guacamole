@@ -61,6 +61,32 @@ static void test_sticks_and_speed(void) {
                 (float)(CRSF_CH_MAX - CRSF_CH_MID), 1e-4f);
 }
 
+static void test_calibration_mode(void) {
+    crsf_state_t rc = neutral();
+    rc.channels[RC_CH_CAL] = CRSF_CH_MAX;
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MAX;
+
+    /* Never while driving or stopped, and never without a link. */
+    rc.channels[RC_CH_MODE] = CRSF_CH_MAX;
+    ASSERT_TRUE(!rc_to_command(&rc, true).cal);
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.attack);
+    rc.channels[RC_CH_MODE] = CRSF_CH_MIN;
+    ASSERT_TRUE(!rc_to_command(&rc, true).cal);
+    rc.channels[RC_CH_MODE] = CRSF_CH_MID;
+    ASSERT_TRUE(!rc_to_command(&rc, false).cal);
+
+    /* In SPIN the attack button saves instead of speeding up. */
+    rc_command_t c = rc_to_command(&rc, true);
+    ASSERT_TRUE(c.cal && c.cal_save);
+    ASSERT_TRUE(!c.cmd.attack);
+    ASSERT_TRUE(c.cmd.speed == SPEED_OFF);
+    ASSERT_NEAR(c.cal_throttle_stick, 0.0f, 1e-6f);
+
+    ASSERT_NEAR(cal_throttle_step(0.6f, false, 1.0f, 0.75f, 0.1f), CAL_THROTTLE_START, 1e-6f);
+    ASSERT_NEAR(cal_throttle_step(0.74f, true, 1.0f, 0.75f, 1.0f), 0.75f, 1e-6f);
+    ASSERT_NEAR(cal_throttle_step(0.16f, true, -1.0f, 0.75f, 1.0f), CAL_THROTTLE_MIN, 1e-6f);
+}
+
 static void test_trim_deadband_and_link(void) {
     crsf_state_t rc = neutral();
     ASSERT_NEAR(rc_trim_stick(&rc, true), 0.0f, 1e-6f);
@@ -80,6 +106,7 @@ int main(void) {
     RUN_TEST(test_arm_switch_needs_link);
     RUN_TEST(test_mode_and_attack);
     RUN_TEST(test_sticks_and_speed);
+    RUN_TEST(test_calibration_mode);
     RUN_TEST(test_trim_deadband_and_link);
     return test_report();
 }

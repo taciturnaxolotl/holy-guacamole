@@ -39,7 +39,16 @@ static bool reached(uint32_t now_us, uint32_t t_us) {
     return (int32_t)(now_us - t_us) >= 0;
 }
 
+/* Saved: dark 0-600 ms. Rejected: dark 0-200 and 400-600 ms. */
+static bool ack_dark(led_sched_t *s, uint32_t now_us) {
+    if (s->ack == 0) return false;
+    uint32_t ms = (now_us - s->ack_us) / 1000u;
+    if (ms >= 600u) { s->ack = 0; return false; }
+    return s->ack == 1 || ms < 200u || ms >= 400u;
+}
+
 static bool tick_strobe(led_sched_t *s, uint32_t now_us, led_pulse_t *out) {
+    if (ack_dark(s, now_us)) return false;
     if (!reached(now_us, s->busy_until_us)) return false;
 
     /* Extrapolate heading to "now" so the dot stays put between the
@@ -100,6 +109,11 @@ void led_sched_on_estimate(led_sched_t *s, const heading_estimate_t *est,
     s->omega = est->omega;
     s->update_us = now_us;
     s->have_estimate = true;
+}
+
+void led_sched_ack(led_sched_t *s, bool ok, uint32_t now_us) {
+    s->ack = ok ? 1u : 2u;
+    s->ack_us = now_us;
 }
 
 bool led_sched_tick(led_sched_t *s, uint32_t now_us, led_pulse_t *out) {

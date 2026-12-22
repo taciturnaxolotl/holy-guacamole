@@ -14,11 +14,15 @@
  * you can send commands with any terminal:
  *   STATUS   one-line status snapshot (also sent on connect)
  *   DUMP     pause capture, stream the event+sample rings, resume
+ *   CAL      list the stored speed-calibration points
+ *   CALCLEAR forget them (ignored while armed)
  *   HELP     list commands
  */
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "estimation/spin_cal.h"
 
 void usb_log_init(void);
 void usb_log_service(void);      /* cheap; safe to call each control tick */
@@ -37,6 +41,12 @@ void usb_log_imu(const uint8_t who[3]);
 
 /* Latest raw SI measurements + bias_cal state (queried via IMU command). */
 void usb_log_meas(const float z[7], bool cal_locked, bool cal_stationary, uint32_t quiet_count);
+
+/* Speed-calibration state for the CAL command. Written by core 0. */
+void usb_log_cal(const spin_cal_table_t *t, float trim, bool unsaved);
+
+/* True once per CALCLEAR command. */
+bool usb_log_take_cal_clear(void);
 
 /* Per-ESC detail snapshot (idx 0/1), refreshed each record tick. */
 struct dshot_esc;

@@ -26,5 +26,8 @@ void head_led_set_status(head_led_status_t status);
 /* Feed a fresh heading estimate (call when a new one is available). */
 void head_led_on_estimate(const heading_estimate_t *est, uint32_t now_us);
 
+/* Blank the spinning dot to answer a calibration save (see led_sched_ack). */
+void head_led_ack(bool ok, uint32_t now_us);
+
 /* Queue the next strobe or status blink. Call every control-loop iteration. */
 void head_led_tick(uint32_t now_us);

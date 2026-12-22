@@ -2,6 +2,8 @@
 
 #include "control/pid.h"
 
+#include <math.h>
+
 /* PID state is module-level runtime state, not config. This keeps the
  * shared config struct clean (serializable, no mutable state) and
  * prevents callers from reaching into PID internals. */
@@ -10,6 +12,13 @@ static pid_t rpm_pid;
 /* dt guard: if timestep is outside this band, fall back to CONTROL_DT. */
 #define DT_MIN 0.0f
 #define DT_MAX 0.1f
+
+/* How far the body turns between commanding a throttle and feeling the
+ * thrust: the first-order ESC/motor lag, plus half a control period because
+ * each command is held until the next one. Signed with omega. */
+static float drive_lead(const app_config_t *cfg, float omega, float dt) {
+    return atanf(omega * cfg->esc_tau_s) + 0.5f * omega * dt;
+}
 
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
@@ -71,7 +80,7 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
     float heading = est->heading - state->heading_trim;
-    phi -= cfg->drift_phase;
+    phi -= cfg->drift_phase + drive_lead(cfg, est->omega, dt);
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
     out.throttle_a = d.a;
     out.throttle_b = d.b;
@@ -80,7 +89,8 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
 
 void app_config_default(app_config_t *cfg) {
     cfg->max_authority = 0.5f;
-    cfg->drift_phase = -0.225f;
+    cfg->drift_phase = 0.0f;
+    cfg->esc_tau_s = 0.003f;
     cfg->pid_enabled = false;
     cfg->target_rpm_max = 4250.0f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;

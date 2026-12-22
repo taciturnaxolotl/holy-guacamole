@@ -41,6 +41,10 @@ void head_led_on_estimate(const heading_estimate_t *est, uint32_t now_us) {
     led_sched_on_estimate(&s_sched, est, now_us);
 }
 
+void head_led_ack(bool ok, uint32_t now_us) {
+    led_sched_ack(&s_sched, ok, now_us);
+}
+
 void head_led_tick(uint32_t now_us) {
     if (!s_ok) return;
     led_pulse_t p;

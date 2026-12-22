@@ -19,6 +19,12 @@
 typedef struct {
     bool arm_low;        /* arm switch at the low stop (disarm gesture) */
     bool arm_high;       /* arm switch at the high stop */
+    /* Calibration (docs/calibration.md): cal switch high AND mode SPIN, so it
+     * cannot be entered while driving. The attack button then saves a point
+     * instead of speeding up, and the right stick Y sets the throttle. */
+    bool cal;
+    bool cal_save;       /* attack button level; act on its rising edge */
+    float cal_throttle_stick;   /* [-1, 1] outside the deadband, else 0 */
     app_command_t cmd;   /* armed is left false for the arming interlock */
 } rc_command_t;
 
@@ -26,6 +32,14 @@ typedef struct {
  * something on a live link; mode and attack are read as-is because
  * app_control_tick() gates the motors on cmd.armed. */
 rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok);
+
+/* Calibration throttle: start low, move with the stick, stay under max. */
+#define CAL_THROTTLE_START 0.25f
+#define CAL_THROTTLE_MIN   0.15f
+#define CAL_THROTTLE_RATE  0.15f   /* throttle per second at full stick */
+
+/* Next calibration throttle. Resets to CAL_THROTTLE_START unless running. */
+float cal_throttle_step(float base, bool running, float stick, float max, float dt);
 
 /* Heading-trim stick deflection in [-1, 1], zero inside the deadband or
  * when the link is down. */
