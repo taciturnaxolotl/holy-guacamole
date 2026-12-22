@@ -17,7 +17,7 @@ import {solution} from '../beats/solution';
 /**
  * The entire explainer is ONE continuous scene. Beats hand the same robot and
  * world off to each other so the camera and objects flow without cuts — the
- * 3Blue1Brown feel. Order follows the script (docs/script.md). Pace is loose
+ * 3Blue1Brown feel. Order follows the script (docs/video/script.md). Pace is loose
  * on purpose; voiceover drives final timing.
  */
 export default makeScene2D(function* (view) {

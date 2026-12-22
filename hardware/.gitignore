@@ -1,7 +1,6 @@
 # Python
 __pycache__/
 *.pyc
-lib_pickle_dir/
 
 # KiCad generated outputs
 *.erc
@@ -12,17 +11,6 @@ lib_pickle_dir/
 # Logs
 *.log
 
-# SKiDL/codex internals
-.codex/auth.json
-.codex/log/
-.codex/sessions/
-.codex/version.json
-
-subagents/
-
-.solder/
-agent-runs/
-circuit-backups/
 .history/
 *.lck
 
@@ -70,5 +58,3 @@ fp-info-cache
 *.kicad_prl
 
 production
-
-circuit.kicad*

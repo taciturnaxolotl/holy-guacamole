@@ -1,4 +1,4 @@
-> July 2026 video script. It describes the Rev A board (selectable battery cutoff on JP1, SK9822 RGB status LEDs, double-sided assembly). Rev 2 is in [`spec.md`](spec.md).
+> July 2026 video script. It describes the Rev A board (selectable battery cutoff on JP1, SK9822 RGB status LEDs, double-sided assembly). Rev 2 is in [`spec.md`](../spec.md).
 
 ### talking head intro
 
