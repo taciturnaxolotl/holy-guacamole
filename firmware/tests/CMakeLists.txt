@@ -26,7 +26,7 @@ add_compile_options(-Wall -Wextra -Werror -g -O2)
 # Helper to declare a test executable linking the needed pure sources.
 function(add_hg_test name)
     add_executable(${name} ${name}.c ${ARGN})
-    target_include_directories(${name} PRIVATE ${SRC_DIR} ${SIM_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(${name} PRIVATE ${SRC_DIR} ${SIM_DIR} ${SIM_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${name} PRIVATE m)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -90,6 +90,8 @@ add_hg_test(test_match
     ${SIM_DIR}/imu_synth.c
     ${SIM_DIR}/pilot.c
     ${SIM_DIR}/match.c
+    ${SIM_DIR}/camera.c
+    ${SIM_DIR}/../brain/brain.c
     ${SRC_DIR}/estimation/accel_cal.c
     ${SRC_DIR}/estimation/heading_ekf.c
     ${SRC_DIR}/control/drift.c

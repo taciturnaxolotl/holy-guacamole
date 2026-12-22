@@ -7,7 +7,7 @@
  * amps, arena, delay, cal, phase, margin (grip control, 0 = off), free (its
  * omega_free), authority, cruise (rpm level), base_attack, bounce, head_start,
  * opp_tough, melty_tough.
- * opponent=0..3 runs only that one, so four copies can run side by side.
+ * opponent=0..6 runs only that one, so several copies can run side by side.
  * tactic=N runs only that tactic, and stick, reset, go and quit change every
  * tactic's approach stick, getaway stick and rpm thresholds.
  * Prints one tab-separated row per opponent and tactic.
@@ -23,7 +23,7 @@
 #define FIGHT_S 120.0f
 
 static const char *const opponent_names[OPP_KIND_COUNT] = {
-    "rammer", "vert", "patient", "still"
+    "rammer", "vert", "patient", "still", "wedge", "bar", "drum"
 };
 
 static bool set_option(match_config_t *c, const char *arg) {

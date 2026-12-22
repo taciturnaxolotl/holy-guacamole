@@ -12,6 +12,12 @@
  * duty ceiling. The gain is about its default. */
 #define LIMIT_AVERAGE_S 0.025f
 #define LIMIT_GAIN 2.0f         /* duty per second, per amp over */
+/* A wedge is a slope: teeth skate up it, and it carries part of the robot. The
+ * three numbers are guesses. */
+#define WEDGE_MU 0.1f
+#define WEDGE_TYRE_LOAD 0.35f
+#define WEDGE_LIFT_S 0.15f
+#define BITE_FULL_M 0.00635f    /* 1/4 inch */
 #define SLIP_SPEED_FLOOR 0.5f   /* m/s: keeps slip finite at a standstill */
 
 struct plant {
@@ -35,6 +41,7 @@ struct plant {
     double omega_at_read;
 
     opponent_t *opp;
+    float  lifted;      /* s left with a wedge under the tyres */
     plant_contacts_t contacts;
     imu_synth_t synth;
 };
@@ -102,6 +109,7 @@ void plant_reset(plant_t *p) {
     p->amps_a = p->amps_b = 0.0f;
     p->ceil_a = p->ceil_b = 1.0f;
     p->slip = 0.0f;
+    p->lifted = 0.0f;
     p->volts = p->prm.batt_v;
     p->used_mah = 0.0f;
     p->dv_x = p->dv_y = 0.0f;
@@ -151,15 +159,15 @@ typedef struct { float along, across; } tyre_force_t;
 /* Grip on one wheel. `rim` is the tyre surface speed, `along` and `across`
  * the ground speed of the contact patch along and across the rolling
  * direction. Force opposes the slip vector and saturates at mu*N. */
-static tyre_force_t tyre_force(const plant_params_t *m, float rim, float along,
-                               float across, float *slip) {
+static tyre_force_t tyre_force(const plant_params_t *m, float grip, float rim,
+                               float along, float across, float *slip) {
     float sx = rim - along, sy = -across;
     float s = sqrtf(sx * sx + sy * sy);
     if (s > *slip) *slip = s;
     float roll = fabsf(rim) > fabsf(along) ? fabsf(rim) : fabsf(along);
     if (roll < SLIP_SPEED_FLOOR) roll = SLIP_SPEED_FLOOR;
     float q = m->tyre_stiffness / roll;         /* per m/s of slip */
-    float load = 0.5f * m->mass_kg * GRAVITY;
+    float load = 0.5f * m->mass_kg * GRAVITY * grip;
     float gain = m->tyre_mu * load * q / sqrtf(1.0f + q * q * s * s);
     return (tyre_force_t){ gain * sx, gain * sy };
 }
@@ -198,8 +206,10 @@ static void drive_substep(plant_t *p, float ta, float tb, float dt) {
 
     /* Wheel A at body -x rolls towards -y, wheel B at +x towards +y. */
     p->slip = 0.0f;
-    tyre_force_t fa = tyre_force(m, p->wheel_a * rw, rim_v - vby, -vbx, &p->slip);
-    tyre_force_t fb = tyre_force(m, p->wheel_b * rw, rim_v + vby, vbx, &p->slip);
+    float grip = p->lifted > 0.0f ? WEDGE_TYRE_LOAD : 1.0f;
+    p->lifted -= dt;
+    tyre_force_t fa = tyre_force(m, grip, p->wheel_a * rw, rim_v - vby, -vbx, &p->slip);
+    tyre_force_t fb = tyre_force(m, grip, p->wheel_b * rw, rim_v + vby, vbx, &p->slip);
     p->wheel_a = wheel_step(p, p->wheel_a, qa, fa.along, dt);
     p->wheel_b = wheel_step(p, p->wheel_b, qb, fb.along, dt);
 
@@ -320,14 +330,39 @@ static void collide_walls(plant_t *p) {
     }
 }
 
-/* The opponent's vertical spinner, when it is what got touched. Most of the
- * energy goes into cuts and lift; a quarter comes back as a shove. */
-static void opponent_weapon(plant_t *p, float nx, float ny) {
+/* The opponent's weapon, when it is what got touched.
+ *
+ * How much of its energy goes over depends on bite: how far the robots close
+ * between one tooth and the next. All of it at BITE_FULL_M, which is the usual
+ * rule of thumb for a good bite, and little when it only skitters. Most of that
+ * goes into cuts and lift; a quarter comes back as a shove. A vertical spinner
+ * throws the melty back. A bar strikes sideways, against or with the melty's
+ * spin. The reaction upsets the striker as well: half as long, per joule, as
+ * being hit does. */
+static void opponent_weapon(plant_t *p, float nx, float ny, float closing) {
     opponent_t *o = p->opp;
-    if (o->weapon_j <= 0.0f || o->weapon < 0.3f) return;
-    float e = o->weapon_j * o->weapon * o->weapon;
+    if (o->weapon_type == WEAPON_NONE || o->weapon < 0.3f || o->weapon_wait > 0.0f) return;
+    float bite = closing / (o->weapon * o->weapon_teeth_hz);
+    float share = clampf(bite / BITE_FULL_M, 0.1f, 1.0f);
+    float e = o->weapon_j * o->weapon * o->weapon * share;
     p->contacts.opp_weapon_j += e;
-    o->weapon *= 0.2f;
+    o->weapon *= sqrtf(1.0f - 0.96f * share);
+    o->weapon_wait = 0.1f;
+    float upset = 0.5f * e * o->stun_s_per_j;
+    if (upset > o->stun_left) o->stun_left = upset;
+    if (o->weapon_type == WEAPON_BAR) {
+        float im = 1.0f / p->prm.mass_kg, om = 1.0f / o->mass_kg;
+        float j = sqrtf(2.0f * 0.25f * e / (im + om));
+        /* The bar turns counter-clockwise: at its front it moves to its left. */
+        float tx = -sinf(o->heading), ty = cosf(o->heading);
+        float jx = 0.7f * j * (nx + tx), jy = 0.7f * j * (ny + ty);
+        add_velocity(p, jx * im, jy * im);
+        float r = p->prm.body_radius_m;
+        p->omega += (double)((-nx * r * jy + ny * r * jx) / p->prm.inertia);
+        o->vx -= jx * om;
+        o->vy -= jy * om;
+        return;
+    }
     float dv = sqrtf(2.0f * 0.25f * e / p->prm.mass_kg);
     add_velocity(p, nx * dv, ny * dv);
 }
@@ -338,6 +373,9 @@ static void collide_opponent(plant_t *p) {
     float dx = (float)p->x - o->x, dy = (float)p->y - o->y;
     float reach = m->tip_radius_m + sqrtf(o->half_l * o->half_l + o->half_w * o->half_w);
     if (dx * dx + dy * dy > reach * reach) return;
+
+    float gap = sqrtf(dx * dx + dy * dy) + 1e-6f;
+    float closing = -(((float)p->vx - o->vx) * dx + ((float)p->vy - o->vy) * dy) / gap;
 
     float c = cosf(o->heading), s = sinf(o->heading);
     bool front = false;
@@ -355,13 +393,16 @@ static void collide_opponent(plant_t *p) {
         if (px < py) { nlx = lx > 0.0f ? 1.0f : -1.0f; pen = px; }
         else         { nly = ly > 0.0f ? 1.0f : -1.0f; pen = py; }
         float nx = nlx * c - nly * s, ny = nlx * s + nly * c;
-        float e = contact(p, o, rx, ry, nx, ny, pen, m->tooth_mu);
+        bool on_wedge = o->wedge && nlx > 0.5f;
+        float e = contact(p, o, rx, ry, nx, ny, pen, on_wedge ? WEDGE_MU : m->tooth_mu);
         if (e > 0.0f) {
             p->contacts.tooth_j += e;
             p->contacts.tooth_hits++;
             hard += e;
         }
-        if (nlx > 0.5f) { front = true; fnx = nx; fny = ny; }
+        /* A bar also sweeps the front part of both sides. */
+        bool swept = o->weapon_type == WEAPON_BAR && lx > 0.4f * o->half_l;
+        if (nlx > 0.5f || swept) { front = true; fnx = nx; fny = ny; }
     }
 
     /* Ring: closest point of the box to the spin centre. */
@@ -379,7 +420,8 @@ static void collide_opponent(plant_t *p) {
         if (nlx > 0.7f) { front = true; fnx = nx; fny = ny; }
     }
 
-    if (front) opponent_weapon(p, fnx, fny);
+    if (front && o->wedge) p->lifted = WEDGE_LIFT_S;
+    if (front) opponent_weapon(p, fnx, fny, closing);
     float stun = hard * o->stun_s_per_j;
     if (hard > 3.0f && stun > o->stun_left) o->stun_left = stun;
 }

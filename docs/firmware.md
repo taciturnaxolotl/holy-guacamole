@@ -158,6 +158,9 @@ firmware/sim/
   zorro_mapper.c         visual Zorro axis/button mapper (macOS only)
   zorro_detect.c         terminal Zorro HID detector (macOS only)
 
+firmware/brain/
+  brain.{c,h}            all-in-one fighting driver (plain C, no dependencies)
+
 firmware/tests/
   test_scenarios.c       closed-loop assert-based scenarios (wired to CTest;
                          there is no sim/scenario.c; it lives here)
@@ -329,7 +332,10 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 - `drive.c`: interactive raylib top-down view (hand-driving, watch heading lock).
 - `match.c`: a whole fight, with `opponent.c` and a simulated driver, `pilot.c`.
   Any code can drive it through `match_step()`.
-- `strategy.c`: command-line tool that compares tactics over many fights.
+- `strategy.c`: command-line tool that compares tactics over many fights;
+  `tune.c` searches for the all-in-one driver's settings.
+- `../brain/`: that driver. It includes nothing from the sim or the firmware, so
+  a laptop with a camera can run it too; `camera.c` models what it would see.
 - `web/`: the same fight compiled to WebAssembly, playable in a browser.
 - `tests/test_scenarios.c`, `tests/test_match.c`: assert-based regression → CTest.
 

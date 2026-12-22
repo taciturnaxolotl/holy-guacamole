@@ -149,11 +149,16 @@ pilot_out_t match_autopilot(match_t *m) {
     now.opp_x = m->opp.x;   now.opp_y = m->opp.y;
     now.opp_vx = m->opp.vx; now.opp_vy = m->opp.vy;
     now.opp_heading = m->opp.heading;
+    now.opp_type = m->opp.wedge ? FOE_WEDGE
+                 : m->opp.weapon_type == WEAPON_VERTICAL ? FOE_VERTICAL
+                 : m->opp.weapon_type == WEAPON_BAR ? FOE_BAR : FOE_PLAIN;
+    now.opp_weapon_slow = m->opp.weapon < 0.4f;
+    now.opp_stunned = m->opp.stun_left > 0.0f;
     now.led_error = m->led_error;
     pilot_out_t out = pilot_step(&m->pilot, &now, m->cfg.plant.arena_half_m);
 
     const sight_t *late = pilot_delayed(&m->pilot, m->cfg.driver.delay_s);
-    opponent_steer(&m->opp, late->x, late->y, late->rpm / RAD_S_TO_RPM,
+    opponent_steer(&m->opp, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM,
                    m->cfg.plant.arena_half_m);
     if (m->t < m->cfg.head_start_s) opponent_command(&m->opp, 0.0f, 0.0f);
     return out;

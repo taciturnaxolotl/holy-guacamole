@@ -32,6 +32,8 @@ const tactic_t tactics[] = {
       1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_ZIGZAG },
     { "Sidestep", "Let it charge, slip aside, hit it as it passes",
       1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_SIDESTEP },
+    { "Fighter", "Read the situation: hit, slip, circle, wait or recover",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_FIGHTER },
 };
 const int tactic_count = (int)(sizeof tactics / sizeof tactics[0]);
 
@@ -40,6 +42,8 @@ void driver_default(driver_t *d) {
     d->aim_noise_m = 0.04f;
     d->rpm_noise = 0.08f;
     d->trims = true;
+    camera_default(&d->camera);
+    d->camera.on = false;
 }
 
 static float uniform(uint64_t *s) {
@@ -53,6 +57,10 @@ void pilot_init(pilot_t *p, const tactic_t *t, const driver_t *d, uint64_t seed)
     *p = (pilot_t){0};
     p->tactic = *t;
     p->driver = *d;
+    brain_config_t bc;
+    brain_config_default(&bc);
+    brain_init(&p->brain, &bc);
+    camera_init(&p->camera, &d->camera, seed);
     p->backing_off = t->go_rpm > 0.0f;   /* spin up before the first attack */
     p->side = 1.0f;
     p->rng = seed * 0x9E3779B97F4A7C15ULL + 1;
@@ -118,6 +126,7 @@ static float choose_path(pilot_t *p, const sight_t *s, float dist, float half,
     case PATH_EASE_IN:
         if (dist < 0.55f) speed = 0.4f;
         break;
+    case PATH_FIGHTER:
     case PATH_STRAIGHT:
         break;
     }
@@ -135,6 +144,42 @@ static float choose_path(pilot_t *p, const sight_t *s, float dist, float half,
     return speed;
 }
 
+/* Hand the brain what a person sees, or what a camera does. */
+static brain_output_t ask_brain(pilot_t *p, const sight_t *s, float rpm, float half) {
+    float late = p->driver.delay_s < p->t ? p->driver.delay_s : p->t;
+    p->brain.cfg.foe = s->opp_type;
+    p->brain.cfg.half = half;
+    brain_input_t in = {
+        .now = p->t,
+        .me = { s->x, s->y, late, true },
+        .foe = { s->opp_x + p->err_x, s->opp_y + p->err_y, late, true },
+        .spin = rpm / 9.549297f, .spin_age = late, .spin_valid = true,
+        .foe_heading = s->opp_heading, .foe_heading_valid = true,
+        .foe_stunned = s->opp_stunned, .foe_stunned_valid = true,
+        .foe_weapon_slow = s->opp_weapon_slow,
+    };
+    if (p->driver.camera.on) {
+        late = p->driver.camera.delay_s < p->t ? p->driver.camera.delay_s : p->t;
+        const sight_t *c = pilot_delayed(p, late);
+        camera_view_t v = camera_look(&p->camera, c->x, c->y, c->opp_x, c->opp_y,
+                                      c->rpm / 9.549297f, PILOT_PERIOD_S);
+        in = (brain_input_t){
+            .now = p->t,
+            .me = { v.x, v.y, late, v.valid },
+            .foe = { v.opp_x, v.opp_y, late, v.valid },
+            .spin = v.spin, .spin_age = late, .spin_valid = v.valid,
+        };
+    }
+    return brain_step(&p->brain, &in);
+}
+
+/* Keep the heading LED pointing forward with the trim stick. */
+static float trim_stick(const driver_t *d, float led_error) {
+    float trim = d->trims && fabsf(led_error) > 0.12f ? clampf(1.5f * led_error, -1.0f, 1.0f)
+                                                      : 0.0f;
+    return fabsf(trim) <= 0.15f ? 0.0f : trim;
+}
+
 pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
     p->t += PILOT_PERIOD_S;
     p->seen[p->head] = *now;
@@ -149,6 +194,12 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
     p->err_x += 0.03f * (d->aim_noise_m * 7.0f * uniform(&p->rng) - p->err_x);
     p->err_y += 0.03f * (d->aim_noise_m * 7.0f * uniform(&p->rng) - p->err_y);
     float rpm = s->rpm * (1.0f + d->rpm_noise * uniform(&p->rng));
+
+    if (t->path == PATH_FIGHTER) {
+        brain_output_t o = ask_brain(p, s, rpm, half);
+        p->out = (pilot_out_t){ o.stick_x, o.stick_y, trim_stick(d, s->led_error), o.attack };
+        return p->out;
+    }
 
     /* People do lead a moving target, by roughly their own reaction time. */
     float dx = s->opp_x + s->opp_vx * d->delay_s + p->err_x - (s->x + s->vx * d->delay_s);
@@ -192,8 +243,6 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
     p->out.stick_y = sy;
     p->out.attack = t->attack_range_m < 0.0f || dist < t->attack_range_m;
 
-    float e = s->led_error;
-    p->out.trim = d->trims && fabsf(e) > 0.12f ? clampf(1.5f * e, -1.0f, 1.0f) : 0.0f;
-    if (fabsf(p->out.trim) <= 0.15f) p->out.trim = 0.0f;
+    p->out.trim = trim_stick(d, s->led_error);
     return p->out;
 }

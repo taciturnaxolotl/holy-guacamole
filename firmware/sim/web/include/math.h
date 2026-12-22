@@ -10,3 +10,4 @@ float fmodf(float, float); float logf(float); double fmod(double, double);
 #define floorf __builtin_floorf
 #define isfinite(x) __builtin_isfinite(x)
 #define isnan(x) __builtin_isnan(x)
+static inline float hypotf(float a, float b) { return __builtin_sqrtf(a * a + b * b); }

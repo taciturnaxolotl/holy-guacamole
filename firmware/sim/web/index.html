@@ -28,6 +28,7 @@ button.go{background:var(--flesh);color:#1f2b17;border-color:var(--flesh);font-w
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .big{display:flex;align-items:baseline;gap:8px;margin:14px 0 2px}
 .big b{font-size:52px;line-height:1;font-variant-numeric:tabular-nums}
+#move{margin-left:auto;color:var(--flesh);font-weight:500}
 .bar{height:12px;border-radius:6px;background:var(--panel);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--flesh);width:0}
 .bar.hot i{background:var(--hot)}
@@ -55,7 +56,8 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
   <div>
     <form id="f">
       <label for="who">Driver<select id="who"></select></label>
-      <label for="opp">Opponent<select id="opp"><option value="0">Rammer</option><option value="2" selected>Waits for you to slow</option><option value="1">Vertical spinner</option><option value="3">Parked</option></select></label>
+      <label for="opp">Opponent<select id="opp"><option value="6" selected>Drum, careful driver</option><option value="5">Horizontal bar</option><option value="4">Wedge</option><option value="1">Vertical spinner, charges</option><option value="0">Rammer</option><option value="2">Waits for you to slow</option><option value="3">Parked</option></select></label>
+      <label for="mu">Tyre grip<select id="mu"><option value="0.6">0.6, slick floor</option><option value="0.8">0.8, my guess for now</option><option value="1">1.0</option><option value="1.2" selected>1.2, sticky tyres</option></select></label>
       <label for="grip">Grip control<select id="grip"><option value="1" selected>On</option><option value="0">Off (robot today)</option></select></label>
       <label for="rate">Playback<select id="rate"><option value="1" selected>Real time</option><option value="0.25">Quarter speed</option><option value="0.02">1/50, see the teeth</option><option value="4">4x</option></select></label>
       <label for="begin">Start<select id="begin"><option value="3" selected>You are spun up</option><option value="0">Both from rest</option></select></label>
@@ -64,7 +66,7 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
       <button type="button" id="fire">Attack: off</button>
       <button type="button" id="you">Take the sticks</button>
     </form>
-    <div class="big"><b id="rpm">0</b><span>rpm</span></div>
+    <div class="big"><b id="rpm">0</b><span>rpm</span><span id="move"></span></div>
     <div class="bar"><i id="rpmb"></i></div>
     <dl>
       <div><dt>Energy stored</dt><dd id="ke"></dd></div>
@@ -84,10 +86,17 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
 </div>
 
 <section>
+  <h2>Tyre grip decides the fight</h2>
+  <p>How often the all-in-one driver won, by tyre grip, averaged over a rammer, a wedge and three kinds of spinner, 150 fights per bar. Driving straight in on a light stick came out about the same: 35, 74 and 91%.</p>
+  <div class="cmp" id="wins"></div>
+  <p>Grip sets how quickly the robot spins back up after a hit, and it spends most of a fight doing that. The real grip hasn't been measured.</p>
+</section>
+
+<section>
   <h2>Sidestep the vertical spinner</h2>
   <p>A melty can move any way without turning, so it need not meet a charge head on. This is how often the spinner's weapon hit you on the first pass from full spin, attack held, light stick, 80 varied starts per bar. All of these still landed a hit over 20 J in at least 8 of 10 passes.</p>
   <div class="cmp" id="pass"></div>
-  <p>The advantage lasts one pass. After the first hit you are slow and they come back before you spin up, so over a whole fight no pattern beat going straight in.</p>
+  <p>The advantage lasts one pass. After the first hit you are slow and they come back before you spin up. It does nothing against a horizontal bar.</p>
 </section>
 
 <section>
@@ -103,24 +112,27 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
     <li>The heading filter and drive control are the robot's own firmware, compiled for the browser.</li>
     <li>Size, mass, spin inertia and gearing come from the design. Motor resistance, tyre grip and battery sag are estimates until the robot spins on a bench.</li>
     <li>The view is flat. Real hits also lift and flip robots, which this leaves out.</li>
-    <li>The damage bars are for comparing tactics. They don't predict who wins a fight, least of all against a vertical spinner.</li>
+    <li>The damage bars are for comparing tactics. They don't predict who wins a real fight.</li>
   </ul>
 </section>
 </main>
 <script>
 {
 const WASM = "@@WASM@@";
-const FIELDS = "x y vx vy heading rpm led ox oy oh weapon stun ta tb volts mah slip t result dealt taken hits pins psx psy patk back".split(" ");
-const TACTICS = ["Chase at cruise speed", "Pounce: attack inside 0.8 m", "Attack held, full stick", "Attack held, light stick", "Hold the middle", "Reset after hits, run at full stick", "Reset after hits, light stick", "Reset after hits, no stick", "Fast in, light strike", "Flank it", "Spiral in", "Zigzag in", "Sidestep the charge"];
+const FIELDS = "x y vx vy heading rpm led ox oy oh weapon stun ta tb volts mah slip t result dealt taken hits pins psx psy patk back move".split(" ");
+const TACTICS = ["Chase at cruise speed", "Pounce: attack inside 0.8 m", "Attack held, full stick", "Attack held, light stick", "Hold the middle", "Reset after hits, run at full stick", "Reset after hits, light stick", "Reset after hits, no stick", "Fast in, light strike", "Flank it", "Spiral in", "Zigzag in", "Sidestep the charge", "Fighter: picks its move"],
+  MOVES = ["", "Recovering", "Striking", "Slipping aside", "Waiting in the middle", "Circling in"];
 const HALF = 1.22, TIP = .09, RING = .078, OL = .075, OW = .07, INERTIA = 1.39e-3, TOUGH = 150;
 const $ = id => document.getElementById(id);
 const cv = $("c"), g = cv.getContext("2d");
 
-$("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 8 ? " selected" : ""}>${t}</option>`).join("");
-$("pass").innerHTML = [["Straight in", 100], ["Flank", 90], ["Spiral", 56], ["Sidestep", 28, 1]]
+$("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 13 ? " selected" : ""}>${t}</option>`).join("");
+$("wins").innerHTML = [["Grip 0.8", 36], ["Grip 1.0", 79], ["Grip 1.2", 93, 1]]
   .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
-$("cmp").innerHTML = [["Rammer, grip on", 21, 1], ["Rammer, grip off", 53], ["Waits for you, grip on", 28, 1], ["Waits for you, grip off", 46], ["Parked, grip on", 27, 1], ["Parked, grip off", 35]]
-  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 53 * 100}%">${j} s</div>`).join("");
+$("pass").innerHTML = [["Straight in", 97], ["Flank", 81], ["Spiral", 52], ["Sidestep", 26, 1]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
+$("cmp").innerHTML = [["Rammer, grip on", 24, 1], ["Rammer, grip off", 47], ["Waits for you, grip on", 28, 1], ["Waits for you, grip off", 40], ["Parked, grip on", 27, 1], ["Parked, grip off", 35]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 47 * 100}%">${j} s</div>`).join("");
 
 let sim, mem, s = {}, paused = false, attack = false, debt = 0, last = 0, seen = 0, sparks = [], trail = [], drag = null, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set();
@@ -131,7 +143,7 @@ function read(ptr) {
 }
 function fresh() {
   const w = +$("who").value;
-  sim.start(+$("opp").value, w < 0 ? 0 : w, +$("grip").value, +$("begin").value, HALF, ++seed);
+  sim.start(+$("opp").value, w < 0 ? 0 : w, +$("grip").value, +$("begin").value, +$("mu").value, HALF, ++seed);
   // Skip the wait while the melty spins up.
   read(sim.run(+$("begin").value * 2000, w < 0 ? 2 : 0, 0, 0, 0, 1));
   seen = 0; sparks = []; trail = []; debt = 0;
@@ -200,9 +212,16 @@ function draw(dt) {
   for (const q of [-1, 1]) g.fillRect(-.055 * k, (q * .062 - .012) * k, .07 * k, .024 * k);
   g.fillStyle = s.stun ? "#8d6a6a" : "#b8322f"; g.fillRect(-OL * k, -.05 * k, 2 * OL * k, .1 * k);
   g.fillStyle = "#e8605a"; g.fillRect(-OL * k, -.05 * k, 2 * OL * k, .018 * k);
-  if ($("opp").value === "1") {
-    g.fillStyle = "#d9dde2"; g.fillRect(.02 * k, -.016 * k, .055 * k, .032 * k);
-    g.fillStyle = `rgba(255,138,43,${s.weapon * .7})`; g.fillRect(.055 * k, -.02 * k, .024 * k, .04 * k);
+  const kind = $("opp").value, hot = `rgba(255,138,43,${s.weapon * .7})`;
+  if (kind === "1" || kind === "6") {
+    const w = kind === "6" ? .045 : .016;
+    g.fillStyle = "#d9dde2"; g.fillRect(.02 * k, -w * k, .055 * k, 2 * w * k);
+    g.fillStyle = hot; g.fillRect(.055 * k, -(w + .004) * k, .024 * k, 2 * (w + .004) * k);
+  } else if (kind === "5") {
+    g.fillStyle = hot; g.beginPath(); g.arc(.03 * k, 0, .07 * k, 0, 7); g.fill();
+    g.save(); g.translate(.03 * k, 0); g.rotate(-s.t * 40 * s.weapon); g.fillStyle = "#d9dde2"; g.fillRect(-.068 * k, -.01 * k, .136 * k, .02 * k); g.restore();
+  } else if (kind === "4") {
+    g.fillStyle = "#d9dde2"; g.beginPath(); g.moveTo(.03 * k, -.06 * k); g.lineTo(OL * k, -OW * k); g.lineTo(OL * k, OW * k); g.lineTo(.03 * k, .06 * k); g.fill();
   } else { g.fillStyle = "#7c1f1d"; g.fillRect(.05 * k, -OW * k, .025 * k, 2 * OW * k); }
   g.restore();
 
@@ -242,6 +261,7 @@ function readouts() {
   const w = s.rpm * Math.PI / 30;
   $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
   $("rpmb").style.width = Math.min(100, Math.abs(s.rpm) / 40) + "%";
+  $("move").textContent = +$("who").value === 13 ? MOVES[s.move] : "";
   $("ke").textContent = (.5 * INERTIA * w * w).toFixed(0) + " J";
   $("v").textContent = Math.hypot(s.vx, s.vy).toFixed(1) + " m/s";
   $("led").textContent = Math.abs(s.led * 57.3).toFixed(0) + "°";
@@ -292,12 +312,12 @@ $("new").addEventListener("click", fresh);
 $("pause").addEventListener("click", () => setPause(!paused));
 $("fire").addEventListener("click", () => { takeOver(); setAttack(!attack); });
 $("you").addEventListener("click", e => { takeOver(); e.target.blur(); });
-for (const id of ["opp", "grip", "who", "begin"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
+for (const id of ["opp", "grip", "who", "begin", "mu"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
 $("rate").addEventListener("change", e => e.target.blur());
 const ro = new ResizeObserver(() => { cv.width = cv.height = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); });
 ro.observe(cv);
 
-const picks = ["who", "opp", "grip", "rate", "begin"];
+const picks = ["who", "opp", "grip", "rate", "begin", "mu"];
 window.claude?.hot?.snapshot(() => Object.fromEntries(picks.map(i => [i, $(i).value])));
 const boot = saved => {
   for (const i of picks) if (saved?.[i] !== undefined) $(i).value = saved[i];

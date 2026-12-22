@@ -10,9 +10,9 @@ src=../../src
 wasm=$(mktemp)
 trap 'rm -f "$wasm"' EXIT
 clang --target=wasm32 -O3 -nostdlib -ffreestanding -fno-math-errno -Wall -Wextra \
-    -Iinclude -I"$src" -I.. -Wl,--no-entry -Wl,--allow-undefined -Wl,-s \
+    -Iinclude -I"$src" -I.. -I../.. -Wl,--no-entry -Wl,--allow-undefined -Wl,-s \
     -o "$wasm" web.c \
-    ../match.c ../pilot.c ../plant.c ../opponent.c ../imu_synth.c \
+    ../match.c ../pilot.c ../camera.c ../../brain/brain.c ../plant.c ../opponent.c ../imu_synth.c \
     "$src"/math/linalg.c "$src"/estimation/imu_geom.c "$src"/estimation/meas_model.c \
     "$src"/estimation/ekf.c "$src"/estimation/accel_cal.c "$src"/estimation/heading_ekf.c \
     "$src"/control/drift.c "$src"/control/pid.c "$src"/app/control_loop.c

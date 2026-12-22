@@ -12,6 +12,9 @@
  * pilot_out_t.
  */
 
+#include "brain/brain.h"
+#include "camera.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -23,7 +26,8 @@ typedef enum {
     PATH_FLANK,       /* circle round to its side or back, then go in */
     PATH_SPIRAL,      /* always moving part sideways, closing as it circles */
     PATH_ZIGZAG,      /* weave across the line of approach */
-    PATH_SIDESTEP     /* wait, slip aside from a charge, hit it as it passes */
+    PATH_SIDESTEP,    /* wait, slip aside from a charge, hit it as it passes */
+    PATH_FIGHTER      /* brain/brain.h picks, from what is going on */
 } path_t;
 
 typedef struct {
@@ -45,6 +49,8 @@ typedef struct {
     float aim_noise_m;   /* error in where things are */
     float rpm_noise;     /* fraction: speed is judged by ear */
     bool  trims;         /* works the trim stick to keep the LED forward */
+    camera_params_t camera;  /* if on, PATH_FIGHTER sees through this instead
+                              * and gets no help from a person's eyes */
 } driver_t;
 
 void driver_default(driver_t *d);
@@ -53,6 +59,9 @@ void driver_default(driver_t *d);
 typedef struct {
     float x, y, vx, vy, rpm;
     float opp_x, opp_y, opp_vx, opp_vy, opp_heading;
+    foe_t opp_type;
+    bool  opp_weapon_slow;
+    bool  opp_stunned;
     float led_error;     /* where the LED dot is minus where "forward" is, rad */
 } sight_t;
 
@@ -75,6 +84,8 @@ typedef struct {
     float err_x, err_y;      /* slowly wandering aim error */
     float side;              /* which way round it is circling, +1 or -1 */
     float t;
+    brain_t brain;           /* used by PATH_FIGHTER */
+    camera_t camera;
     pilot_out_t out;
 } pilot_t;
 

@@ -11,14 +11,16 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 set(SIM_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-# Headless tactic comparison. Needs nothing but a C compiler.
-add_executable(strategy
-    ${SIM_DIR}/strategy.c
+# Headless tools; they need nothing but a C compiler. `strategy` compares
+# tactics, `tune` searches for the all-in-one driver's settings.
+set(MATCH_SRCS
     ${SIM_DIR}/match.c
     ${SIM_DIR}/pilot.c
+    ${SIM_DIR}/camera.c
     ${SIM_DIR}/plant.c
     ${SIM_DIR}/opponent.c
     ${SIM_DIR}/imu_synth.c
+    ${SIM_DIR}/../brain/brain.c
     ${SRC_DIR}/math/linalg.c
     ${SRC_DIR}/estimation/imu_geom.c
     ${SRC_DIR}/estimation/meas_model.c
@@ -29,9 +31,13 @@ add_executable(strategy
     ${SRC_DIR}/control/pid.c
     ${SRC_DIR}/app/control_loop.c
 )
-target_include_directories(strategy PRIVATE ${SRC_DIR} ${SIM_DIR})
-target_compile_options(strategy PRIVATE -O2)
-target_link_libraries(strategy PRIVATE m)
+foreach(tool strategy tune)
+    add_executable(${tool} ${SIM_DIR}/${tool}.c ${MATCH_SRCS})
+    target_include_directories(${tool} PRIVATE ${SRC_DIR} ${SIM_DIR} ${SIM_DIR}/..)
+    target_compile_definitions(${tool} PRIVATE _GNU_SOURCE)
+    target_compile_options(${tool} PRIVATE -O2)
+    target_link_libraries(${tool} PRIVATE m)
+endforeach()
 
 find_package(raylib QUIET)
 if(NOT raylib_FOUND)

@@ -48,14 +48,14 @@ static void fill_view(void) {
         plant_battery_volts(m.plant), plant_battery_mah(m.plant),
         plant_wheel_slip(m.plant), m.t, (float)m.result, m.dealt_big_j, m.taken_j,
         (float)m.hit_count, (float)m.pins, m.pilot.out.stick_x, m.pilot.out.stick_y,
-        m.pilot.out.attack, m.pilot.backing_off,
+        m.pilot.out.attack, m.pilot.backing_off, (float)m.pilot.brain.move,
     };
     memcpy(view, v, sizeof v);
 }
 
 /* tactic 0.. as listed in pilot.c. grip: 0 turns grip control off.
- * head_start: seconds the opponent waits while the melty spins up. */
-int EXPORT(start)(int opponent, int tactic, int grip, float head_start, float arena_half, unsigned seed) {
+ * head_start: seconds the opponent waits while the melty spins up. mu: tyre grip. */
+int EXPORT(start)(int opponent, int tactic, int grip, float head_start, float mu, float arena_half, unsigned seed) {
     if (m.plant) match_free(&m);
     match_config_t c;
     match_config_default(&c);
@@ -63,6 +63,7 @@ int EXPORT(start)(int opponent, int tactic, int grip, float head_start, float ar
     if (!grip) c.control.slip_margin = 0.0f;
     c.plant.arena_half_m = arena_half;
     c.head_start_s = head_start;
+    c.plant.tyre_mu = mu;
     c.seed = seed;
     if (!match_init(&m, &c, &tactics[tactic])) return 0;
     fill_view();
