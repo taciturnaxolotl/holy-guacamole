@@ -140,7 +140,11 @@ static void core1_control_loop(void) {
         spin_unlock(est_lock, irq);
         if (est_new) {
             est_seen = true;
-            head_led_on_estimate(&est, time_us_32());
+            /* Show the heading the driver steers by, so the trim stick moves
+             * the dot. */
+            heading_estimate_t shown = est;
+            shown.heading = wrap_0_2pi(est.heading - app_state.heading_trim);
+            head_led_on_estimate(&shown, time_us_32());
         }
         /* A sensor fault that recovered still invalidates the estimate:
          * drop it and require a fresh low-to-high arming gesture. */
