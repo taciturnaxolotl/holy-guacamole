@@ -1,0 +1,8 @@
+# generator / FEA outputs (concept_v33.py writes v33m_* to the working directory; the kept parts are copied to ../parts and ../reference)
+v33m_*
+*.inp
+*.frd
+*.dat
+*.sta
+*.cvg
+*.msh

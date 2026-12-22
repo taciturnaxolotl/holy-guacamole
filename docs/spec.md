@@ -1,6 +1,6 @@
 # Holy Guacamole: System and Carrier PCB Specification
 
-**Document status:** Rev B 2.2 (2026-11-11). Covers the robot at chassis v3.4h (v3.4g with 12 mm wheels) and the rev 2 carrier as routed for PCBWay. The KiCad schematic `hardware/guac.kicad_sch` and board `hardware/guac.kicad_pcb` are the source of truth for the electronics. The chassis is the v3.4h CAD in `cad/chassis/` (ordering guide and cut files in `cad/fab/`); `cad/rev2/README.md` records what the board takes from it.
+**Document status:** Rev B 2.2 (2026-11-11). Covers the robot at chassis v3.4h (v3.4g with 12 mm wheels) and the rev 2 carrier as routed for PCBWay. The KiCad schematic `hardware/guac.kicad_sch` and board `hardware/guac.kicad_pcb` are the source of truth for the electronics. The chassis is the v3.4h CAD in `cad/` (ordering guide and cut files in `cad/parts/`); `cad/board/README.md` records what the board takes from it.
 **Robot:** Holy Guacamole, 1 lb meltybrain antweight, MRCA full combat.
 **Previous revisions:** Rev A (v1.3c: 40 × 50 mm board, fly-lead pads, solder-down receiver) and Rev B 2.0-draft (pre-route). See git history for that text.
 
@@ -10,14 +10,14 @@
 
 | Item | Value |
 |---|---|
-| Mass | About 452 g by CAD (limit 454), plus about 3 g of trim at r44 to balance the CoM. Not weighed yet, and MJF density can add another 1–3% to the printed parts. `check_v33.py` prints 448 g because its wheel and hub masses are still the 9 mm ones (3.6 g and 3.1 g each; the 12 mm parts are 5.0 g and 3.5 g) |
+| Mass | About 453 g by CAD (limit 454), plus about 3 g of trim at r44 to balance the CoM. Not weighed yet, and MJF density can add another 1–3% to the printed parts. |
 | Size | Ø145 × 29 mm frame; Ø180 over the two teeth |
 | Frame | Two MJF PA11 halves, split at the ring top (z 16.9). Made by an outside manufacturer |
 | Weapon ring | AR550 3/16" (4.76 mm), Ri 73 / Ro 78, two teeth, 126 g. Clamped by 6 × Ti M3 × 20 button-head screws with Ø7 washers into M3 × 5.7 brass heat-sets in the upper half, 0.3 N·m |
 | Ring liners | TPU, printed at home, one U-liner per ear. Three fits are provided (ear clearance 0.30 / 0.15 / 0.05 mm). Use the snuggest set that slides on, so the ear bears on the liner before the bolts |
 | Plates | Top and bottom, MJF PA11 0.8 mm, 4 × M2.5 each, in 0.6 mm pockets |
 | Drive | 2 × Palm Beach Bots D2822 1100KV, 1/8" shaft, 70 mm leads to 2 mm bullets |
-| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub with two dovetails + 12 ribs, cast VytaFlex 40 tread (5.0 g, printed moulds in `cad/fab/wheel_mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
+| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub (5.0 g, six tall inner ribs) with two dovetails + 12 tread ribs, cast VytaFlex 40 tread, 2.5 mm thick and 11.4 mm wide, over 8 turns of braided line (4.1 g, printed moulds in `cad/parts/wheel/mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
 | Battery | GNB 3S 380 mAh HV, 55 × 17 × 20 mm, 32 g, 13.05 V full |
 | ESC | Repeat AM32 dual, 28 × 20 mm, standing on edge against the S bay wall. Current limit 4–5 A per channel |
 | Receiver | BetaFPV ELRS Lite flat-antenna, on a tray in the S pocket, wired to `J5` |
@@ -180,7 +180,7 @@ On the routed board, `C2` (100 nF) then `C1` sit directly off U2 VIN/GND, with a
 
 ## Board outline and mechanical
 
-The outline and keepouts come from the chassis and live in `cad/rev2/` (`board_outline.dxf`, `keepout.dxf`, `README.md`). If this section and `cad/rev2/README.md` disagree, the README wins. Placement follows chassis v3.4g (`J7` mirrors `J6` at the S end, `J2` in the NW). A v3.4f chassis does not fit this board.
+The outline and keepouts come from the chassis and live in `cad/board/` (`board_outline.dxf`, `keepout.dxf`, `README.md`). If this section and `cad/board/README.md` disagree, the README wins. Placement follows chassis v3.4g (`J7` mirrors `J6` at the S end, `J2` in the NW). A v3.4f chassis does not fit this board.
 
 | Parameter | Value |
 |---|---|
@@ -227,7 +227,7 @@ USB runs through a ribbon extension with a slim male end, from the XIAO to a USB
 
 ### Placement
 
-Exact coordinates are in `cad/rev2/README.md`.
+Exact coordinates are in `cad/board/README.md`.
 
 | Region | Contents |
 |---|---|
@@ -269,7 +269,7 @@ The nominal array is U4 at 0°/r12, U5 at 90°/r18, U6 at 210°/r18 (the asymmet
 
 Sensor axis map from the footprint rotations: the radial-outward direction is **+X on U4, +Y on U5, and −X on U6**. Firmware must take this per-chip mapping instead of assuming X radial on every chip. Store **measured** post-assembly IMU coordinates in firmware.
 
-The 166° window depends on `J2`, `J6`, `J7` and `C21`. Against the v3.4g placements and keepouts the scan gives 152…168°, so 166° stays, with 0.90 mm minimum clearance. Re-run `cad/rev2/scripts/build_rev2.py` after any placement change.
+The 166° window depends on `J2`, `J6`, `J7` and `C21`. Against the v3.4g placements and keepouts the scan gives 152…168°, so 166° stays, with 0.90 mm minimum clearance. Re-run `cad/board/scripts/build_rev2.py` after any placement change.
 
 ---
 
