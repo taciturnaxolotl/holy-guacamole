@@ -386,9 +386,9 @@ Two emergent (correct) behaviours the twin now reproduces for free:
   drifts when the asymmetry is modulated in sync with heading. The plant
   enforces this; you cannot cheat drift open-loop.
 - **ESC lag phase-shifts the drift direction** (~40° at cruise from
-  `atan(2π·f_rev·τ_esc)`), so commanded `phi` maps 1:1 to world direction with
-  a constant offset. This is exactly the `drift_phase`/`heading_trim` constant
-  the firmware calibrates on the bench. `τ_esc` must stay well below the
+  `atan(2π·f_rev·τ_esc)`), so commanded `phi` maps to world direction with an
+  offset that grows with speed. The firmware leads the command by the same
+  angle, using `esc_tau_s`; `drift_phase` holds any constant remainder. `τ_esc` must stay well below the
   revolution period or the modulation is filtered out (why authority falls at
   very high RPM, matching community reports).
 

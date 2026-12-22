@@ -68,7 +68,10 @@ static void scenario_spinup(void) {
  * the robot, and the omega estimate stays locked during the manoeuvre.
  * Sensor is calibrated (nonlinearity removed, as accel_cal would). */
 static void scenario_cruise_drift(void) {
-    plant_t *p = plant_create(0xBEE5);
+    plant_params_t pp;
+    plant_params_default(&pp);
+    pp.arena_half_m = 1000.0f;   /* no walls: impacts are scenario 3's job */
+    plant_t *p = plant_create_params(0xBEE5, &pp);
     plant_synth(p)->enable_nonlinearity = false;
     ekf_t e; ekf_init(&e, 0.0f);
     app_config_t cfg; app_config_default(&cfg);

@@ -54,8 +54,9 @@ int main(void) {
     app_config_default(&cfg);
     cfg.pid_enabled = true;
     app_state_t state = {0};
-    printf("drift_phase=%.3f rad (%.1f deg) — if this says -1.571 the binary is stale\n",
-           (double)cfg.drift_phase, (double)(cfg.drift_phase * 57.2958));
+    printf("drift_phase=%.3f rad (%.1f deg), esc_tau=%.1f ms\n",
+           (double)cfg.drift_phase, (double)(cfg.drift_phase * 57.2958),
+           (double)(cfg.esc_tau_s * 1e3f));
 
     float base = 0.0f;
     double accumulator = 0.0;

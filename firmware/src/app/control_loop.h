@@ -63,9 +63,12 @@ typedef struct {
  * it's runtime state managed internally by control_loop.c. */
 typedef struct {
     float max_authority;      /* drift authority cap [0,1] */
-    float drift_phase;        /* rad; residual drive-phase calibration after
-                                 geometric +90 deg compensation in drift_compute.
-                                 0 nominal; bench-tune per robot. */
+    float drift_phase;        /* rad; constant residual after the +90 deg
+                                 geometry in drift_compute and the speed-dependent
+                                 lead below. 0 nominal; bench-tune per robot. */
+    float esc_tau_s;          /* s; ESC + motor response time. Thrust lags the
+                                 command by atan(omega * tau), so the modulation is
+                                 advanced by that much. 3 ms is a guess: measure it. */
     bool  pid_enabled;        /* true = PID regulates RPM from stick; false = direct throttle */
     float target_rpm_max;     /* RPM at full stick deflection when PID enabled */
     drift_mod_t mod_mode;     /* DRIFT_MOD_SINUSOIDAL or DRIFT_MOD_SQUARE */
