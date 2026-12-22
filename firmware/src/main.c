@@ -24,6 +24,7 @@
 #include "safety/battery.h"
 #include "safety/rc_health.h"
 #include "safety/arming.h"
+#include "safety/motor_fault.h"
 #include "safety/fault_log.h"
 #include "safety/usb_log.h"
 #include "led/head_led.h"
@@ -85,7 +86,7 @@ static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
 /* ---- Core 1: Control (DSHOT + CRSF) ---- */
 
 static volatile bool esc_ok;      /* both DSHOT drivers initialized */
-static volatile bool motor_fault; /* a command frame was dropped: latch stop */
+static volatile bool motor_fault; /* a command frame was dropped: see motor_fault.h */
 
 static void core1_control_loop(void) {
     bool prog = dshot_load_program(pio0);
@@ -185,11 +186,12 @@ static void core1_control_loop(void) {
         app_motors_t m = app_control_tick(&app_cfg, &cmd, &now_est, &app_state, c1_dt);
 
         /* A dropped frame means the ESC may still be executing an old
-         * command; latch a fault so arming requires a fresh gesture. */
-        if (!dshot_set_throttle(&esc1, m.throttle_a) ||
-            !dshot_set_throttle(&esc2, m.throttle_b)) {
-            motor_fault = true;
-        }
+         * command; latch a fault so arming requires a fresh gesture. Always
+         * send to both, so one dropped frame never skips the other motor. */
+        bool sent1 = dshot_set_throttle(&esc1, m.throttle_a);
+        bool sent2 = dshot_set_throttle(&esc2, m.throttle_b);
+        motor_fault = motor_fault_update(motor_fault, sent1 && sent2,
+                                         rc_cmd.arm_low);
 
         if (dshot_read_telemetry(&esc1)) esc1.last_tele_ms = now;
         if (dshot_read_telemetry(&esc2)) esc2.last_tele_ms = now;
