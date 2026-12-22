@@ -1,4 +1,4 @@
-<title>Holy Guacamole v3.4d</title>
+<title>Holy Guacamole v3.4h</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -96,7 +96,7 @@ button.v.play{grid-column:1 / -1;font-weight:600}
         <h2>Display</h2>
         <div class="row"><label for="explode">Explode</label><input type="range" id="explode" min="0" max="1" step="0.01" value="0"></div>
         <div class="row" style="margin-top:8px"><input type="checkbox" id="labels" checked><label for="labels">Callouts</label></div>
-        <div class="row" style="margin-top:4px"><input type="checkbox" id="real" checked><label for="real">Real colours (avocado two-tone)</label></div>
+        <div class="row" style="margin-top:4px"><input type="checkbox" id="real" checked><label for="real">Real colours (black MJF, green TPU)</label></div>
         <div class="row" style="margin-top:4px"><input type="checkbox" id="spin"><label for="spin">Spin (it's a meltybrain)</label></div>
       </div>
       <div id="wirebox" hidden>
@@ -114,8 +114,7 @@ button.v.play{grid-column:1 / -1;font-weight:600}
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>__THREE__</script>
 <script>
 function creased(g, deg){ // smooth normals across facets < deg (corner-angle weighted, so long slivers don't streak), hard edges above
   const idx=g.index?g.index.array:null, pos=g.getAttribute('position').array; const nf=(idx?idx.length:pos.length/3)/3;
@@ -138,39 +137,39 @@ const GEO = "__GEO__";
 const PARTS = {
   lower:{label:'Lower half (MJF PA11)',c:0xd9782b,real:0x26282b,metal:0,rough:.85,ex:0,fly:[0,0,-70]},
   upper:{label:'Upper half (MJF PA11)',c:0xe9a35e,real:0x2c2e32,metal:0,rough:.85,ex:70},
-  ring:{label:'AR550 ring',c:0x8a8f98,real:0x8d939b,metal:.85,rough:.38,ex:30},
-  top:{label:'Top plate (Tegris, green)',c:0x3a4250,real:0x1d4038,metal:.05,rough:.55,ex:105},
-  bot:{label:'Bottom plate (Tegris, green)',c:0x3a4250,real:0x1d4038,metal:.05,rough:.55,ex:-40},
-  motorR:{label:'Motor E',c:0x222222,real:0x1e1f22,metal:.5,rough:.45,exv:[0,0,40]},
-  motorL:{label:'Motor W',c:0x222222,real:0x1e1f22,metal:.5,rough:.45,exv:[0,0,40]},
-  wheelR:{label:'Urethane tread E',c:0xf08a24,real:0x1a1a1a,metal:0,rough:.95,exv:[30,0,40]},
-  wheelL:{label:'Urethane tread W',c:0xf08a24,real:0x1a1a1a,metal:0,rough:.95,exv:[-30,0,40]},
+  ring:{label:'AR550 ring',c:0x8a8f98,real:0x8d939b,metal:.25,rough:.38,ex:30},
+  top:{label:'Top plate (MJF PA11, 0.8 mm)',c:0x3a4250,real:0x2c2e32,metal:.05,rough:.55,ex:105},
+  bot:{label:'Bottom plate (MJF PA11, 0.8 mm)',c:0x3a4250,real:0x2c2e32,metal:.05,rough:.55,ex:-40},
+  motorR:{label:'Motor E',c:0x222222,real:0x1e1f22,metal:.2,rough:.45,exv:[0,0,40]},
+  motorL:{label:'Motor W',c:0x222222,real:0x1e1f22,metal:.2,rough:.45,exv:[0,0,40]},
+  wheelR:{label:'Urethane tread E',c:0xf08a24,real:0xcf7440,metal:0,rough:.95,exv:[30,0,40]},
+  wheelL:{label:'Urethane tread W',c:0xf08a24,real:0xcf7440,metal:0,rough:.95,exv:[-30,0,40]},
   hubR:{label:'PA11 hub E',c:0xc9e36a,real:0x3a3c40,metal:0,rough:.7,exv:[30,0,40]},
   hubL:{label:'PA11 hub W',c:0xc9e36a,real:0x3a3c40,metal:0,rough:.7,exv:[-30,0,40]},
-  brgR:{label:'MR128 outboard bearing E',c:0xbbbbbb,real:0xc7cbd1,metal:.8,rough:.3,exv:[52,0,40]},
-  brgL:{label:'MR128 outboard bearing W',c:0xbbbbbb,real:0xc7cbd1,metal:.8,rough:.3,exv:[-52,0,40]},
+  brgR:{label:'MR128 outboard bearing E',c:0xbbbbbb,real:0xc7cbd1,metal:.25,rough:.3,exv:[52,0,40]},
+  brgL:{label:'MR128 outboard bearing W',c:0xbbbbbb,real:0xc7cbd1,metal:.25,rough:.3,exv:[-52,0,40]},
   pcb:{label:'Rev-2 carrier PCB (40×76×1.6)',c:0x1f8a4c,real:0x1d6b3e,metal:.1,rough:.6,ex:-18},
   pcbcomp:{label:'Rev-2 parts (placement courtyards, height boxes)',c:0x48b36f,real:0x3b3f45,metal:.4,rough:.5,ex:-18},
   usbf:{label:'USB-C ribbon port',c:0x555555,real:0x5a5d63,metal:.6,rough:.4,ex:60},
   battery:{label:'Battery 3S 380 HV',c:0x3b6fd6,real:0x3b6fd6,metal:0,rough:.6,ex:52},
   esc:{label:'Repeat AM32 dual ESC (28×20, 6 g), FET side 0.8 off the S wall',c:0x2a4d8f,real:0x24407a,metal:.2,rough:.5,ex:48},
-  inserts:{label:'Heat-set inserts: M2.5×5 plates (×8), M2×3 PCB (×4)',c:0xc9a227,real:0xb8923a,metal:.8,rough:.4,ex:0,screw:{ax:2,e:()=>[0,0,0]}},
-  pcbscrews:{label:'PCB screws, M2×4 wafer head (×4)',c:0xb8bcc4,real:0x9aa0a8,metal:.8,rough:.35,ex:0,screw:{ax:2,e:()=>[0,0,-58]}},
-  mscrews:{label:'Motor screws, M3×6 SHCS (×8)',c:0xb8bcc4,real:0x9aa0a8,metal:.8,rough:.35,ex:0,screw:{ax:0,e:c=>[-Math.sign(c[0])*6.5,0,40]}},
-  wscrews:{label:'Wheel screws, M2×5 button head (×6)',c:0xb8bcc4,real:0x9aa0a8,metal:.8,rough:.35,ex:0,screw:{ax:0,e:c=>[Math.sign(c[0])*42,0,40]}},
+  inserts:{label:'Heat-set inserts: M2.5×5 plates (×8), M2×3 PCB (×4)',c:0xc9a227,real:0xb8923a,metal:.25,rough:.4,ex:0,screw:{ax:2,e:()=>[0,0,0]}},
+  pcbscrews:{label:'PCB screws, M2×4 wafer head (×4)',c:0xb8bcc4,real:0x9aa0a8,metal:.25,rough:.35,ex:0,screw:{ax:2,e:()=>[0,0,-58]}},
+  mscrews:{label:'Motor screws, M3×6 SHCS (×8)',c:0xb8bcc4,real:0x9aa0a8,metal:.25,rough:.35,ex:0,screw:{ax:0,e:c=>[-Math.sign(c[0])*6.5,0,40]}},
+  wscrews:{label:'Wheel screws, M2×5 button head (×6)',c:0xb8bcc4,real:0x9aa0a8,metal:.25,rough:.35,ex:0,screw:{ax:0,e:c=>[Math.sign(c[0])*42,0,40]}},
   hexkey:{label:'3/32\" hex key (switch on/off)',c:0x1b1b1b,real:0x1b1b1b,metal:.6,rough:.4,ex:0,pivot:[-5,50.5]},
-  swscrew:{label:'Switch screw (3/32\" hex socket)',c:0x9aa0a8,real:0x8e949c,metal:.85,rough:.3,ex:52,js:1},
+  swscrew:{label:'Switch screw (3/32\" hex socket)',c:0x9aa0a8,real:0x8e949c,metal:.25,rough:.3,ex:52,js:1},
   xt30f:{label:'Board XT30s J6 + J7 (XT30UPB, vertical)',c:0xe8c33a,real:0xe3b52c,metal:0,rough:.55,ex:-18,js:1},
   xt30j7:{label:'Switch-loop XT30 plug into J7 (solder cups in heat-shrink)',c:0xd9a520,real:0xd9a520,metal:0,rough:.55,ex:48,js:1},
   xt30j6:{label:'Battery XT30 plug into J6',c:0xd9a520,real:0xd9a520,metal:0,rough:.55,ex:48,js:1},
   switch:{label:'Power switch',c:0xc9a227,real:0xc9a227,metal:.2,rough:.5,ex:52},
-  bolts:{label:'Ring bolts, Ti M3×20 button head (×6), from below',c:0xb8bcc4,real:0x9aa0a8,metal:.8,rough:.35,ex:0,screw:{ax:2,e:()=>[0,0,-62]}},
-  pscrews:{label:'Plate screws, M2.5×6 button head (×8)',c:0xb8bcc4,real:0x9aa0a8,metal:.8,rough:.35,ex:0,screw:{ax:2,e:c=>c[2]>14.5?[0,0,118]:[0,0,-52]}},
-  nuts:{label:'M3 heat-set inserts (×6, brass)',c:0xc9a227,real:0xb8923a,metal:.8,rough:.4,ex:92},
+  bolts:{label:'Ring bolts, Ti M3×20 button head (×6), from below',c:0xb8bcc4,real:0x9aa0a8,metal:.25,rough:.35,ex:0,screw:{ax:2,e:()=>[0,0,-62]}},
+  pscrews:{label:'Plate screws, M2.5×6 button head (×8)',c:0xb8bcc4,real:0x9aa0a8,metal:.25,rough:.35,ex:0,screw:{ax:2,e:c=>c[2]>14.5?[0,0,118]:[0,0,-52]}},
+  nuts:{label:'M3 heat-set inserts (×6, brass)',c:0xc9a227,real:0xb8923a,metal:.25,rough:.4,ex:92},
   rx:{label:'Receiver: BetaFPV ELRS Lite flat (chip antenna end S), on the S-pocket tray',c:0x7a3fb0,real:0x7a3fb0,metal:0,rough:.6,ex:88},
   escfoam:{label:'ESC top-edge foam (1.1 mm, to the top plate)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:48,js:1},
   rxtape:{label:'Receiver VHB pad (0.4 mm)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:88,js:1},
-  liner:{label:'TPU ear liners (0.8 mm, around each steel ear)',c:0x9be36a,real:0x8fe35a,metal:0,rough:.7,ex:30,split:6,rad:-11},
+  liner:{label:'TPU ear liners (0.8 mm, around each steel ear)',c:0x9be36a,real:0x6f9a4a,metal:0,rough:.7,ex:30,split:6,rad:-11},
   ledB:{label:'Heading LED, bottom (TinySLED)',c:0xff8c00,real:0xff8c00,metal:0,rough:.4,ex:-25},
   batfoam:{label:'Battery foam pad (1.2 mm, fills pack top 27.2 → plate 28.4)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:52,js:1},
   ledfoam:{label:'LED foam pads (0.3 mm): each TinySLED is clamped between its pad and a plate',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:0,js:1,halves:{v:[[0,0,92],[0,0,-25]]}},

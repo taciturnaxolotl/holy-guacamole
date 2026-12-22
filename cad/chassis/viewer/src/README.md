@@ -6,7 +6,7 @@
 **Offline viewer**
 1. `python3 fine_stl.py` — fine meshes of the four printed parts (`v33m_{lower,upper,top,bot}fine.stl`)
 2. `python3 pack33.py` — decimate + pack every mesh into `geo.b64` / `meta.json`
-3. `python3 build_page.py` — inline `../../harness/harness.js`, the meta and the geometry into `template.html` → `holy-guacamole.html` (copy it up a folder)
+3. `python3 build_page.py` — inline three.js (`vendor/`), `../../harness/harness.js`, the meta and the geometry into `template.html` → `holy-guacamole.html` (copy it up a folder)
 
 **README renders** (Onshape look: Phong + headlight, screen-space silhouette and crease edges, hatched section caps, real alpha)
 1. `python3 pack_hi.py && python3 build_page.py hi` → `page_hi.html` (full-resolution geometry)
