@@ -45,6 +45,7 @@ void imu_synth_init(imu_synth_t *s, uint64_t seed) {
     s->gyro_bias_walk = 0.002f;     /* rad/s per sqrt(s) */
 
     s->outer_nonlinearity = 0.05f;  /* 5% droop at full scale (H3LIS) */
+    s->accel_gain_error   = 0.0f;
     s->vibration          = 3.0f;   /* m/s^2 spin-synchronous */
     s->vib_phase          = 0.0f;
 
@@ -67,7 +68,8 @@ static float quantize(float v, float lsb) {
     return lsb * floorf(v / lsb + 0.5f);
 }
 
-void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z) {
+void imu_synth_read(imu_synth_t *s, float omega, float alpha,
+                    float ax, float ay, float dt, mat_t *z) {
     /* Use the canonical forward model so sim and EKF share exactly one
      * measurement prediction. Then corrupt with the sensor imperfections
      * the EKF does NOT model. */
@@ -76,6 +78,19 @@ void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z
     mat_set(&state, ST_OMEGA, 0, omega);
     mat_set(&state, ST_ALPHA, 0, alpha);
     meas_predict(&state, z);
+
+    /* Linear acceleration of the spin centre. The radial rows are positive
+     * towards the centre, so an outward push reads negative there. */
+    static const int radial_row[IMU_COUNT_GEOM] =
+        { MEAS_A_RADIAL, MEAS_B_RADIAL, MEAS_C_RADIAL };
+    static const int tangential_row[IMU_COUNT_GEOM] =
+        { MEAS_A_TANGENTIAL, MEAS_B_TANGENTIAL, MEAS_C_TANGENTIAL };
+    for (int i = 0; i < IMU_COUNT_GEOM; i++) {
+        float c = cosf(imu_geom[i].angle_rad), sn = sinf(imu_geom[i].angle_rad);
+        int r = radial_row[i], t = tangential_row[i];
+        mat_set(z, r, 0, mat_get(z, r, 0) - (ax * c + ay * sn));
+        mat_set(z, t, 0, mat_get(z, t, 0) + (ay * c - ax * sn));
+    }
 
     /* Advance spin-synchronous vibration phase and gyro bias walk. */
     s->vib_phase += omega * dt;
@@ -98,6 +113,8 @@ void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z
             float frac = vals[i] / H3LIS_FULL_SCALE_MS2;
             vals[i] *= (1.0f - s->outer_nonlinearity * frac * frac);
         }
+
+        if (!is_gyro) vals[i] *= 1.0f + s->accel_gain_error;
 
         /* Spin-synchronous vibration on accel channels only. */
         if (!is_gyro) vals[i] += vib;

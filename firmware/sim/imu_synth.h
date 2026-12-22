@@ -14,6 +14,7 @@
  *   - H3LIS nonlinearity that droops toward saturation (what accel_cal
  *     is built to correct)
  *   - spin-synchronous vibration (once-per-rev + 2nd harmonic)
+ *   - linear acceleration of the spin centre: driving, walls and hits
  *
  * Used by both the headless robot_sim (deterministic convergence tests)
  * and the interactive plant, so the sensor model lives in one place. All
@@ -45,6 +46,11 @@ typedef struct {
     /* H3LIS nonlinearity: reading *= (1 - knl*(reading/FS)^2). */
     float outer_nonlinearity;
 
+    /* Accel gain error left over after calibration, as a fraction of the
+     * reading. Speed comes from its square root, so 0.002 here is a 0.1%
+     * speed error. */
+    float accel_gain_error;
+
     /* Spin-synchronous vibration amplitude on accel channels (m/s^2). */
     float vibration;
     float vib_phase;           /* internal accumulator (= integral of omega) */
@@ -62,6 +68,11 @@ typedef struct {
  * A fixed gyro bias is drawn from the seed at init. */
 void imu_synth_init(imu_synth_t *s, uint64_t seed);
 
-/* Fill z (MEAS_DIM x 1) from angular velocity, acceleration, and the
- * timestep dt (used for gyro bias random-walk and vibration phase). */
-void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z);
+/* Fill z (MEAS_DIM x 1) from angular velocity, angular acceleration, the
+ * linear acceleration (ax, ay) of the spin centre in the body frame, and the
+ * timestep dt (used for gyro bias random-walk and vibration phase).
+ *
+ * The linear part is what the EKF does not model. It is a few m/s^2 while
+ * driving and thousands during a hit. */
+void imu_synth_read(imu_synth_t *s, float omega, float alpha,
+                    float ax, float ay, float dt, mat_t *z);

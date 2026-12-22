@@ -11,12 +11,39 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 set(SIM_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-find_package(raylib REQUIRED)
+# Headless tactic comparison. Needs nothing but a C compiler.
+add_executable(strategy
+    ${SIM_DIR}/strategy.c
+    ${SIM_DIR}/match.c
+    ${SIM_DIR}/pilot.c
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/math/linalg.c
+    ${SRC_DIR}/estimation/imu_geom.c
+    ${SRC_DIR}/estimation/meas_model.c
+    ${SRC_DIR}/estimation/ekf.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+target_include_directories(strategy PRIVATE ${SRC_DIR} ${SIM_DIR})
+target_compile_options(strategy PRIVATE -O2)
+target_link_libraries(strategy PRIVATE m)
+
+find_package(raylib QUIET)
+if(NOT raylib_FOUND)
+    message(STATUS "raylib not found: building only the headless strategy tool")
+    return()
+endif()
 
 add_executable(drive
     ${SIM_DIR}/drive.c
     ${SIM_DIR}/zorro_input.c
     ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
     ${SIM_DIR}/imu_synth.c
     ${SRC_DIR}/math/linalg.c
     ${SRC_DIR}/estimation/imu_geom.c

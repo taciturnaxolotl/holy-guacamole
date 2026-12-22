@@ -1,59 +1,80 @@
 #pragma once
 
 /*
- * Hand-rolled 2D rigid-disc plant for the SITL meltybrain simulator.
+ * 2D rigid-body plant for the SITL meltybrain simulator.
  *
- * Models the robot as a rigid disc in a top-down (gravity-free) plane.
- * State is {x, y, vx, vy, theta, omega}; heading theta is integrated as
- * the trapezoidal integral of omega (matching the EKF's midpoint predict)
- * rather than a separate orientation, because at meltybrain RPM a naive
- * per-step rotation aliases badly.
+ * Top-down view, gravity only as tyre load. The robot has a planar pose and
+ * two driven wheels at +/-r_w on the body x-axis: wheel A at -x, wheel B at
+ * +x, both pushing in the +spin direction.
  *
- * Two drive motors sit at +/-r_w on the body x-axis and push tangentially
- * (body -/+ y). Their sum spins the body; their difference is a body-frame
- * net force that, modulated against heading by the drift controller,
- * translates the robot. A back-EMF torque-speed curve sets terminal RPM;
- * a first-order ESC lag shapes spin-up; Coulomb floor friction opposes
- * translation. Arena walls give an explicit friction-cone contact impulse
- * (normal bounce + tangential skitter + spin bleed).
+ *   battery -> ESC (lag, current limit) -> motor (KV, resistance)
+ *           -> wheel (own inertia) -> tyre (slip and grip limit) -> chassis
  *
- * There is no external physics engine: circle-vs-square collision is
- * analytic, so the plant is fully deterministic. All constants live in
- * plant_params_t so tuning is one place and scenarios can sweep them.
- * Defaults are anchored to the real robot (see docs/firmware.md); absolute
- * values are plausible until tuned against telemetry.
+ * Top speed, spin-up time, translation speed and the delay between a
+ * throttle command and the push all come out of that chain. None of them is
+ * set directly. The tyre force is one vector per wheel, so grip spent on
+ * spinning up is not available for translating, and the sideways scrub of
+ * the wheels is what slows a translating melty down.
+ *
+ * Walls and an optional opponent (opponent.h) are hit by the round body and
+ * by the two weapon teeth as rigid point impulses. No physics engine: the
+ * plant is deterministic, and all constants live in plant_params_t.
+ *
+ * Not modelled: anything out of plane. A real hit also lifts or tips the
+ * robots, which costs grip and time that this plant does not charge.
  */
 
 #include <stdint.h>
 #include "math/linalg.h"
 #include "imu_synth.h"
+#include "opponent.h"
 
 typedef struct plant plant_t;
 
-/* Tunable plant configuration. See plant_params_default for anchored
- * defaults and docs/firmware.md for the reasoning behind each value. */
+/* Physics step inside plant_step(). At 4000 rpm the body turns 1.2 deg and a
+ * tooth tip moves 1.9 mm in one step. */
+#define PLANT_SUBSTEP_S 0.00005f
+
 typedef struct {
     /* Body */
-    float mass_kg;         /* chassis mass */
-    float body_radius_m;   /* disc body radius (mass distribution) */
-    float tip_radius_m;    /* weapon-tip envelope = wall collision radius */
-    float inertia_factor;  /* k in I = k*m*body_radius^2 */
+    float mass_kg;
+    float inertia;          /* kg m^2 about the spin axis, wheels excluded */
+    float body_radius_m;    /* ring outer radius: smooth contact */
+    float tip_radius_m;     /* tooth tip radius */
 
     /* Drivetrain */
-    float motor_offset_m;  /* r_w: drive-wheel lever from centre */
-    float omega_free;      /* terminal omega at full throttle (rad/s) */
-    float spin_tau_s;      /* spin-up time constant (s) */
-    float esc_tau_s;       /* first-order ESC throttle lag (s) */
+    float motor_offset_m;   /* r_w: wheel centre from the spin axis */
+    float wheel_radius_m;
+    float wheel_inertia;    /* kg m^2: motor rotor + hub + tread */
+    float motor_kv;         /* rpm per volt */
+    float motor_r;          /* ohm: motor + ESC + leads */
+    float motor_i0;         /* A: no-load current */
+    float current_limit_a;  /* ESC limit per motor, on the battery side */
+    float phase_limit_a;    /* most a motor winding will ever see */
+    float esc_tau_s;        /* command-to-duty lag of DSHOT + ESC only. The
+                             * wheel and motor add their own lag on top. */
+
+    /* Battery */
+    float batt_v;           /* open-circuit volts, full */
+    float batt_v_empty;     /* open-circuit volts at batt_mah used */
+    float batt_mah;
+    float batt_r;           /* ohm, pack + wiring */
 
     /* Floor / arena */
-    float floor_mu;        /* Coulomb translation friction coefficient */
-    float floor_viscous;   /* small linear translation damping (N*s/m per kg) */
-    float arena_half_m;    /* arena half-extent (square) */
-    float wall_restitution;/* normal bounce coefficient e */
-    float wall_mu;         /* rim-wall friction coefficient (skitter/bleed) */
+    float tyre_mu;          /* peak grip */
+    float tyre_stiffness;   /* 1/slip: how sharply grip builds with slip */
+    float rolling_resist;   /* fraction of the wheel load */
+    float windage;          /* N m per (rad/s)^2 */
+    float arena_half_m;     /* arena half-extent (square) */
+
+    /* Contact */
+    float wall_restitution;
+    float wall_mu;          /* steel on polycarbonate, or ring on opponent */
+    float tooth_mu;         /* tooth on opponent: digs in */
 } plant_params_t;
 
-/* Fill p with anchored defaults for the real robot. */
+/* Fill p with defaults for the v3.4h robot; docs/firmware.md section 5 gives
+ * the source of each number and says which are guesses. */
 void plant_params_default(plant_params_t *p);
 
 /* Create with default params / with explicit params. seed drives the IMU
@@ -62,34 +83,59 @@ plant_t *plant_create(uint64_t seed);
 plant_t *plant_create_params(uint64_t seed, const plant_params_t *params);
 void     plant_destroy(plant_t *p);
 
-/* Reset the robot to arena centre, at rest (params unchanged). */
+/* Reset the robot to arena centre, at rest, full battery (params and
+ * opponent unchanged). */
 void plant_reset(plant_t *p);
+
+/* Put an opponent in the arena, or remove it with NULL. The plant steps and
+ * collides it; the caller owns it and steers it with opponent_command(). */
+void plant_set_opponent(plant_t *p, opponent_t *o);
 
 /* Advance the physics by dt seconds under the two motor throttles
  * (each [0,1]). */
 void plant_step(plant_t *p, float throttle_a, float throttle_b, float dt);
 
-/* Instantaneously add domega to the spin (impact model, for scenarios). */
+/* Instantaneously add domega to the spin, wheels included (scenarios). */
 void plant_kick_omega(plant_t *p, float domega);
 
-/* Directly set position and velocity (scenario setup, e.g. to place the
- * disc near a wall moving into it for a deterministic contact test). */
+/* Instantaneously add a world-frame velocity, as a hit would. The IMU sees
+ * it as acceleration on the next read. */
+void plant_kick_velocity(plant_t *p, float dvx, float dvy);
+
+/* Directly set position and velocity (scenario setup). The IMU does not see
+ * the velocity change. */
 void plant_set_pose(plant_t *p, float x, float y, float vx, float vy);
 
-/* Access the synthetic-IMU model to toggle error sources per scenario
- * (e.g. disable nonlinearity to represent an accel_cal-calibrated sensor). */
+/* Access the synthetic-IMU model to toggle error sources per scenario. */
 imu_synth_t *plant_synth(plant_t *p);
 
-/* Fill the SI measurement vector the IMU array would report right now
- * (from true angular velocity/acceleration, with noise + saturation).
- * dt is the tick period (drives gyro bias walk + vibration phase). */
+/* Fill the SI measurement vector the IMU array would report right now. The
+ * accelerations are averages since the previous read, as the sensors'
+ * low-pass filters give. dt is the tick period. */
 void plant_read_imu(plant_t *p, mat_t *z, float dt);
+
+/* What the last contacts did. Energies are the kinetic energy that a contact
+ * destroyed, which is what bends parts. */
+typedef struct {
+    float tooth_j;      /* teeth into the opponent */
+    float body_j;       /* ring or body against the opponent */
+    float wall_j;       /* teeth and ring into walls */
+    float opp_weapon_j; /* the opponent's weapon into this robot */
+    int   tooth_hits;   /* tooth contacts with the opponent */
+} plant_contacts_t;
+
+/* Totals since the previous call, then cleared. */
+plant_contacts_t plant_take_contacts(plant_t *p);
 
 /* True-state accessors for visualization and scoring. */
 float plant_true_heading(const plant_t *p);   /* rad, wrapped [0,2pi) */
 float plant_true_omega(const plant_t *p);     /* rad/s */
-float plant_true_alpha(const plant_t *p);     /* rad/s^2 */
+float plant_true_alpha(const plant_t *p);     /* rad/s^2, over the last step */
 void  plant_position(const plant_t *p, float *x, float *y);  /* metres */
+void  plant_velocity(const plant_t *p, float *vx, float *vy); /* m/s */
+float plant_wheel_slip(const plant_t *p);     /* worst wheel, m/s */
+float plant_battery_volts(const plant_t *p);  /* under load */
+float plant_battery_mah(const plant_t *p);    /* used so far */
 float plant_arena_size(const plant_t *p);     /* arena half-extent, metres */
-float plant_body_radius(const plant_t *p);    /* disc body radius, metres */
-float plant_tip_radius(const plant_t *p);     /* weapon-tip collision radius, m */
+float plant_body_radius(const plant_t *p);
+float plant_tip_radius(const plant_t *p);
