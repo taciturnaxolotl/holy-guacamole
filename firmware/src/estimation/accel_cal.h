@@ -47,9 +47,13 @@ int accel_cal_count(int imu);
 
 /* Apply each IMU's stored correction in place to its accelerometer channels
  * of a measurement vector z (radial + tangential). No-op for any IMU with
- * an empty table, so it is safe to call always. The gyro channel is left
+ * an empty table and no trim, so it is safe to call always. The gyro channel is left
  * untouched. */
 void accel_cal_apply(mat_t *z);
+
+/* Extra multiplier on every accelerometer channel, on top of the tables.
+ * Live trim during calibration (spin_cal); 1.0 otherwise. */
+void accel_cal_set_trim(float accel_factor);
 
 /* Clear all tables. */
 void accel_cal_clear(void);

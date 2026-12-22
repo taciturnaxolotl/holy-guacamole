@@ -7,6 +7,7 @@
 /* One (raw_g, factor) table per IMU. */
 static float cal_table[ACCEL_CAL_IMUS][ACCEL_CAL_MAX_POINTS * 2];
 static int   cal_count[ACCEL_CAL_IMUS];
+static float cal_trim = 1.0f;
 
 void accel_cal_init(void) {
     for (int i = 0; i < ACCEL_CAL_IMUS; i++) cal_count[i] = 0;
@@ -68,11 +69,14 @@ void accel_cal_apply(mat_t *z) {
         { ACCEL_CAL_IMU_C, MEAS_C_TANGENTIAL },
     };
     for (int i = 0; i < 6; i++) {
-        if (cal_count[chans[i].imu] == 0) continue;
         float v = mat_get(z, chans[i].row, 0);
         float g = fabsf(v) / G_TO_MS2;
-        mat_set(z, chans[i].row, 0, v * accel_cal_get(chans[i].imu, g));
+        mat_set(z, chans[i].row, 0, v * accel_cal_get(chans[i].imu, g) * cal_trim);
     }
+}
+
+void accel_cal_set_trim(float accel_factor) {
+    cal_trim = accel_factor;
 }
 
 void accel_cal_clear(void) {
