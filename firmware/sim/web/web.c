@@ -53,14 +53,16 @@ static void fill_view(void) {
     memcpy(view, v, sizeof v);
 }
 
-/* tactic 0.. as listed in pilot.c. grip: 0 turns grip control off. */
-int EXPORT(start)(int opponent, int tactic, int grip, float arena_half, unsigned seed) {
+/* tactic 0.. as listed in pilot.c. grip: 0 turns grip control off.
+ * head_start: seconds the opponent waits while the melty spins up. */
+int EXPORT(start)(int opponent, int tactic, int grip, float head_start, float arena_half, unsigned seed) {
     if (m.plant) match_free(&m);
     match_config_t c;
     match_config_default(&c);
     c.opponent = (opponent_kind_t)opponent;
     if (!grip) c.control.slip_margin = 0.0f;
     c.plant.arena_half_m = arena_half;
+    c.head_start_s = head_start;
     c.seed = seed;
     if (!match_init(&m, &c, &tactics[tactic])) return 0;
     fill_view();

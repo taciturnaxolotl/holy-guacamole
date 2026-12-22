@@ -7,7 +7,8 @@
 /*
  * The simulated fight, end to end. These check that it is repeatable, that
  * outside code can drive it, and that grip control shortens the slide after a
- * hit and so finishes fights sooner.
+ * hit and so finishes fights sooner, and that sidestepping a charging vertical
+ * spinner mostly avoids its weapon.
  */
 
 static match_t m;
@@ -100,6 +101,34 @@ static void test_grip_control_wins_sooner(void) {
     ASSERT_TRUE(on > 0.0f && on < 0.75f * off);
 }
 
+/* Out of 20 first passes from full spin, how often the spinner's weapon hit. */
+static int weapon_hits(int tactic) {
+    int hits = 0;
+    for (uint64_t seed = 1; seed <= 20; seed++) {
+        match_config_t c;
+        match_config_default(&c);
+        c.opponent = OPP_VERT;
+        c.head_start_s = 4.0f;
+        c.seed = seed;
+        if (!match_init(&m, &c, &tactics[tactic])) return -1;
+        m.opp.y = -0.6f + 0.06f * (float)seed;
+        while (m.t < 14.0f && m.hit_count == 0) {
+            pilot_out_t in = match_autopilot(&m);
+            match_step(&m, &in);
+        }
+        if (m.hit_count > 0 && m.hits[0].taken_j > 1.0f) hits++;
+        match_free(&m);
+    }
+    return hits;
+}
+
+static void test_sidestep_avoids_the_weapon(void) {
+    int straight = weapon_hits(2), sidestep = weapon_hits(12);
+    printf("  weapon hits in 20 passes: straight in %d, sidestep %d\n", straight, sidestep);
+    ASSERT_TRUE(straight >= 15);
+    ASSERT_TRUE(sidestep >= 0 && sidestep <= straight / 2);
+}
+
 static void test_program_can_drive(void) {
     match_config_t c;
     match_config_default(&c);
@@ -127,6 +156,7 @@ int main(void) {
     RUN_TEST(test_same_seed_same_fight);
     RUN_TEST(test_grip_control_stops_slides_sooner);
     RUN_TEST(test_grip_control_wins_sooner);
+    RUN_TEST(test_sidestep_avoids_the_weapon);
     RUN_TEST(test_program_can_drive);
     return test_report();
 }

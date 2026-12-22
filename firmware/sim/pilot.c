@@ -1,25 +1,37 @@
 #include "pilot.h"
 
+#include "math/angle.h"
+
 #include <math.h>
 #include <stddef.h>
 
 const tactic_t tactics[] = {
     { "Chase", "Cruise speed, full stick at the opponent from the start",
-      1.0f, 0.0f,  0.0f, 0.0f,    0.0f },
+      1.0f, 0.0f,  0.0f, 0.0f,    0.0f, PATH_STRAIGHT },
     { "Pounce", "Full stick, attack button only within 0.8 m",
-      1.0f, 0.0f,  0.8f, 0.0f,    0.0f },
+      1.0f, 0.0f,  0.8f, 0.0f,    0.0f, PATH_STRAIGHT },
     { "Flat out", "Attack held all match, full stick",
-      1.0f, 0.0f, -1.0f, 0.0f,    0.0f },
+      1.0f, 0.0f, -1.0f, 0.0f,    0.0f, PATH_STRAIGHT },
     { "Light stick", "Attack held all match, 40% stick",
-      0.4f, 0.0f, -1.0f, 0.0f,    0.0f },
+      0.4f, 0.0f, -1.0f, 0.0f,    0.0f, PATH_STRAIGHT },
     { "Hold ground", "Attack held, sit mid-arena and let them come",
-      0.0f, 0.0f, -1.0f, 0.0f,    0.0f },
+      0.0f, 0.0f, -1.0f, 0.0f,    0.0f, PATH_STRAIGHT },
     { "Reset, full stick", "Light stick in; below 2000 rpm run at full stick until 3000",
-      0.4f, 1.0f, -1.0f, 3000.0f, 2000.0f },
+      0.4f, 1.0f, -1.0f, 3000.0f, 2000.0f, PATH_STRAIGHT },
     { "Reset, light stick", "Light stick in; below 2000 rpm ease away until 3000",
-      0.4f, 0.4f, -1.0f, 3000.0f, 2000.0f },
+      0.4f, 0.4f, -1.0f, 3000.0f, 2000.0f, PATH_STRAIGHT },
     { "Reset, no stick", "Light stick in; below 2000 rpm let go and just spin up",
-      0.4f, 0.0f, -1.0f, 3000.0f, 2000.0f },
+      0.4f, 0.0f, -1.0f, 3000.0f, 2000.0f, PATH_STRAIGHT },
+    { "Fast in, light strike", "Full stick across the arena, 40% for the last half metre",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_EASE_IN },
+    { "Flank", "Circle to its side or back, then go in",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_FLANK },
+    { "Spiral", "Circle while closing in",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_SPIRAL },
+    { "Zigzag", "Weave on the way in",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_ZIGZAG },
+    { "Sidestep", "Let it charge, slip aside, hit it as it passes",
+      1.0f, 0.0f, -1.0f, 0.0f, 0.0f, PATH_SIDESTEP },
 };
 const int tactic_count = (int)(sizeof tactics / sizeof tactics[0]);
 
@@ -42,6 +54,7 @@ void pilot_init(pilot_t *p, const tactic_t *t, const driver_t *d, uint64_t seed)
     p->tactic = *t;
     p->driver = *d;
     p->backing_off = t->go_rpm > 0.0f;   /* spin up before the first attack */
+    p->side = 1.0f;
     p->rng = seed * 0x9E3779B97F4A7C15ULL + 1;
 }
 
@@ -64,7 +77,66 @@ static float off_wall(float want, float pos, float half) {
     return room <= 0.0f ? 0.0f : want * room / 0.35f;
 }
 
+/* Turn the direction to the opponent, (*ux, *uy), into the direction to travel
+ * for the tactic's path. Returns the fraction of the approach speed to use. */
+static float choose_path(pilot_t *p, const sight_t *s, float dist, float half,
+                         float *ux, float *uy) {
+    float dx = *ux, dy = *uy;
+    /* 0 when in front of the opponent, +-pi behind it. */
+    float bearing = wrap_pi(atan2f(-dy, -dx) - s->opp_heading);
+    float side = p->side, in = 1.0f, across = 0.0f, speed = 1.0f;
+
+    switch (p->tactic.path) {
+    case PATH_FLANK:
+        if (dist > 0.6f || fabsf(bearing) > 1.6f) break;
+        side = bearing > 0.0f ? 1.0f : -1.0f;       /* the short way round */
+        in = (dist - 0.38f) * 4.0f;
+        across = 1.0f;
+        break;
+    case PATH_SPIRAL:
+        if (dist > 0.8f) break;
+        in = 0.6f;
+        across = 0.8f;
+        break;
+    case PATH_ZIGZAG:
+        if (dist < 0.3f) break;
+        side = fmodf(p->t, 1.0f) < 0.5f ? 1.0f : -1.0f;
+        across = 1.0f;
+        break;
+    case PATH_SIDESTEP: {
+        float closing = -(s->opp_vx * dx + s->opp_vy * dy);
+        bool charging = closing > 0.5f && fabsf(bearing) < 0.9f;
+        if (charging && dist < 0.9f) {
+            in = 0.0f;
+            across = 1.0f;
+        } else if (dist > 0.6f && fabsf(bearing) < 0.9f) {
+            in = 0.0f;
+            speed = 0.0f;       /* wait for it, spinning up */
+        }
+        break;
+    }
+    case PATH_EASE_IN:
+        if (dist < 0.55f) speed = 0.4f;
+        break;
+    case PATH_STRAIGHT:
+        break;
+    }
+
+    if (across > 0.0f && p->tactic.path != PATH_FLANK && p->tactic.path != PATH_ZIGZAG) {
+        /* Circle the other way rather than into a wall. */
+        float nx = s->x + 0.35f * side * dy, ny = s->y - 0.35f * side * dx;
+        if (fabsf(nx) > half - 0.12f || fabsf(ny) > half - 0.12f) side = -side;
+    }
+    p->side = side;
+    /* side = +1 raises the bearing: counter-clockwise round the opponent. */
+    float x = in * dx + across * side * dy, y = in * dy - across * side * dx;
+    float n = sqrtf(x * x + y * y);
+    if (n > 1e-3f) { *ux = x / n; *uy = y / n; }
+    return speed;
+}
+
 pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
+    p->t += PILOT_PERIOD_S;
     p->seen[p->head] = *now;
     p->head = (p->head + 1) % PILOT_HISTORY;
     if (p->filled < PILOT_HISTORY) p->filled++;
@@ -101,6 +173,8 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
         float r = sqrtf(s->x * s->x + s->y * s->y);
         if (r > 1e-3f) { ux = -s->x / r; uy = -s->y / r; }
         want = r > 0.3f ? 0.4f : 0.0f;
+    } else {
+        want *= choose_path(p, s, dist, half, &ux, &uy);
     }
     float wx = off_wall(want * ux, s->x, half), wy = off_wall(want * uy, s->y, half);
 

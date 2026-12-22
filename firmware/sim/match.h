@@ -23,6 +23,8 @@ typedef struct {
     app_config_t   control;
     opponent_kind_t opponent;
     driver_t       driver;        /* also the opponent's reaction time */
+    float          head_start_s;  /* the opponent waits this long, and the
+                                   * melty spins up in place meanwhile */
     float          speed_cal_error; /* fraction left after LED calibration */
     /* Referee. Damage is a stand-in for parts breaking: how much hit energy
      * each robot takes before it stops. Only hits of BIG_HIT_J or more count.

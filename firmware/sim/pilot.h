@@ -15,6 +15,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* The path in. A melty can move any way without turning, so it need not come
+ * at the opponent head on. */
+typedef enum {
+    PATH_STRAIGHT = 0,
+    PATH_EASE_IN,     /* straight, easing the stick near the opponent */
+    PATH_FLANK,       /* circle round to its side or back, then go in */
+    PATH_SPIRAL,      /* always moving part sideways, closing as it circles */
+    PATH_ZIGZAG,      /* weave across the line of approach */
+    PATH_SIDESTEP     /* wait, slip aside from a charge, hit it as it passes */
+} path_t;
+
 typedef struct {
     const char *name;
     const char *summary;
@@ -23,6 +34,7 @@ typedef struct {
     float attack_range_m;  /* hold the attack button inside this; <0 = always */
     float go_rpm;          /* after a hit, back off until this speed; 0 = never */
     float quit_rpm;        /* back off when speed falls below this */
+    path_t path;
 } tactic_t;
 
 extern const tactic_t tactics[];
@@ -40,7 +52,7 @@ void driver_default(driver_t *d);
 /* What there is to see at one instant. */
 typedef struct {
     float x, y, vx, vy, rpm;
-    float opp_x, opp_y, opp_vx, opp_vy;
+    float opp_x, opp_y, opp_vx, opp_vy, opp_heading;
     float led_error;     /* where the LED dot is minus where "forward" is, rad */
 } sight_t;
 
@@ -61,6 +73,8 @@ typedef struct {
     int head, filled;
     bool backing_off;
     float err_x, err_y;      /* slowly wandering aim error */
+    float side;              /* which way round it is circling, +1 or -1 */
+    float t;
     pilot_out_t out;
 } pilot_t;
 

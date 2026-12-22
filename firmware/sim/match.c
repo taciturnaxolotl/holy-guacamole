@@ -130,12 +130,13 @@ void match_step_command(match_t *m, const app_command_t *cmd, float trim_stick) 
 
 void match_step(match_t *m, const pilot_out_t *in) {
     app_command_t cmd = {0};
+    bool waiting = m->t < m->cfg.head_start_s;
     cmd.armed = true;
     cmd.mode = DRIVE_MODE_DRIFT;
     cmd.speed = SPEED_HIGH;     /* as rc_to_command() */
     cmd.attack = in->attack;
-    cmd.stick_x = in->stick_x;
-    cmd.stick_y = in->stick_y;
+    cmd.stick_x = waiting ? 0.0f : in->stick_x;
+    cmd.stick_y = waiting ? 0.0f : in->stick_y;
     match_step_command(m, &cmd, in->trim);
 }
 
@@ -147,11 +148,13 @@ pilot_out_t match_autopilot(match_t *m) {
     now.rpm = match_rpm(m);
     now.opp_x = m->opp.x;   now.opp_y = m->opp.y;
     now.opp_vx = m->opp.vx; now.opp_vy = m->opp.vy;
+    now.opp_heading = m->opp.heading;
     now.led_error = m->led_error;
     pilot_out_t out = pilot_step(&m->pilot, &now, m->cfg.plant.arena_half_m);
 
     const sight_t *late = pilot_delayed(&m->pilot, m->cfg.driver.delay_s);
     opponent_steer(&m->opp, late->x, late->y, late->rpm / RAD_S_TO_RPM,
                    m->cfg.plant.arena_half_m);
+    if (m->t < m->cfg.head_start_s) opponent_command(&m->opp, 0.0f, 0.0f);
     return out;
 }
