@@ -57,8 +57,9 @@ add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 add_hg_test(test_rc_command ${SRC_DIR}/app/rc_command.c)
 add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 
-# RAM fault recorder: wrap-around, coherent export, fault bit packing.
+# Flight log: ring, rates and sessions, then saving to a simulated flash chip.
 add_hg_test(test_fault_log ${SRC_DIR}/safety/fault_log.c)
+add_hg_test(test_log_store ${SRC_DIR}/safety/fault_log.c ${SRC_DIR}/safety/log_store.c)
 
 # Throttle command per speed level, including the attack ceiling.
 add_hg_test(test_control_loop

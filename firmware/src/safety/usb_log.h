@@ -13,7 +13,11 @@
  * Host protocol: ASCII lines, so `cat /dev/cu.usbmodem*` shows status, and
  * you can send commands with any terminal:
  *   STATUS   one-line status snapshot (also sent on connect)
- *   DUMP     pause capture, stream the event+sample rings, resume
+ *   DUMP     pause capture, print the RAM log as text, resume
+ *   LOGS     list the logs saved in flash, newest first
+ *   BBEGIN n / BREAD start count / BEND
+ *            binary download of saved log n (1 = newest), or of the RAM log
+ *            with n = 0 or no n. docs/logging.md has the format.
  *   CAL      list the stored speed-calibration points
  *   CALCLEAR forget them (ignored while armed)
  *   HELP     list commands

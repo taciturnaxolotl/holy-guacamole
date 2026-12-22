@@ -32,6 +32,7 @@ static const blink_pattern_t PATTERNS[] = {
     [HEAD_LED_FAILSAFE]    = { 1500, 3,  50, 150 },
     /* The spec's 1 s on / 1 s off is 50% duty, over the 25% cap. */
     [HEAD_LED_IMU_FAULT]   = { 2000, 1, 400,   0 },
+    [HEAD_LED_LOG_SAVED]   = { 1500, 5,  50, 150 },
 };
 
 /* Signed difference so the 32-bit microsecond clock can wrap. */
