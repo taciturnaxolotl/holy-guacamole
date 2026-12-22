@@ -37,7 +37,7 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 
 ## Wheel update (2026-12-22)
 
-Same frame and bearing. New hub, thinner tread and a new mould (split ring, bigger pour slot, flat base).
+Same frame and bearing. New hub, thinner tread and a new mould (tapered one-piece ring, bigger pour slot, flat base, push-out stand).
 
 - **Hub:** six 1.6 × 9 mm ribs replace the five flat 3 × 3 mm spokes, and the hub OD goes from Ø36 to Ø37. Reversing stress at 4000 rpm falls from 49 to 16 MPa. The motor screw recesses now have a 1.3 mm wall all round, where the old one broke through the boss edge and didn't print. Each wheel is about 0.5 g heavier.
 - **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm, and no channel or through-hole tried replaces the line.

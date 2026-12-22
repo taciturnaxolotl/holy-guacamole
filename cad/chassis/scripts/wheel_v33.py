@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ø42 x 12 hub-motor wheel (v3.4h: was 9): MJF PA11 ribbed hub + cast urethane tread (VytaFlex 40 over 8 turns of braided line), plus a printable mould (base, two ring halves, lid).
+"""Ø42 x 12 hub-motor wheel (v3.4h: was 9): MJF PA11 ribbed hub + cast urethane tread (VytaFlex 40 over 8 turns of braided line), plus a printable mould (base, ring, lid) and a push-out stand.
 local coords: wheel axis = +z, z=0 is the face that bolts to the motor can (3x M2 on Ø12).
-exports ../step/wheel_{hub,tread,bearing}.step and ../../fab/wheel_mould/{wheel_hub,mould_base,mould_ring_half,mould_lid}.stl
+exports ../step/wheel_{hub,tread,bearing}.step and ../../fab/wheel_mould/{wheel_hub,mould_base,mould_ring,mould_lid,mould_pusher}.stl
 """
 import math, cadquery as cq
 W = 12.0; W_T = 11.4; R_T = 21.0; R_H = 18.5; R_RIM_IN = 16.1          # hub width, tread width (0.6 short outboard: 40A leans ~0.7 mm that way at 4000 rpm), tread OD, hub OD (= tread ID), hub rim ID
@@ -40,16 +40,18 @@ for k in range(3):
     hub = hub.cut(cq.Workplane('XY').center(x, y).circle(M2).extrude(W+2).translate((0, 0, -1)))
     hub = hub.cut(cq.Workplane('XY').center(x, y).circle(M2_CB_R).extrude(W).translate((0, 0, BOSS_T-M2_CB_D)))   # heads recessed in the boss
 # --- tread = annulus minus hub (fills the groove and wraps the ribs) ---
-tread = cyl(R_T, 0, W_T).cut(cyl(R_H-GROOVE_D-0.01, -1, W+1)).cut(hub)
+TAPER = math.tan(math.radians(0.5)); R_T1 = R_T-TAPER*W         # mould draft: Ø42 at the can face, Ø41.8 outboard, so it only ever gets smaller than the well was drawn for
+def cone(z0, z1): return cq.Workplane('XZ').polyline([(0, z0), (R_T-TAPER*z0, z0), (R_T-TAPER*z1, z1), (0, z1)]).close().revolve(360, (0, 0, 0), (0, 1, 0))
+tread = cone(0, W_T).cut(cyl(R_H-GROOVE_D-0.01, -1, W+1)).cut(hub)
 bearing = cyl(BRG_OD/2, STUB_Z0, STUB_Z0+BRG_W).cut(cyl(BRG_ID/2, STUB_Z0-1, STUB_Z0+BRG_W+1))
-# --- mould: base (locates the hub on its bore, sits flat on the bench), 2 identical ring halves (tread OD, bolted together), lid (pour slot + vents) ---
+# --- mould: base (locates the hub on its bore, sits flat on the bench), ring (tread OD, one piece, tapered), lid (pour slot + vents), pusher (stand that holds the hub rim while the ring is pressed down off the wheel) ---
 MO_R = R_T+5.0; REG = 1.5; MO_CLR = 0.15                     # register depth, FDM slip clearance per side
 BASE_T, LID_T, TAB_T = 4.4, 8.0, 4.0                          # M3 x 20 from the lid tab ends inside the base's nut traps
 RING_H = W-0.1                                                # 0.1 short, so the lid always clamps the hub rim (that is the seal that matters)
 TAB_R, TAB_ANG = MO_R+5.0, (30, 150, 270)
 NUT_R, NUT_D = 5.8/2/math.cos(math.pi/6), 2.6                 # M3 nut trap, 5.8 AF
-FL_X, FL_T, FL_H = 36.0, 5.0, 9.5                             # split flanges: reach, thickness per half, height. M3 x 10 at r 31
-R_POUR = (R_H+0.15+R_T-0.1)/2; GAP_W = 2.0                    # sprue openings stay inside the tread's own width, clear of the hub rim
+R_STEP = R_T1-0.1                                             # lid step, inside the ring's narrow end
+R_POUR = (R_H+0.15+R_STEP)/2; GAP_W = 2.0                    # sprue openings stay inside the tread's own width, clear of the hub rim
 POUR_ANG, VENT_ANG = 90, (30, 150, 210, 270, 330)
 def polar(r, a): return r*math.cos(math.radians(a)), r*math.sin(math.radians(a))
 def hole(r, a, rad, z0, z1): x, y = polar(r, a); return cq.Workplane('XY').center(x, y).circle(rad).extrude(z1-z0).translate((0, 0, z0))
@@ -65,7 +67,7 @@ def bolts(z0, z1):
     b = None
     for a in TAB_ANG: h = hole(TAB_R, a, 1.7, z0, z1); b = h if b is None else b.union(h)
     return b
-def pry(z0, z1, r0):                                          # screwdriver slots, 8 wide, on both sides of the split
+def pry(z0, z1, r0):                                          # screwdriver slots, 8 wide, on opposite sides
     q = None
     for a in (60, 240): k = cq.Workplane('XY').box(8, 8, z1-z0).translate((r0+4, 0, (z0+z1)/2)).rotate((0, 0, 0), (0, 0, 1), a); q = k if q is None else q.union(k)
     return q
@@ -74,16 +76,12 @@ base = base.cut(cq.Workplane('XY').circle(MO_R+MO_CLR).circle(MO_R-REG).extrude(
 base = base.cut(bolts(-BASE_T-1, 1))
 for a in TAB_ANG: base = base.cut(cq.Workplane('XY').polygon(6, 2*NUT_R).extrude(NUT_D+1).translate((TAB_R, 0, -BASE_T-1)).rotate((0, 0, 0), (0, 0, 1), a))
 base = base.cut(pry(-REG-1.2, 0.0, MO_R-2.5).cut(cyl(MO_R-REG-0.8, -9, 9)))
-ring = cyl(MO_R, -REG, RING_H).union(cq.Workplane('XY').box(2*FL_X, 2*FL_T, FL_H).translate((0, 0, FL_H/2)))
-for sx in (1, -1): ring = ring.union(cq.Workplane('XY').box(FL_X-28.0, 2*FL_T, RING_H).translate((sx*(FL_X+28.0)/2, 0, RING_H/2)))   # flanges reach the top face outside the lid's skirt, so a half prints top face down without support
-ring = ring.cut(cyl(R_T, -REG-1, W+1)).cut(cyl(MO_R-REG+MO_CLR, -REG-1, 0))   # counterbore skirt over the base boss
-ring_half = ring.cut(cq.Workplane('XY').box(200, 100, 100).translate((0, -50, 0)))
-for x in (31.0, -31.0): ring_half = ring_half.cut(cq.Workplane('XZ').center(x, FL_H/2).circle(1.7).extrude(-20))
-ring_half = ring_half.cut(cq.Workplane('XZ').center(-31.0, FL_H/2).polygon(6, 2*NUT_R).extrude(-10).translate((0, FL_T-NUT_D, 0)))   # nut on one side, head on the other: both halves are the same part
-ring_b = ring_half.rotate((0, 0, 0), (0, 0, 1), 180)
+ring = cyl(MO_R, -REG, RING_H).cut(cone(-REG-1, W+1)).cut(cyl(MO_R-REG+MO_CLR, -REG-1, 0))   # counterbore skirt over the base boss. Prints narrow end down
+PUSH_H = W+4.0                                                # stands taller than the ring's travel; touches only the hub rim, never the tread
+pusher = cyl(MO_R, -PUSH_H-4, -PUSH_H).union(cyl(R_H-0.3, -PUSH_H, 0)).cut(cyl(R_RIM_IN, -PUSH_H-5, 1))   # top face at z 0; the wheel sits on it outboard face down
 lid = cyl(MO_R+REG, W, W+LID_T).union(tabs(W, W+LID_T)).union(cyl(MO_R+REG, W-REG, W).cut(cyl(MO_R+MO_CLR, W-REG-1, W+1)))   # cap with a skirt over the ring OD
 lid = lid.cut(cyl(BRG_ID/2+0.25, W-REG-1, W+LID_T+1)).cut(cyl(COL_R+0.25, W-REG-1, STUB_Z0+0.1))   # bearing stub centres the hub's top end
-lid = lid.union(cyl(R_T-0.1, W_T, W+0.01).cut(cyl(R_H+0.15, W_T-1, W+1)))   # step that sets the tread's outboard face back to W_T
+lid = lid.union(cyl(R_STEP, W_T, W+0.01).cut(cyl(R_H+0.15, W_T-1, W+1)))   # step that sets the tread's outboard face back to W_T
 for a in TAB_ANG: lid = lid.cut(hole(TAB_R, a, 3.2, W+TAB_T, W+LID_T+1))   # recessed bolt heads: the tabs run to the top face so the lid prints flipped without support
 lid = lid.cut(bolts(W-1, W+LID_T+1)).cut(pry(W-REG-0.5, W, MO_R-1.0))
 for a in range(POUR_ANG-16, POUR_ANG+17, 4): lid = lid.cut(cq.Workplane('XY').box(3.4, 2.4, W-W_T).translate((R_POUR, 0, (W+W_T)/2)).rotate((0, 0, 0), (0, 0, 1), a))   # clear the step's full width under the openings (no slivers)
@@ -101,5 +99,5 @@ if __name__ == '__main__':
     for n, v in (('wheel_hub', hub), ('wheel_tread', tread), ('wheel_bearing', bearing)):
         cq.exporters.export(v, os.path.join(STEP, n+'.step'))
         if n == 'wheel_hub': cq.exporters.export(v, os.path.join(FAB, n+'.stl'), tolerance=0.02, angularTolerance=0.1)
-    for n, v in (('mould_base', base), ('mould_ring_half', ring_half), ('mould_lid', lid)):
+    for n, v in (('mould_base', base), ('mould_ring', ring), ('mould_lid', lid), ('mould_pusher', pusher)):
         cq.exporters.export(v, os.path.join(FAB, n+'.stl'), tolerance=0.02, angularTolerance=0.1)

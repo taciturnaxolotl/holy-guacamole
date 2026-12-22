@@ -62,6 +62,7 @@ PLA+ is for fit checks and low speed only: it softens at about 55 °C and the hu
 `wall_check.py` looks for walls under three lines of a 0.4 mm nozzle. The old screw-head recesses broke through the edge of the boss, so that wall couldn't print. They now have 1.3 mm all round. The only thin walls left are the dovetail lips, which are one line wide.
 
 ## Limits
+- The tread was simulated as a straight Ø42 cylinder. The mould's 0.5° draft makes the real one up to 0.1 mm thinner toward the outboard side, so slightly lighter.
 - The 12 tread ribs, hub flex under the tread, floor contact and heating are left out of the tread model.
 - Rubber stiffness comes from Smooth-On's 100% modulus figures.
 - Hub peaks ignore the hottest 0.3 mm³, which sits on sharp corners.

@@ -58,16 +58,16 @@ def pair(ims, titles, subs, out, bar=False, transparent=True):
     fig.savefig(os.path.join(IMG, out), dpi=180, facecolor='white'); plt.close(fig)
 
 def mould():
-    """exploded mould, bottom to top: base, hub with its line, the two ring halves, lid"""
+    """exploded mould, bottom to top: push-out stand beside the base; then ring, hub with its line, lid"""
     import cadquery as cq; sys.path.insert(0, os.path.join(H, '..')); import wheel_v33 as W
     def P(w, x=0, y=0, z=0): v, t = w.val().tessellate(.03, .15); return poly(np.array([p.toTuple() for p in v])+[x, y, z], np.array(t))
     line = None
     for z in W.CORD_Z: q = cq.Workplane('XZ').center(W.R_H+W.RIB_H-.1, z).circle(.18).revolve(360, (-(W.R_H+W.RIB_H-.1), 0, 0), (-(W.R_H+W.RIB_H-.1), 1, 0)); line = q if line is None else line.add(q)
-    lines = [P(cq.Workplane('XY').newObject([v]), z=24) for v in line.vals()]
-    parts = [P(W.base), P(W.hub, z=24)]+lines+[P(W.ring_half, y=22, z=24), P(W.ring_b, y=-22, z=24), P(W.lid, z=52)]
-    cols = ['#a9b4c2', '#4a4c52']+['#e8c33a']*len(lines)+['#7f9fc4']*2+['#a9b4c2']
-    im = shot(parts, cols, size=(1300, 1300), view=(1., -.55, .62), focus=(0, 0, 30), scale=52, up=(0, 0, 1))
-    fig, ax = plt.subplots(figsize=(8, 8)); fig.subplots_adjust(0, 0, 1, 1); ax.imshow(im); ax.axis('off'); fig.savefig(os.path.join(H, '../../../fab/wheel_mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
+    lines = [P(cq.Workplane('XY').newObject([v]), z=34) for v in line.vals()]
+    parts = [P(W.base), P(W.hub, z=34)]+lines+[P(W.ring, z=12), P(W.lid, z=60), P(W.pusher, x=-30, y=-54, z=16)]
+    cols = ['#a9b4c2', '#4a4c52']+['#e8c33a']*len(lines)+['#7f9fc4']+['#a9b4c2', '#7fae8a']
+    im = shot(parts, cols, size=(1500, 1300), view=(1., -.55, .62), focus=(-13, -24, 33), scale=62, up=(0, 0, 1))
+    fig, ax = plt.subplots(figsize=(9.2, 8)); fig.subplots_adjust(0, 0, 1, 1); ax.imshow(im); ax.axis('off'); fig.savefig(os.path.join(H, '../../../fab/wheel_mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
 
 def tread():
     from tread_fea import Tread, ramp
