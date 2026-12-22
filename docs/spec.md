@@ -10,7 +10,7 @@
 
 | Item | Value |
 |---|---|
-| Mass | 446 g by CAD (limit 454). Allow +1–3% for MJF density, so about 450–459 g worst case. 2.4 g of trim at r44 balances the CoM |
+| Mass | About 452 g by CAD (limit 454), plus about 3 g of trim at r44 to balance the CoM. Not weighed yet, and MJF density can add another 1–3% to the printed parts. `check_v33.py` prints 448 g because its wheel and hub masses are still the 9 mm ones (3.6 g and 3.1 g each; the 12 mm parts are 5.0 g and 3.5 g) |
 | Size | Ø145 × 29 mm frame; Ø180 over the two teeth |
 | Frame | Two MJF PA11 halves, split at the ring top (z 16.9). Made by an outside manufacturer |
 | Weapon ring | AR550 3/16" (4.76 mm), Ri 73 / Ro 78, two teeth, 126 g. Clamped by 6 × Ti M3 × 20 button-head screws with Ø7 washers into M3 × 5.7 brass heat-sets in the upper half, 0.3 N·m |
@@ -27,7 +27,7 @@
 ### Chassis verification (v3.4f)
 
 - Every assembly, service, and tool-access check clears, with no trapped cavities. A fit audit checked every part against MJF's ±0.3 mm tolerance; the v3.4f tolerance pass opened every unintended tight face.
-- Static FEA of an 11 kN tooth hit: 33.6 MPa with the bolts only and 30.1 MPa with the ring supporting, both peaking at the same spot near (47, 25, 22). That is a factor of safety of 1.55 against 52 MPa.
+- Static FEA of a 500–800 g shock plus spin at 4000 rpm (`fea_v33.py`): 33.6 MPa with the bolts only and 30.1 MPa with the ring supporting, both peaking at the same spot near (47, 25, 22). That is a factor of safety of 1.55 against 52 MPa. This is not an 11 kN tooth hit: the separate ring-ear study of that load (`fea_ears.py`) peaked at 125–132 MPa at the bolt-hole edges, which probably overstates it, so check those holes for stretching after hard hits.
 - Lowest free-free mode is 286 Hz (battery ribs). There is no frame-against-ring mode below 951 Hz. Wheel-rev excitation is 200 Hz at 4500 rpm.
 - Skin poke: a 300 N load on a 6 mm patch first yields at 50–90 N. Skin gussets did not help and were not adopted.
 - Heat-set pull-out is marginal under a large vertical hit.
