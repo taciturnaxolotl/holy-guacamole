@@ -53,13 +53,13 @@ static void fill_view(void) {
     memcpy(view, v, sizeof v);
 }
 
-/* tactic 0.. as listed in pilot.c. amps: ESC limit per motor. */
-int EXPORT(start)(int opponent, int tactic, float amps, float arena_half, unsigned seed) {
+/* tactic 0.. as listed in pilot.c. grip: 0 turns grip control off. */
+int EXPORT(start)(int opponent, int tactic, int grip, float arena_half, unsigned seed) {
     if (m.plant) match_free(&m);
     match_config_t c;
     match_config_default(&c);
     c.opponent = (opponent_kind_t)opponent;
-    c.plant.current_limit_a = amps;
+    if (!grip) c.control.slip_margin = 0.0f;
     c.plant.arena_half_m = arena_half;
     c.seed = seed;
     if (!match_init(&m, &c, &tactics[tactic])) return 0;

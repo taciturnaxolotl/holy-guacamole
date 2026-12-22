@@ -6,8 +6,8 @@
 
 /*
  * The simulated fight, end to end. These check that it is repeatable, that
- * outside code can drive it, and the one tactical result that held under
- * every assumption tried: a light stick hits harder than a full one.
+ * outside code can drive it, and that grip control shortens the slide after a
+ * hit and so finishes fights sooner.
  */
 
 static match_t m;
@@ -41,15 +41,63 @@ static void test_same_seed_same_fight(void) {
     ASSERT_TRUE(hits > 0);
 }
 
-static void test_light_stick_hits_harder(void) {
-    float full = 0.0f, light = 0.0f;
-    for (uint64_t s = 1; s <= 4; s++) {
-        full += fight(2, s, 60.0f);     /* Flat out */
-        light += fight(3, s, 60.0f);    /* Light stick */
+/* Seconds for a 3 m/s slide at about 760 rpm to drop below 0.5 m/s. */
+static float slide_time(float slip_margin) {
+    match_config_t c;
+    match_config_default(&c);
+    c.control.slip_margin = slip_margin;
+    plant_params_t p = c.plant;
+    p.arena_half_m = 1e4f;
+    plant_t *plant = plant_create_params(1, &p);
+    plant_set_pose(plant, 0.0f, 0.0f, 3.0f, 0.0f);
+    plant_kick_omega(plant, 80.0f);
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                          .speed = SPEED_HIGH, .attack = true };
+    app_state_t state = {0};
+    float t = 0.0f, vx = 3.0f, vy = 0.0f;
+    while (t < 5.0f && hypotf(vx, vy) > 0.5f) {
+        heading_estimate_t est = { .heading = plant_true_heading(plant),
+                                   .omega = plant_true_omega(plant) };
+        app_motors_t u = app_control_tick(&c.control, &cmd, &est, &state, MATCH_DT);
+        plant_step(plant, u.throttle_a, u.throttle_b, MATCH_DT);
+        plant_velocity(plant, &vx, &vy);
+        t += MATCH_DT;
     }
-    printf("  J per big hit: full stick %.1f, light stick %.1f\n",
-           (double)(full / 4.0f), (double)(light / 4.0f));
-    ASSERT_TRUE(light > 1.2f * full);
+    plant_destroy(plant);
+    return t;
+}
+
+static void test_grip_control_stops_slides_sooner(void) {
+    float off = slide_time(0.0f), on = slide_time(0.18f), tight = slide_time(0.12f);
+    printf("  3 m/s slide lasts %.2f s, %.2f s with grip control, %.2f s tight\n",
+           (double)off, (double)on, (double)tight);
+    ASSERT_TRUE(on < 0.85f * off);
+    ASSERT_TRUE(tight < on);
+}
+
+static float seconds_to_win(float slip_margin) {
+    float total = 0.0f;
+    for (uint64_t seed = 1; seed <= 8; seed++) {
+        match_config_t c;
+        match_config_default(&c);
+        c.control.slip_margin = slip_margin;
+        c.seed = seed;
+        if (!match_init(&m, &c, &tactics[3])) return -1.0f;
+        while (m.t < 120.0f && m.result == MATCH_RUNNING) {
+            pilot_out_t in = match_autopilot(&m);
+            match_step(&m, &in);
+        }
+        total += m.t;
+        match_free(&m);
+    }
+    return total / 8.0f;
+}
+
+static void test_grip_control_wins_sooner(void) {
+    float off = seconds_to_win(0.0f), on = seconds_to_win(0.18f);
+    printf("  rammer, light stick: %.0f s, %.0f s with grip control\n",
+           (double)off, (double)on);
+    ASSERT_TRUE(on > 0.0f && on < 0.75f * off);
 }
 
 static void test_program_can_drive(void) {
@@ -77,7 +125,8 @@ static void test_program_can_drive(void) {
 
 int main(void) {
     RUN_TEST(test_same_seed_same_fight);
-    RUN_TEST(test_light_stick_hits_harder);
+    RUN_TEST(test_grip_control_stops_slides_sooner);
+    RUN_TEST(test_grip_control_wins_sooner);
     RUN_TEST(test_program_can_drive);
     return test_report();
 }

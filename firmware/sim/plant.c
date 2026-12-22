@@ -8,6 +8,10 @@
 #define TWO_PI 6.28318530718f
 #define GRAVITY 9.80665f
 #define NUM_TEETH 2         /* 180 deg apart */
+/* AM32's current limit: 50 readings at 1 kHz, then a proportional step on the
+ * duty ceiling. The gain is about its default. */
+#define LIMIT_AVERAGE_S 0.025f
+#define LIMIT_GAIN 2.0f         /* duty per second, per amp over */
 #define SLIP_SPEED_FLOOR 0.5f   /* m/s: keeps slip finite at a standstill */
 
 struct plant {
@@ -21,6 +25,8 @@ struct plant {
     float  alpha;       /* rad/s^2, over the last plant_step */
     float  duty_a, duty_b;      /* throttle after the ESC lag */
     float  wheel_a, wheel_b;    /* rad/s */
+    float  amps_a, amps_b;      /* battery current as the ESC averages it */
+    float  ceil_a, ceil_b;      /* duty ceiling from the current limit */
     float  slip;                /* worst wheel, m/s */
     float  volts, used_mah;
 
@@ -93,6 +99,8 @@ void plant_reset(plant_t *p) {
     p->alpha = 0.0f;
     p->duty_a = p->duty_b = 0.0f;
     p->wheel_a = p->wheel_b = 0.0f;
+    p->amps_a = p->amps_b = 0.0f;
+    p->ceil_a = p->ceil_b = 1.0f;
     p->slip = 0.0f;
     p->volts = p->prm.batt_v;
     p->used_mah = 0.0f;
@@ -119,17 +127,22 @@ static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+static void current_limit(const plant_t *p, float amps, float *average, float *ceil, float dt) {
+    *average += (amps - *average) * dt / LIMIT_AVERAGE_S;
+    *ceil += LIMIT_GAIN * (p->prm.current_limit_a - *average) * dt;
+    *ceil = clampf(*ceil, 0.05f, 1.0f);
+}
+
 /* Motor torque at the given duty and speed. The ESC drives and brakes the
  * motor at its duty voltage (complementary PWM), so torque is proportional to
- * the gap between that and the back-EMF. Adds the battery current drawn. */
+ * the gap between that and the back-EMF. *i_batt gets the battery current. */
 static float motor_torque(const plant_t *p, float duty, float wheel, float *i_batt) {
     const plant_params_t *m = &p->prm;
+    *i_batt = 0.0f;
     if (duty < 0.001f) return 0.0f;      /* ESC off: coast */
     float amps = (duty * p->volts - p->motor_k * wheel) / m->motor_r;
-    float limit = m->current_limit_a / duty;
-    if (limit > m->phase_limit_a) limit = m->phase_limit_a;
-    amps = clampf(amps, -limit, limit);
-    *i_batt += amps * duty;
+    amps = clampf(amps, -m->phase_limit_a, m->phase_limit_a);
+    *i_batt = amps * duty;
     return p->motor_k * amps;
 }
 
@@ -163,12 +176,15 @@ static float wheel_step(const plant_t *p, float wheel, float torque, float push,
 static void drive_substep(plant_t *p, float ta, float tb, float dt) {
     const plant_params_t *m = &p->prm;
     float a = dt / (m->esc_tau_s + dt);
-    p->duty_a += (ta - p->duty_a) * a;
-    p->duty_b += (tb - p->duty_b) * a;
+    p->duty_a += ((ta < p->ceil_a ? ta : p->ceil_a) - p->duty_a) * a;
+    p->duty_b += ((tb < p->ceil_b ? tb : p->ceil_b) - p->duty_b) * a;
 
-    float i_batt = 0.0f;
-    float qa = motor_torque(p, p->duty_a, p->wheel_a, &i_batt);
-    float qb = motor_torque(p, p->duty_b, p->wheel_b, &i_batt);
+    float ia, ib;
+    float qa = motor_torque(p, p->duty_a, p->wheel_a, &ia);
+    float qb = motor_torque(p, p->duty_b, p->wheel_b, &ib);
+    current_limit(p, ia, &p->amps_a, &p->ceil_a, dt);
+    current_limit(p, ib, &p->amps_b, &p->ceil_b, dt);
+    float i_batt = ia + ib;
     p->used_mah += i_batt * dt / 3.6f;
     float left = 1.0f - p->used_mah / m->batt_mah;
     if (left < 0.0f) left = 0.0f;

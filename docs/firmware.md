@@ -241,7 +241,7 @@ this table; change here and in the struct together.
 | Motor | 1100 KV | datasheet |
 | Motor + ESC resistance | 0.20 Ω | **guess**; no maker publishes it |
 | No-load current | 0.6 A | **guess** |
-| ESC limit | 5 A per motor, battery side | `spec.md` (4–5 A) |
+| ESC limit | 5 A per motor, battery side, averaged over 50 ms | `spec.md` (4–5 A); averaging from AM32's source |
 | ESC lag | 1 ms | **guess**, DSHOT + ESC only |
 | Battery | 3S HV 380 mAh, 12.9 to 11.1 V, 0.08 Ω | voltages from the pack; resistance is a **guess** |
 | Tyre grip | 0.8 | **guess** for urethane on painted wood |
@@ -368,6 +368,8 @@ chain.
   twice a turn. There is no separate floor friction.
 - **Grip is shared.** What the tyres spend on spinning up or scrubbing is not
   available for pushing.
+- **Grip control** (`slip_margin`) is on in simulated fights and off in the
+  firmware's defaults. See [driving.md](driving.md).
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

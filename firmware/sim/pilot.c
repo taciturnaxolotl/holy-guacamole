@@ -56,13 +56,12 @@ static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* Bend a heading away from walls so an escape runs along them. */
-static void avoid_walls(float x, float y, float half, float *dx, float *dy) {
-    float room = 0.45f;
-    float px = clampf((fabsf(x) - (half - room)) / room, 0.0f, 1.0f);
-    float py = clampf((fabsf(y) - (half - room)) / room, 0.0f, 1.0f);
-    *dx -= (x > 0.0f ? 2.0f : -2.0f) * px;
-    *dy -= (y > 0.0f ? 2.0f : -2.0f) * py;
+/* Don't ask to go further into a wall that is already close. */
+static float off_wall(float want, float pos, float half) {
+    float room = half - fabsf(pos) - 0.12f;
+    bool outward = want * pos > 0.0f;
+    if (!outward || room > 0.35f) return want;
+    return room <= 0.0f ? 0.0f : want * room / 0.35f;
 }
 
 pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
@@ -90,21 +89,33 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
         if (rpm > t->go_rpm) p->backing_off = false;
     }
 
-    float ux = dx / dist, uy = dy / dist, stick = t->approach_stick;
+    /* Where to go, as a velocity. Full stick is worth about 1 m/s. */
+    float speed = sqrtf(s->vx * s->vx + s->vy * s->vy);
+    float ux = dx / dist, uy = dy / dist, want = t->approach_stick;
     if (p->backing_off) {
+        /* A light push cannot stop a slide; let the tyres do it. */
         ux = -ux; uy = -uy;
-        avoid_walls(s->x, s->y, half, &ux, &uy);
-        stick = t->reset_stick;
-    } else if (stick <= 0.0f) {
+        want = speed > 1.2f ? 0.0f : t->reset_stick;
+    } else if (want <= 0.0f) {
         /* Holding ground: only ease back to the middle. */
         float r = sqrtf(s->x * s->x + s->y * s->y);
-        ux = -s->x; uy = -s->y;
-        stick = r > 0.3f ? 0.4f : 0.0f;
+        if (r > 1e-3f) { ux = -s->x / r; uy = -s->y / r; }
+        want = r > 0.3f ? 0.4f : 0.0f;
     }
-    float n = sqrtf(ux * ux + uy * uy);
-    if (n < 1e-3f) n = 1e-3f;
-    p->out.stick_x = stick * ux / n;
-    p->out.stick_y = stick * uy / n;
+    float wx = off_wall(want * ux, s->x, half), wy = off_wall(want * uy, s->y, half);
+
+    /* Steer by the difference between that and how it is moving, or it orbits
+     * and overshoots. */
+    float sx = 0.0f, sy = 0.0f;
+    if (want > 0.0f) {
+        sx = wx + 0.8f * (wx - s->vx);
+        sy = wy + 0.8f * (wy - s->vy);
+    }
+    float n = sqrtf(sx * sx + sy * sy);
+    float cap = want > 0.6f ? 1.0f : want + 0.3f;
+    if (n > cap) { sx *= cap / n; sy *= cap / n; }
+    p->out.stick_x = sx;
+    p->out.stick_y = sy;
     p->out.attack = t->attack_range_m < 0.0f || dist < t->attack_range_m;
 
     float e = s->led_error;

@@ -15,6 +15,8 @@ void match_config_default(match_config_t *c) {
     /* The constant part of the drive delay, which a driver takes out on the
      * bench. See docs/driving.md. */
     c->control.drift_phase = 0.70f;
+    /* Off in the firmware's defaults until it has been tried on the robot. */
+    c->control.slip_margin = 0.18f;
     c->opponent = OPP_RAMMER;
     driver_default(&c->driver);
     c->speed_cal_error = 0.001f;

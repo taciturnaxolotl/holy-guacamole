@@ -56,7 +56,7 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
     <form id="f">
       <label for="who">Driver<select id="who"></select></label>
       <label for="opp">Opponent<select id="opp"><option value="0">Rammer</option><option value="2" selected>Waits for you to slow</option><option value="1">Vertical spinner</option><option value="3">Parked</option></select></label>
-      <label for="amps">ESC limit per motor<select id="amps"><option value="5" selected>5 A (as specified)</option><option value="8">8 A</option><option value="12">12 A</option><option value="20">20 A</option></select></label>
+      <label for="grip">Grip control<select id="grip"><option value="1" selected>On</option><option value="0">Off (robot today)</option></select></label>
       <label for="rate">Playback<select id="rate"><option value="1" selected>Real time</option><option value="0.25">Quarter speed</option><option value="0.02">1/50, see the teeth</option><option value="4">4x</option></select></label>
       <button type="button" class="go" id="new">New fight</button>
       <button type="button" id="pause">Pause</button>
@@ -83,17 +83,17 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
 </div>
 
 <section>
-  <h2>A light stick hits about 60% harder</h2>
-  <p>Average energy of each hit over 10 J, attack held, 24 simulated fights per bar. Pushing the stick all the way spends the tyres' grip and the ESC's current on sliding, so the robot arrives with less spin.</p>
+  <h2>Grip control finishes fights sooner</h2>
+  <p>After a hard hit the robot is slow and sliding, and full throttle just spins the wheels, so the tyres barely slow it. Grip control holds the throttle back until the tyres bite. Average time to finish the opponent, attack held and light stick, 24 simulated fights per bar.</p>
   <div class="cmp" id="cmp"></div>
-  <p>Full stick lands more hits, and against a rammer that adds up to a quicker finish if many small hits break it. If only hard hits break things, the light stick is ahead: about 4 hits over 20 J a minute against almost none.</p>
+  <p>It is a new firmware setting, off by default and not yet tried on the robot. On a slippery floor the sim shows no gain from it.</p>
 </section>
 
 <section>
   <h2>What is real here and what is a guess</h2>
   <ul>
     <li>The heading filter and drive control are the robot's own firmware, compiled for the browser.</li>
-    <li>Size, mass, spin inertia, gearing and the ESC limit come from the design. Motor resistance, tyre grip and battery sag are estimates until the robot spins on a bench.</li>
+    <li>Size, mass, spin inertia and gearing come from the design. Motor resistance, tyre grip and battery sag are estimates until the robot spins on a bench.</li>
     <li>The view is flat. Real hits also lift and flip robots, which this leaves out.</li>
     <li>The damage bars are for comparing tactics. They don't predict who wins a fight, least of all against a vertical spinner.</li>
   </ul>
@@ -108,9 +108,9 @@ const HALF = 1.22, TIP = .09, RING = .078, OL = .075, OW = .07, INERTIA = 1.39e-
 const $ = id => document.getElementById(id);
 const cv = $("c"), g = cv.getContext("2d");
 
-$("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 6 ? " selected" : ""}>${t}</option>`).join("");
-$("cmp").innerHTML = [["Parked, light stick", 24.8, 1], ["Parked, full stick", 15.5], ["Rammer, light stick", 21.5, 1], ["Rammer, full stick", 13.8]]
-  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 25 * 100}%">${j} J</div>`).join("");
+$("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 3 ? " selected" : ""}>${t}</option>`).join("");
+$("cmp").innerHTML = [["Rammer, grip on", 21, 1], ["Rammer, grip off", 53], ["Waits for you, grip on", 28, 1], ["Waits for you, grip off", 46], ["Parked, grip on", 27, 1], ["Parked, grip off", 35]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 53 * 100}%">${j} s</div>`).join("");
 
 let sim, mem, s = {}, paused = false, attack = false, debt = 0, last = 0, seen = 0, sparks = [], trail = [], drag = null, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set();
@@ -121,7 +121,7 @@ function read(ptr) {
 }
 function fresh() {
   const w = +$("who").value;
-  sim.start(+$("opp").value, w < 0 ? 0 : w, +$("amps").value, HALF, ++seed);
+  sim.start(+$("opp").value, w < 0 ? 0 : w, +$("grip").value, HALF, ++seed);
   read(sim.run(0, 0, 0, 0, 0, 0));
   seen = 0; sparks = []; trail = []; debt = 0;
   $("log").innerHTML = ""; $("msg").textContent = "";
@@ -281,12 +281,12 @@ $("new").addEventListener("click", fresh);
 $("pause").addEventListener("click", () => setPause(!paused));
 $("fire").addEventListener("click", () => { takeOver(); setAttack(!attack); });
 $("you").addEventListener("click", e => { takeOver(); e.target.blur(); });
-for (const id of ["opp", "amps", "who"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
+for (const id of ["opp", "grip", "who"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
 $("rate").addEventListener("change", e => e.target.blur());
 const ro = new ResizeObserver(() => { cv.width = cv.height = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); });
 ro.observe(cv);
 
-const picks = ["who", "opp", "amps", "rate"];
+const picks = ["who", "opp", "grip", "rate"];
 window.claude?.hot?.snapshot(() => Object.fromEntries(picks.map(i => [i, $(i).value])));
 const boot = saved => {
   for (const i of picks) if (saved?.[i] !== undefined) $(i).value = saved[i];

@@ -17,7 +17,7 @@ void opponent_init(opponent_t *o, opponent_kind_t kind) {
     o->top_speed = 2.0f;
     o->top_turn = 12.0f;
     o->weapon_tau_s = 1.0f;
-    o->stun_s_per_j = 0.04f;
+    o->stun_s_per_j = 0.06f;
     if (kind == OPP_VERT) {
         o->weapon_j = 25.0f;
         o->weapon = 1.0f;

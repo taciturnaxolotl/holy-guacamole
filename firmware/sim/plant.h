@@ -49,7 +49,10 @@ typedef struct {
     float motor_kv;         /* rpm per volt */
     float motor_r;          /* ohm: motor + ESC + leads */
     float motor_i0;         /* A: no-load current */
-    float current_limit_a;  /* ESC limit per motor, on the battery side */
+    float current_limit_a;  /* ESC limit per motor, on the battery side. AM32
+                             * averages the current over about 50 ms and lowers
+                             * a duty ceiling, so it does not see the push and
+                             * pull within one turn. */
     float phase_limit_a;    /* most a motor winding will ever see */
     float esc_tau_s;        /* command-to-duty lag of DSHOT + ESC only. The
                              * wheel and motor add their own lag on top. */
