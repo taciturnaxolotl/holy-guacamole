@@ -4,6 +4,7 @@
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/bootrom.h"
+#include "pico/flash.h"
 #include "hardware/sync.h"
 #include "hardware/pio.h"
 #include "tusb.h"
@@ -12,6 +13,8 @@
 #include "estimation/ekf.h"
 #include "estimation/bias_cal.h"
 #include "estimation/heading_ekf.h"
+#include "estimation/spin_cal.h"
+#include "estimation/cal_store.h"
 #include "estimation/heading_estimate.h"
 #include "math/angle.h"
 #include "estimation/imu_convert.h"
@@ -71,6 +74,61 @@ static bias_cal_t s_bias_cal;
 static volatile bool sensor_ok;
 static volatile uint32_t sensor_fault_gen;  /* bumped on every fault->recovery */
 
+/* ---- LED calibration (docs/calibration.md) ----
+ * Core 1 reads the radio, core 0 owns the estimator tables. Each word has a
+ * single writer and is naturally atomic; the counters mark one-shot events. */
+static spin_cal_t s_spin_cal;                /* core 0 only */
+static volatile bool     cal_active;         /* core 1: armed and calibrating */
+static volatile float    cal_trim_stick;     /* core 1 */
+static volatile uint32_t cal_save_requests;  /* core 1 */
+static volatile uint32_t cal_saved_count;    /* core 0 */
+static volatile uint32_t cal_rejected_count; /* core 0 */
+
+/* Core 0, once per sensor tick. z is bias-corrected but not accel_cal'd. */
+static void spin_cal_service(const mat_t *z, float omega, float dt, bool stationary) {
+    static uint32_t seen_requests;
+    static bool unsaved;
+    static int write_attempts;
+
+    spin_cal_trim(&s_spin_cal, cal_active, cal_trim_stick, dt);
+
+    uint32_t requests = cal_save_requests;
+    if (requests != seen_requests) {
+        seen_requests = requests;
+        if (cal_active) {
+            /* Without locked offsets the point would absorb the zero-g bias. */
+            if (bias_cal_is_locked(&s_bias_cal)) spin_cal_begin_save(&s_spin_cal);
+            else cal_rejected_count++;
+        }
+    }
+    switch (spin_cal_feed(&s_spin_cal, z, omega)) {
+    case SPIN_CAL_SAVED:
+        unsaved = true;
+        write_attempts = 0;
+        cal_saved_count++;
+        break;
+    case SPIN_CAL_REJECTED:
+        cal_rejected_count++;
+        break;
+    case SPIN_CAL_IDLE:
+        break;
+    }
+
+    if (!armed_now && usb_log_take_cal_clear()) {
+        spin_cal_clear(&s_spin_cal);
+        unsaved = true;
+        write_attempts = 0;
+    }
+
+    /* Flash writes stop both cores, so wait until the robot is disarmed and
+     * sitting still. */
+    if (unsaved && stationary && !armed_now && write_attempts < 3) {
+        write_attempts++;
+        if (cal_store_write(&s_spin_cal.table)) unsaved = false;
+    }
+    usb_log_cal(&s_spin_cal.table, s_spin_cal.trim, unsaved);
+}
+
 static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
                                     bool est_ok, bool armed) {
     if (!sensor_ok || !est_ok) return HEAD_LED_IMU_FAULT;
@@ -89,6 +147,9 @@ static volatile bool esc_ok;      /* both DSHOT drivers initialized */
 static volatile bool motor_fault; /* a command frame was dropped: see motor_fault.h */
 
 static void core1_control_loop(void) {
+    /* Let core 0 park this core while it writes calibration to flash. */
+    flash_safe_execute_core_init();
+
     bool prog = dshot_load_program(pio0);
     dshot_esc_t esc1, esc2;
     bool e1 = dshot_init(&esc1, pio0, PIN_DSHOT1);
@@ -120,6 +181,9 @@ static void core1_control_loop(void) {
     usb_log_line("Core 1 ready. Waiting for RC link...");
 
     uint32_t c1_last_us = time_us_32();
+    float cal_base = CAL_THROTTLE_START;
+    bool cal_save_prev = false;
+    uint32_t cal_saved_seen = 0, cal_rejected_seen = 0;
 
     while (1) {
         crsf_poll(&rc);
@@ -185,7 +249,28 @@ static void core1_control_loop(void) {
 
         /* Left stick X nudges the heading reference ("front"), matching the
          * sim. Heading isn't absolutely observable, so this is a live trim. */
-        app_state.heading_trim -= rc_trim_stick(&rc, link_ok) * 2.0f * c1_dt;
+        float trim_stick = rc_trim_stick(&rc, link_ok);
+        bool calibrating = rc_cmd.cal && new_armed;
+        if (!calibrating) app_state.heading_trim -= trim_stick * 2.0f * c1_dt;
+
+        /* Calibrating: the same stick trims measured speed instead, and the
+         * attack button saves a point. */
+        cal_trim_stick = trim_stick;
+        cal_active = calibrating;
+        bool cal_save = calibrating && rc_cmd.cal_save;
+        if (cal_save && !cal_save_prev) cal_save_requests++;
+        cal_save_prev = cal_save;
+        cal_base = cal_throttle_step(cal_base, calibrating, rc_cmd.cal_throttle_stick,
+                                     app_cfg.attack_throttle_max, c1_dt);
+        if (rc_cmd.cal) cmd.base = cal_base;
+        if (cal_saved_count != cal_saved_seen) {
+            cal_saved_seen = cal_saved_count;
+            head_led_ack(true, c1_now_us);
+        }
+        if (cal_rejected_count != cal_rejected_seen) {
+            cal_rejected_seen = cal_rejected_count;
+            head_led_ack(false, c1_now_us);
+        }
 
         app_motors_t m = app_control_tick(&app_cfg, &cmd, &now_est, &app_state, c1_dt);
 
@@ -266,6 +351,14 @@ int main(void) {
     sensor_ok = imu_init();
     ekf_init(&s_ekf, 0.0f);
     bias_cal_init(&s_bias_cal);
+    spin_cal_init(&s_spin_cal);
+    spin_cal_table_t stored_cal;
+    if (cal_store_read(&stored_cal) && spin_cal_load(&s_spin_cal, &stored_cal) &&
+        s_spin_cal.table.count > 0) {
+        usb_log_line("Speed calibration loaded from flash");
+    } else {
+        usb_log_line("No speed calibration stored: heading will drift");
+    }
     if (!sensor_ok) usb_log_line("IMU init failed, arming disabled");
 
     fault_log_init();
@@ -336,6 +429,7 @@ int main(void) {
             } else {
                 est = heading_ekf_step(&s_ekf, &z, dt);
             }
+            spin_cal_service(&z, est.omega, dt, zupt);
 
             uint32_t irq = spin_lock_blocking(est_lock);
             shared_est.est = est;

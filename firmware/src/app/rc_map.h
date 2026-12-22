@@ -17,6 +17,7 @@
  *   idx 2  ch3  Throttle  Left stick Y   -> unused
  *   idx 3  ch4  Rudder    Right stick X  -> translation X (left/right)
  *   idx 4  ch5  SE        arm
+ *   idx 6  ch7  SB        calibration (high, in SPIN mode only)
  *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT)
  *   idx 9  ch10           attack button
  */
@@ -31,6 +32,7 @@
 
 /* Switches. */
 #define RC_CH_ARM        4   /* ch5:  2/3-pos arm (high = armed)            */
+#define RC_CH_CAL        6   /* ch7:  3-pos, high = calibrate (SPIN only)   */
 #define RC_CH_MODE       7   /* ch8:  3-pos mode (STOP / SPIN / DRIFT)      */
 #define RC_CH_ATTACK     9   /* ch10: momentary attack button              */
 

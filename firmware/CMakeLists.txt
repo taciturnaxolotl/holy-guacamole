@@ -24,6 +24,8 @@ add_executable(holy_guacamole
     src/estimation/meas_model.c
     src/estimation/imu_convert.c
     src/estimation/accel_cal.c
+    src/estimation/spin_cal.c
+    src/estimation/cal_store.c
     src/estimation/bias_cal.c
     src/estimation/heading_ekf.c
     src/imu/latch.c
@@ -55,6 +57,8 @@ target_include_directories(holy_guacamole PRIVATE
 target_link_libraries(holy_guacamole PRIVATE
     pico_stdlib
     pico_multicore
+    pico_flash
+    hardware_flash
     hardware_pio
     hardware_spi
     hardware_adc

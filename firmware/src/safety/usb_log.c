@@ -107,7 +107,44 @@ void usb_log_set(uint16_t rc_age, uint16_t est_age, uint16_t mv,
     s_dash.omega = omega;
 }
 
+/* Written by core 0, read here. A torn read could only garble one CAL
+ * listing, since the table changes once per saved point. */
+static spin_cal_table_t s_cal_table;
+static float s_cal_trim = 1.0f;
+static bool  s_cal_unsaved;
+static volatile bool s_cal_clear_req;
+
+void usb_log_cal(const spin_cal_table_t *t, float trim, bool unsaved) {
+    s_cal_table = *t;
+    s_cal_trim = trim;
+    s_cal_unsaved = unsaved;
+}
+
+bool usb_log_take_cal_clear(void) {
+    if (!s_cal_clear_req) return false;
+    s_cal_clear_req = false;
+    return true;
+}
+
 static char line[192];
+
+static void queue_cal(void) {
+    uint32_t count = s_cal_table.count;
+    if (count > SPIN_CAL_MAX_POINTS) count = SPIN_CAL_MAX_POINTS;
+    int n = snprintf(line, sizeof line, "CAL points=%lu trim=%.4f unsaved=%u\n",
+                     (unsigned long)count, (double)s_cal_trim, s_cal_unsaved ? 1u : 0u);
+    if (n > 0) tx_push(line, (uint32_t)n);
+    for (uint32_t i = 0; i < count; i++) {
+        const spin_cal_point_t *p = &s_cal_table.points[i];
+        n = snprintf(line, sizeof line,
+                     "  rpm=%.0f a=%.1fg*%.4f b=%.1fg*%.4f c=%.1fg*%.4f\n",
+                     (double)(p->omega * 9.5493f),
+                     (double)p->raw_g[0], (double)p->factor[0],
+                     (double)p->raw_g[1], (double)p->factor[1],
+                     (double)p->raw_g[2], (double)p->factor[2]);
+        if (n > 0) tx_push(line, (uint32_t)n);
+    }
+}
 
 static void queue_imu(void) {
     int n = snprintf(line, sizeof line,
@@ -256,8 +293,17 @@ static void service_commands(void) {
                 } else if (!strcmp(rxbuf, "STATUS")) queue_status();
                 else if (!strcmp(rxbuf, "ESC")) queue_esc();
                 else if (!strcmp(rxbuf, "IMU")) queue_imu();
+                else if (!strcmp(rxbuf, "CAL")) queue_cal();
+                else if (!strcmp(rxbuf, "CALCLEAR")) {
+                    if (s_dash.armed) {
+                        tx_push_str("disarm first\n");
+                    } else {
+                        s_cal_clear_req = true;
+                        tx_push_str("OK\n");
+                    }
+                }
                 else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                    tx_push_str("cmds: STATUS, ESC, IMU, DUMP, BBEGIN/BREAD/BEND, HELP\n");
+                    tx_push_str("cmds: STATUS, ESC, IMU, CAL, CALCLEAR, DUMP, BBEGIN/BREAD/BEND, HELP\n");
             }
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {
