@@ -5,7 +5,7 @@ from OCP.ShapeFix import ShapeFix_Shape
 PFX = os.environ.get('PFX', 'v33m'); RHO = 1.05 if PFX.endswith('m') else 1.10
 PLATE_RHO = float(os.environ.get('PLATE_RHO', RHO))   # same override as concept_v33.py: 1.85 for FR4
 names = ['lower', 'upper', 'ring', 'top', 'bot', 'liner', 'usbf', 'hubR', 'hubL', 'brgR', 'brgL', 'battery', 'switch', 'xt30', 'esc', 'rx', 'pcb', 'pcbcomp', 'ledT', 'ledB', 'motorR', 'wheelR', 'motorL', 'wheelL']
-MASS = {'usbf': 1.5, 'hubR': 3.5, 'hubL': 3.5, 'brgR': 1.3, 'brgL': 1.3, 'battery': 32.0, 'switch': 2.15, 'xt30': 3.0, 'esc': 6.0, 'rx': 0.5, 'pcb': 12.0, 'pcbcomp': 0.0, 'ledT': 0.4, 'ledB': 0.4, 'motorR': 44.0, 'motorL': 44.0, 'wheelR': 5.0, 'wheelL': 5.0}
+MASS = {'usbf': 1.5, 'hubR': 5.0, 'hubL': 5.0, 'brgR': 1.3, 'brgL': 1.3, 'battery': 32.0, 'switch': 2.15, 'xt30': 3.0, 'esc': 6.0, 'rx': 0.5, 'pcb': 12.0, 'pcbcomp': 0.0, 'ledT': 0.4, 'ledB': 0.4, 'motorR': 44.0, 'motorL': 44.0, 'wheelR': 4.1, 'wheelL': 4.1}
 DENS = {'lower': RHO, 'upper': RHO, 'ring': 7.85, 'top': PLATE_RHO, 'bot': PLATE_RHO, 'rindT': 1.21, 'rindB': 1.21, 'liner': 1.21}
 def fix(s):
     sf = ShapeFix_Shape(s.wrapped); sf.Perform(); return cq.Shape.cast(sf.Shape())
