@@ -51,3 +51,6 @@ After calibrating, drive straight at two speeds:
 - Slides toward the spin direction, worse when faster: raise `esc_tau_s`.
 - Slides against the spin direction, worse when faster: lower it.
 - Same angle at every speed: use the heading trim, or `drift_phase` to keep it.
+
+The simulator expects the last one: a slide of about 40° toward the spin
+direction at any speed, which `drift_phase = 0.70` removes.
