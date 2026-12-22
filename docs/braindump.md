@@ -106,7 +106,7 @@ AR550 3/16" (4.76 mm), Ri 73 / Ro 78, two teeth, 126 g. Six inward ears at 60° 
 
 | Check | Result |
 |---|---|
-| 11 kN tooth hit, static FEA | 33.6 MPa bolts-only, 30.1 MPa ring-supported, both at (47, 25, 22); FoS 1.55 on 52 MPa |
+| 500–800 g shock + 4000 rpm spin, static FEA | 33.6 MPa bolts-only, 30.1 MPa ring-supported, both at (47, 25, 22); FoS 1.55 on 52 MPa |
 | Modal, free-free | lowest 286 Hz (battery ribs); no frame-vs-ring mode below 951 Hz; wheel-rev excitation 200 Hz at 4500 rpm |
 | Skin poke, 300 N on 6 mm | first yield at 50–90 N; gussets didn't help, not adopted |
 | Ring-ear joint | ear bolts bear before the liner engages unless a tighter liner is used; insert pull-out marginal under a big vertical hit |
