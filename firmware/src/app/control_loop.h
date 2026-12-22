@@ -80,7 +80,8 @@ typedef struct {
      * 0 turns it off. */
     float slip_margin;        /* fraction of full throttle */
     float omega_free;         /* rad/s; no-load body speed at full throttle:
-                                 KV * pack volts * wheel radius / r_w */
+                                 KV (rpm/V) * pack volts * 2 pi / 60
+                                 * wheel radius / r_w */
 
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */

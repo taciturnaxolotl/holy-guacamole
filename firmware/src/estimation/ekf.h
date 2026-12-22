@@ -44,6 +44,11 @@ typedef struct {
     /* Factor by which R is multiplied for a saturated channel. */
     float sat_inflation;
 
+    /* Samples in a row in which the railed gyro disagreed with omega's sign,
+     * and how far theta has turned meanwhile. */
+    int   sign_against;
+    float turned_against;
+
     ekf_scratch_t scratch;
 } ekf_t;
 

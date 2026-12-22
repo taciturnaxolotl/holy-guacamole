@@ -1,4 +1,5 @@
 #include "test_assert.h"
+#include "math/angle.h"
 #include "estimation/ekf.h"
 #include "estimation/meas_model.h"
 
@@ -58,9 +59,53 @@ static void test_covariance_stays_finite(void) {
     ASSERT_NEAR(mat_get(&e.P, 1, 2), mat_get(&e.P, 2, 1), 1e-4f);
 }
 
+/* Railed-gyro direction. Returns how far theta ends from the truth after the
+ * gyro reads backwards for `bad` samples at 300 rad/s. */
+static float after_bad_reads(int bad) {
+    ekf_t e;
+    ekf_init(&e, 300.0f);
+    mat_t truth, z;
+    mat_zero(&truth, ST_DIM, 1);
+    mat_set(&truth, ST_OMEGA, 0, 300.0f);
+    meas_predict(&truth, &z);
+    mat_set(&z, MEAS_A_GYRO, 0, 69.8f);
+    for (int i = 0; i < 1000; i++) {
+        mat_set(&z, MEAS_A_GYRO, 0, i >= 500 && i < 500 + bad ? -69.8f : 69.8f);
+        ekf_predict(&e, 0.001f);
+        ekf_update(&e, &z);
+    }
+    return fabsf(wrap_pi(ekf_theta(&e) - 300.0f));
+}
+
+static void test_few_bad_gyro_reads_change_nothing(void) {
+    ASSERT_TRUE(after_bad_reads(3) < after_bad_reads(0) + 0.02f);
+    ASSERT_TRUE(after_bad_reads(0) < 0.1f);
+}
+
+/* Omega with the wrong sign, as after a hard hit: the gyro turns it round, and
+ * the heading lost meanwhile comes back. */
+static void test_wrong_sign_is_put_right(void) {
+    ekf_t e;
+    ekf_init(&e, -300.0f);
+    mat_t truth, z;
+    mat_zero(&truth, ST_DIM, 1);
+    mat_set(&truth, ST_OMEGA, 0, 300.0f);
+    meas_predict(&truth, &z);
+    mat_set(&z, MEAS_A_GYRO, 0, 69.8f);
+    for (int i = 0; i < 100; i++) {
+        ekf_predict(&e, 0.001f);
+        ekf_update(&e, &z);
+    }
+    ASSERT_NEAR(ekf_omega(&e), 300.0f, 3.0f);
+    /* One tick is spent before the first disagreement is seen. */
+    ASSERT_TRUE(fabsf(wrap_pi(ekf_theta(&e) - 30.0f)) < 0.7f);
+}
+
 int main(void) {
     RUN_TEST(test_predict_kinematics);
     RUN_TEST(test_update_pulls_omega);
     RUN_TEST(test_covariance_stays_finite);
+    RUN_TEST(test_few_bad_gyro_reads_change_nothing);
+    RUN_TEST(test_wrong_sign_is_put_right);
     return test_report();
 }
