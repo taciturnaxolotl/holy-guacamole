@@ -3,7 +3,7 @@
 Units are mm. The spin axis is z, and the origin is the centre of the frame's bottom face. +y = N (switch / USB end), −y = S (ESC / receiver end), +x = E motor. Every file is in bot coordinates, so they all drop into one assembly without moving anything.
 
 **Status:**
-- **Mass:** about 452 g (limit 454). `check_v33.py` prints 448 g, but still has the 9 mm wheel and hub masses (3.6 and 3.1 g each, against 5.0 and 3.5 g now). Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
+- **Mass:** about 452 g (limit 454), from `check_v33.py`. Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
 - **Fit:** every assembly, service and tool sweep passes, with no overlaps.
 - **Printing:** 0 trapped-powder cavities, and both halves are one solid each.
 - **FEA (`fea_v33.py`, 4000 rpm + impacts, allow 30 MPa):** ring-supported worst case FoS 1.03, same as v3.4g (1.00). The bearing end walls peak at 13.9 MPa (FoS 2.2). The bolts-only bound shows one 31.7–36.9 MPa node on the ring lip at the 150° ear; the next node down is 27.7 MPa, matching v3.4g, so it reads as a re-mesh spike, not a change from the wheels.
@@ -19,6 +19,7 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 | `viewer/holy-guacamole.html` | the offline 3D viewer: wiring view, section, explode, build animation (v3.4h). Rebuild it from `viewer/src/` |
 | `renders/` | README stills, rendered from the current `step/` parts and the KiCad board: hero, underside, exploded, section, internals, board top and bottom. The scripts are in `renders/src/`. `drawing.jpg` and `wiring.jpg` (+ SVG) come from the older viewer pipeline |
 | `scripts/` | generator + checks: cadquery → gmsh → CalculiX. Run `concept_v33.py topo_v33_0.12.npz mjf` from here, then `check_v33`, `hw_v33`, `printcheck_v33`, `tools_v33`, `fea_v33`; it writes `v33m_*` next to itself (ignored by git), and the kept parts are copied into `step/`. `ring_fea.py` is the ring's 2D shape (`ring2d`, imported by the generator) and its tooth-hit FEA sweep. `wheel_v33.py` writes the wheel STEPs into `step/` and the hub + mould STLs into `../fab/wheel_mould/` |
+| `scripts/wheel_sim/` | tread and hub FEA, load checks and results |
 | `vendor/` | bought-part models the generator imports: PBB D2822 `motor.step`, Fingertech `switch.step` |
 
 ## Z table
@@ -33,6 +34,16 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 | 16.9…29.0 | upper half. Battery ribs x ±8.75…10.75 (SE rib stops at y −19.2); L-shelves at z 25.5 with windows over J6 / J7 |
 | 23.2…24.6 | receiver tray across the S pocket |
 | 28.4…29.33 | top plate |
+
+## Wheel update (2026-12-22)
+
+Same frame, bearing and mould base and ring. New hub, thinner tread and new mould lid. The frame halves don't change.
+
+- **Hub:** six 1.6 × 9 mm ribs replace the five flat 3 × 3 mm spokes, and the hub OD goes from Ø36 to Ø37. Reversing stress at 4000 rpm falls from 49 to 14 MPa. Each wheel is about 0.3 g heavier.
+- **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm.
+- **Loads:** earlier notes counted only the bot's own spin (~1000 g). The wheel's spin adds ~2600 g outward and a ±1900 g axial load that reverses every wheel turn. See `scripts/wheel_sim/README.md`.
+
+The viewer and renders still show the old hub.
 
 ## What changed in v3.4h
 
