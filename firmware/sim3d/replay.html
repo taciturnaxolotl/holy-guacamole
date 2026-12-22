@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melty 3D replays</title>
+<style>
+:root{--bg:#202a18;--panel:#2b3820;--line:#4a5a36;--ink:#f3f6dc;--dim:#c3cda0;--flesh:#dbe59b;--hot:#ff8a2b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 56px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 14px}
+h2{font-size:22px;line-height:1.2;margin:36px 0 8px}
+p{max-width:68ch;margin:0 0 12px;color:var(--dim)}
+.tabs,.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+button,select{font:500 16px Rubik,system-ui,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px}
+button[aria-pressed=true]{background:var(--flesh);color:#202a18}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+canvas{display:block;width:100%;aspect-ratio:16/10;border-radius:10px;touch-action:pan-y;background:#121a0c}
+#at{flex:1 1 200px;min-height:44px;accent-color:var(--hot)}
+.read{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0 0 12px;color:var(--dim)}
+.read b{color:var(--ink)}
+table{border-collapse:collapse;margin:0 0 12px;max-width:100%}
+th,td{text-align:left;padding:6px 18px 6px 0;border-bottom:1px solid var(--line);color:var(--dim);font-weight:400}
+th{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+<h1>Melty 3D replays</h1>
+<div class="tabs" id="tabs"></div>
+<p id="about"></p>
+<canvas id="c"></canvas>
+<div class="row" style="margin-top:12px">
+  <button type="button" id="play">Pause</button>
+  <select id="rate" aria-label="Playback speed"><option value="1">Real time</option><option value="0.1" selected>1/10 speed</option><option value="0.02">1/50 speed</option></select>
+  <input type="range" id="at" min="0" max="1000" value="0" aria-label="Position in the replay">
+</div>
+<div class="read"><span>Time <b id="t"></b></span><span>Spin from above <b id="rpm"></b></span><span>Height <b id="z"></b></span><span id="ledrow">Heading light off by <b id="led"></b></span></div>
+<p>Drag to look around.</p>
+
+<h2>A spinning melty is hard to flip</h2>
+<p>A 25 J vertical spinner drives in at 2 m/s, 40 runs per row, followed for two seconds.</p>
+<table>
+<tr><th>Your spin</th><th>Thrown, average</th><th>Thrown, most</th><th>Ends upside down</th></tr>
+<tr><td>Stopped</td><td>4 cm</td><td>33 cm</td><td>3 of 40</td></tr>
+<tr><td>1,000 rpm</td><td>6 cm</td><td>26 cm</td><td>0 of 40</td></tr>
+<tr><td>2,000 rpm</td><td>10 cm</td><td>91 cm</td><td>0 of 40</td></tr>
+<tr><td>3,500 rpm</td><td>11 cm</td><td>66 cm</td><td>0 of 40</td></tr>
+</table>
+<p>It does still happen: the flip replay is a rare run outside these 40.</p>
+
+<h2>What is a guess</h2>
+<p>How hard and bouncy the contacts are, the tread's stiffness and grip, and the opponent's shape and weapon. Nothing bends or breaks. The heading filter and drive control are the robot's own firmware.</p>
+</main>
+<script>@@THREE@@</script>
+<script>@@ORBIT@@</script>
+<script>
+{
+const CLIPS = @@CLIPS@@;
+const ABOUT = {
+  hit: ["Thrown by a vertical spinner", "The spinner catches the ring and throws the robot, which stays level because it is spinning."],
+  flip: ["Flipped", "A rare hit at full spin that turns it over."],
+  drive: ["Upside down, firmware today", "On its back the trim stick works in reverse. The simulated driver tries to bring the orange light to the front (the far wall) and it settles at the back instead. The stick is then pushed towards the far wall."],
+  "drive-aware": ["Upside down, with a fix", "The same start, with steering and trim mirrored when the filter says the robot is spinning backwards. The light comes to the front and it handles as it does upright. It still slides to one side, as it does the right way up."],
+};
+const $ = i => document.getElementById(i), cv = $("c");
+const gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+gl.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#121a0c");
+const cam = new THREE.PerspectiveCamera(38, 1.6, .01, 20); cam.up.set(0, 0, 1);
+const orbit = new THREE.OrbitControls(cam, cv); orbit.enableZoom = false; orbit.enablePan = false; orbit.maxPolarAngle = 1.5;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, .55));
+const sun = new THREE.DirectionalLight(0xffffff, .5); sun.position.set(-1, -1.5, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5 }); scene.add(sun);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
+const add = (to, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; to.add(o); return o; };
+const cyl = (r, h, axis) => { const c = new THREE.CylinderGeometry(r, r, h, 48); if (axis === "z") c.rotateX(Math.PI / 2); if (axis === "x") c.rotateZ(Math.PI / 2); return c; };
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+
+add(scene, box(2.44, 2.44, .02), mat("#cfdb88"), 0, 0, -.01).castShadow = false;
+for (let i = 0; i < 8; i += 2) add(scene, box(.305, 2.44, .001), mat("#c0cc78"), -1.0675 + i * .305, 0, 0).castShadow = false;
+const wall = mat("#9fb06a", { transparent: true, opacity: .22 });
+for (const [x, y, a, b] of [[1.23, 0, .02, 2.48], [-1.23, 0, .02, 2.48], [0, 1.23, 2.48, .02], [0, -1.23, 2.48, .02]]) add(scene, box(a, b, .3), wall, x, y, .15).castShadow = false;
+
+const melty = new THREE.Group(), foe = new THREE.Group(), weapon = new THREE.Group(); scene.add(melty, foe);
+add(melty, cyl(.0725, .029, "z"), mat("#26301d"));
+add(melty, cyl(.078, .0048, "z"), mat("#9aa0a6", { metalness: .6, roughness: .35 }));
+for (const s of [1, -1]) {
+  add(melty, box(.012, .016, .0048), mat("#d5d9dd", { metalness: .6, roughness: .3 }), 0, .082 * s, 0);
+  add(melty, cyl(.021, .0114, "x"), mat("#ff8a2b"), .05745 * s, 0, 0);
+}
+// Top and belly look different, so a flip shows.
+add(melty, cyl(.03, .001, "z"), mat("#7ab648"), 0, 0, .0148);
+add(melty, cyl(.03, .001, "z"), mat("#8a5a2b"), 0, 0, -.0148);
+const dot = add(scene, new THREE.SphereGeometry(.012, 16, 12), new THREE.MeshBasicMaterial({ color: "#ff8a2b" })); dot.castShadow = false;
+const red = mat("#b8322f"), steel = mat("#d9dde2", { metalness: .6, roughness: .3 });
+add(foe, box(.11, .1, .036), red, -.02, 0, .006);
+for (const s of [1, -1]) { add(foe, box(.04, .01, .024), red, .045, .035 * s, .022); add(foe, cyl(.02, .016), mat("#22252b"), -.045, .062 * s, 0); }
+weapon.position.set(.06, 0, .024); foe.add(weapon);
+add(weapon, cyl(.031, .012), steel);
+for (const s of [1, -1]) add(weapon, box(.012, .012, .01), steel, .034 * s, 0, 0);
+
+let clip, wide, time = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = 0;
+const step = new THREE.Vector3();
+const place = (o, a, b, k, i) => {
+  o.position.set(...[0, 1, 2].map(n => (a[i + n] + (b[i + n] - a[i + n]) * k) / 1e4));
+  const q = f => new THREE.Quaternion(f[i + 4] / 1e4, f[i + 5] / 1e4, f[i + 6] / 1e4, f[i + 3] / 1e4).normalize();
+  o.quaternion.copy(q(a)).slerp(q(b), k);
+};
+function choose(name) {
+  clip = CLIPS.find(c => c.name === name); time = name.startsWith("drive") ? 0 : .04;
+  $("about").textContent = ABOUT[name][1];
+  for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.dataset.k === name);
+  wide = name.startsWith("drive");
+  $("rate").value = wide ? "1" : "0.1"; $("ledrow").hidden = !wide; dot.visible = wide;
+  cam.position.set(...(wide ? [0, -1.9, 1.25] : [-.3, -.85, .4])); orbit.target.set(0, wide ? -.15 : 0, .05); orbit.update();
+}
+for (const c of CLIPS) { const b = document.createElement("button"); b.type = "button"; b.dataset.k = c.name; b.textContent = ABOUT[c.name][0]; b.addEventListener("click", () => choose(c.name)); $("tabs").append(b); }
+const setPlay = p => { playing = p; $("play").textContent = p ? "Pause" : "Play"; };
+$("play").addEventListener("click", () => setPlay(!playing));
+$("at").addEventListener("input", e => { time = e.target.value / 1000 * (clip.frames.length - 2) * clip.dt; setPlay(false); });
+new ResizeObserver(() => { const a = cv.clientWidth, b = cv.clientHeight; gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setSize(a, b, false); cam.aspect = a / b; cam.updateProjectionMatrix(); }).observe(cv);
+
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+  const end = (clip.frames.length - 2) * clip.dt;
+  if (playing) { time += dt * +$("rate").value; if (time > end) time = 0; }
+  const f = Math.min(time, end) / clip.dt, i = Math.floor(f), a = clip.frames[i], b = clip.frames[i + 1], k = f - i;
+  place(melty, a, b, k, 0); place(foe, a, b, k, 7);
+  if (!wide) {      // keep the melty in view
+    step.copy(melty.position).sub(orbit.target); orbit.target.add(step); cam.position.add(step);
+  }
+  weapon.rotation.y = -a[14] / 1e4;
+  const led = Math.PI / 2 + a[16] / 1e4;
+  dot.position.set(melty.position.x + .115 * Math.cos(led), melty.position.y + .115 * Math.sin(led), melty.position.z + .02);
+  $("t").textContent = time.toFixed(3) + " s" + (a[17] ? ", stick forward" : "");
+  $("rpm").textContent = Math.round(a[15] / 10) * 10 + " rpm";
+  $("z").textContent = Math.max(0, a[2] / 100 - 2.1).toFixed(1) + " cm";
+  $("led").textContent = Math.abs(a[16] / 174.533).toFixed(0) + "°";
+  if (document.activeElement !== $("at") || playing) $("at").value = time / end * 1000;
+  orbit.update(); gl.render(scene, cam); requestAnimationFrame(frame);
+}
+setPlay(playing); choose("hit"); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

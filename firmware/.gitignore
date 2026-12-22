@@ -10,3 +10,4 @@ build-tests/
 build/
 compile_commands.json
 build-web/
+build-sim3d/

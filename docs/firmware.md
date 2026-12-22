@@ -344,7 +344,10 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 - `web/`: the same fight compiled to WebAssembly, playable in a browser.
 - `tests/test_scenarios.c`, `tests/test_match.c`: assert-based regression → CTest.
 
-What the simulator says about driving is in [driving.md](driving.md).
+`sim3d/` is a separate MuJoCo simulator for lifting, flipping and driving upside
+down.
+
+What the simulators say about driving is in [driving.md](driving.md).
 
 ### 7.2 Decision: hand-rolled plant (Box2D dropped)
 

@@ -237,10 +237,54 @@ robot slowed below about 670 rpm. It happened in 109 of 128 fights. The filter
 now takes the direction from the sign of the railed gyro, and it happened in
 none.
 
+## In 3D
+
+`firmware/sim3d/` puts the robot in MuJoCo with the real heading filter and
+drive code, so it can tilt, leave the floor and land upside down. It is slower
+than the flat sim, so use it for those questions and the flat sim for tuning.
+
+![Hit by a vertical spinner in the 3D simulator](sim3d.png)
+
+**Spin keeps it flat.** A vertical spinner (25 J) drives in at 2 m/s, 40 runs
+each, followed for two seconds:
+
+| Our spin | Thrown, average | Thrown, most | Largest tilt, average | Ends upside down |
+|---|---|---|---|---|
+| stopped | 4 cm | 33 cm | 38° | 3 of 40 |
+| 1,000 rpm | 6 cm | 26 cm | 15° | 0 of 40 |
+| 2,000 rpm | 10 cm | 91 cm | 12° | 0 of 40 |
+| 3,500 rpm | 11 cm | 66 cm | 10° | 0 of 40 |
+
+Flips at speed are rare, not impossible: other batches gave up to 4%.
+
+**Upside down, today's firmware steers wrongly.** The robot still spins the
+same way seen from above, but backwards in its own frame. The heading light
+turns against the trim stick, so trimming it to the front leaves it 179° off,
+and steering is mirrored. Negating stick y, trim and the drift phase
+while the estimated spin is negative makes it handle as it does upright. That is
+tried in the 3D sim only (`flip_aware`); the firmware does not do it.
+
+**Travel depends on the tread's vertical stiffness**, which the flat sim leaves
+out. Full stick at the default stiffness, upright (90° is where the stick
+points):
+
+| Tread stiffness | 0.25x | 0.5x | 1x | 2x | 4x |
+|---|---|---|---|---|---|
+| Speed, m/s | 1.25 | 1.06 | 0.53 | 0.16 | 0.17 |
+| Direction | 73° | 58° | 42° | 113° | 149° |
+
+The flat sim says 0.93 m/s. The real stiffness is not known, so take neither
+sim's travel speed or slide angle as a prediction, and set `drift_phase` from
+what the robot does.
+
+Guesses: contact hardness and bounce, tread stiffness and grip, the opponent's
+shape. The opponent's own jumps are exaggerated, because its weapon digs into
+the floor when it tips.
+
 ## Not in the model
 
-Anything out of plane: lifting, flipping, riding up a wedge. Damage limits are
-150 J each way, picked for comparing tactics. A wedge lifts us only as lost
+The flat sim, which every fight result above comes from, has nothing out of
+plane. Neither sim breaks or bends anything. Damage limits are 150 J each way, picked for comparing tactics. A wedge lifts us only as lost
 grip for a moment. The opponents' weapon energies are typical figures, not
 measurements of a real robot.
 
@@ -253,6 +297,12 @@ build-sim/strategy 24                      # all tactics, all opponents
 build-sim/strategy 12 opponent=1 tactic=12 head_start=3
 build-sim/tune 10 40 3                     # search for better driver settings
 sim/web/build.sh                           # playable page in build-web/
+
+pip install mujoco                         # the 3D sim
+cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
+build-sim3d/run3d check
+build-sim3d/run3d hit 3500 1 40
+python3 sim3d/build_replay.py build-sim3d/run3d build-web/replay-3d.html
 ```
 
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents. To drive the fight from other code, fill in a
