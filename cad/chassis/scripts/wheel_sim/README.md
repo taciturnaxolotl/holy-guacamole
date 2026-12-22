@@ -22,6 +22,8 @@ The last one is also what bends the hub: about 1.2 N·m of gyroscopic moment fro
 | Old shape, 50A + 5 turns of braid | 5000 | not reached |
 | **Current: 40A, 2.5 × 11.4 mm, 8 turns** | **5000** | not reached |
 
+![Tread cross-sections at speed](img/tread.png)
+
 Ranges span friction coefficients of 0 to 0.5; the last two rows used 0.5. A tread perfectly bonded to the hub holds to 5000 rpm in every grade tried.
 
 The lean is the rubber shearing sideways, so more line barely helps; a thinner tread does. Current tread against its 1.15 mm CAD gap to the well end wall:
@@ -42,6 +44,8 @@ The 3D ring uses a coarse mesh. MJF is ±0.3 mm on the wall, so 4000 rpm is cove
 | Current, six 1.6 × 9 mm ribs, PA11 | 14 | 8 | ~52 |
 | Current, PLA+ | 15 | 9 | ~27 printed |
 
+![Reversing stress in the old and new hub](img/hub_stress.png)
+
 PLA+ is for fit checks and low speed only: it softens at about 55 °C and the hub bolts to the motor. A hard landing on the wheel edge can still overload the hub: 100 N there gives about 49 MPa (77–87 on the old one).
 
 ## Limits
@@ -57,3 +61,4 @@ Needs `cadquery gmsh scipy jax pypardiso` and `ccx`.
     python3 run_ring3d.py 40A 0 2 3000 4000    # <grade> <bonded> <cord> rpm...
     python3 hub_fea.py ../../step/wheel_hub.step 1800 1.05 1.4 pa11   # <step> <E MPa> <g/cc> <mesh mm> <tag>
     python3 wheel_loads.py
+    python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/
