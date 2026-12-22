@@ -249,6 +249,11 @@ this table; change here and in the struct together.
 | Battery | 3S HV 380 mAh, 12.9 to 11.1 V, 0.08 Ω | voltages from the pack; resistance is a **guess** |
 | Tyre grip | 0.8 | **guess** for urethane on painted wood |
 | Tyre stiffness | 25 per unit slip | **estimate**: rolling contact of a 40A tread, 2.2 N on 12 mm |
+| Motor winding current limit | 20 A | **guess** |
+| Rolling resistance | 0.03 of the wheel load | **guess** |
+| Air drag | 7.0e-8 N·m per (rad/s)² | **guess** |
+| Friction, ring or teeth on a wall | 0.3 | **guess** |
+| Friction, teeth on the opponent | 0.6 | **guess** |
 | Arena | 8 ft (2.44 m) square | the size of the 1 lb events looked at so far |
 
 At the fixed cruise throttle (0.65) this settles near 3,240 rpm, not the

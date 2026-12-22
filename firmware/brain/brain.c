@@ -13,10 +13,15 @@
 #define TRACK_JUMP_COUNT 6     /* unless it keeps saying so */
 #define TOUCHING_M 0.16f       /* centre to centre in contact */
 #define MERGED_M 0.05f         /* two robots can't be this close: one blob */
+#define TRACK_FRESH_S 0.3f     /* an older track says nothing about now */
+#define SWAP_MAX_S 1.2f        /* names stay swapped for less than this */
 
 /* A hard hit leaves the foe helpless for about this long per joule lost. */
 #define INERTIA 1.39e-3f
 #define STUN_S_PER_J 0.03f
+
+#define LED_SMOOTH_S 0.1f
+#define LED_CLOSE 0.12f        /* rad; near enough to leave alone */
 
 const brain_tuning_t brain_tuning_default = {
     .slow_rpm = 1740.0f, .ready_rpm = 2180.0f, .finish_rpm = 1700.0f,
@@ -55,26 +60,25 @@ static float wrap(float a) {
 
 /* ---- tracking ---- */
 
-static float off_by(const brain_track_t *t, const brain_fix_t *f, float when) {
-    float dt = when - t->seen;
+static float off_by(const brain_track_t *t, const brain_fix_t *f, double when) {
+    float dt = (float)(when - t->seen);
     return hypotf(f->x - (t->x + t->vx * dt), f->y - (t->y + t->vy * dt));
 }
 
-static void track(brain_track_t *t, const brain_fix_t *f, float when) {
-    float dt = when - t->seen;
-    if (!t->known) {
-        *t = (brain_track_t){ .x = f->x, .y = f->y, .seen = when, .known = true };
+static void track_start(brain_track_t *t, const brain_fix_t *f, double when) {
+    *t = (brain_track_t){ .x = f->x, .y = f->y, .seen = when, .known = true };
+}
+
+static void track(brain_track_t *t, const brain_fix_t *f, double when) {
+    float dt = (float)(when - t->seen);
+    if (!t->known || dt > TRACK_FRESH_S) {
+        track_start(t, f, when);
         return;
     }
     if (dt < 1e-4f) return;     /* the same picture again */
-    if (dt > 0.3f) {            /* out of sight: the old speed means nothing */
-        *t = (brain_track_t){ .x = f->x, .y = f->y, .seen = when, .known = true };
-        return;
-    }
     float ex = f->x - (t->x + t->vx * dt), ey = f->y - (t->y + t->vy * dt);
-    if (hypotf(ex, ey) > TRACK_JUMP_M && ++t->rejected < TRACK_JUMP_COUNT) return;
-    if (t->rejected >= TRACK_JUMP_COUNT) {
-        *t = (brain_track_t){ .x = f->x, .y = f->y, .seen = when, .known = true };
+    if (hypotf(ex, ey) > TRACK_JUMP_M) {
+        if (++t->rejected >= TRACK_JUMP_COUNT) track_start(t, f, when);
         return;
     }
     t->rejected = 0;
@@ -86,24 +90,39 @@ static void track(brain_track_t *t, const brain_fix_t *f, float when) {
     t->seen = when;
 }
 
+static bool fresh(const brain_track_t *t, double when) {
+    return t->known && when - t->seen < TRACK_FRESH_S;
+}
+
 static void look(brain_t *b, const brain_input_t *in) {
     brain_fix_t me = in->me, foe = in->foe;
-    float tm = in->now - me.age, tf = in->now - foe.age;
+    double tm = in->now - me.age, tf = in->now - foe.age;
 
-    if (me.valid && foe.valid && b->me.known && b->foe.known) {
+    if (me.valid && foe.valid && fresh(&b->me, tm) && fresh(&b->foe, tf)) {
+        bool swapped = false;
         if (hypotf(me.x - foe.x, me.y - foe.y) < MERGED_M) {
             /* One blob: put them either side of it, as they last stood. */
             float dx = b->foe.x - b->me.x, dy = b->foe.y - b->me.y;
-            float d = hypotf(dx, dy) + 1e-6f;
-            float k = 0.5f * TOUCHING_M / d;
+            float k = 0.5f * TOUCHING_M / (hypotf(dx, dy) + 1e-6f);
             me.x -= k * dx;  me.y -= k * dy;
             foe.x += k * dx; foe.y += k * dy;
-        } else if (off_by(&b->me, &foe, tf) + off_by(&b->foe, &me, tm) + 0.1f <
-                   off_by(&b->me, &me, tm) + off_by(&b->foe, &foe, tf)) {
-            /* They make more sense the other way round. */
-            brain_fix_t swap = me;
-            me = foe;
-            foe = swap;
+        } else {
+            /* Do they make more sense the other way round? */
+            swapped = off_by(&b->me, &foe, tf) + off_by(&b->foe, &me, tm) + 0.1f <
+                      off_by(&b->me, &me, tm) + off_by(&b->foe, &foe, tf);
+        }
+        if (!swapped) {
+            b->swapped_since = 0.0;
+        } else if (b->swapped_since == 0.0) {
+            b->swapped_since = in->now;
+        }
+        if (swapped && in->now - b->swapped_since > SWAP_MAX_S) {
+            /* It is the tracks that are crossed, not the names. */
+            b->me.known = b->foe.known = false;
+            b->swapped_since = 0.0;
+        } else if (swapped) {
+            me = in->foe;
+            foe = in->me;
         }
     }
     if (me.valid) track(&b->me, &me, tm);
@@ -172,48 +191,70 @@ static float off_wall(float want, float pos, float half) {
     return room <= 0.0f ? 0.0f : want * room / 0.35f;
 }
 
-/* Turn the plan into sticks. Full stick is worth about 1 m/s, so steer by the
- * difference between the speed wanted and the speed it has. */
-static void steer(brain_t *b, const view_t *v, plan_t p, brain_output_t *out) {
-    float half = b->cfg.half;
-    float ux, uy;
-    if (p.in == 0.0f && p.across == 0.0f) {
-        float r = hypotf(v->x, v->y) + 1e-6f;
-        ux = -v->x / r;
-        uy = -v->y / r;
-    } else {
-        if (p.across > 0.0f) {
-            /* Circle the other way rather than into a wall. */
-            float nx = v->x + 0.35f * b->side * v->dy, ny = v->y - 0.35f * b->side * v->dx;
-            if (fabsf(nx) > half - 0.12f || fabsf(ny) > half - 0.12f) b->side = -b->side;
-        }
-        ux = p.in * v->dx + p.across * b->side * v->dy;
-        uy = p.in * v->dy - p.across * b->side * v->dx;
-        float n = hypotf(ux, uy) + 1e-6f;
-        ux /= n;
-        uy /= n;
-    }
-    if (p.stick <= 0.0f) return;
-    float wx = off_wall(p.stick * ux, v->x, half), wy = off_wall(p.stick * uy, v->y, half);
-    float sx = wx + 0.8f * (wx - v->vx), sy = wy + 0.8f * (wy - v->vy);
-    float n = hypotf(sx, sy), cap = p.stick > 0.6f ? 1.0f : p.stick + 0.3f;
+brain_vec_t brain_stick(brain_vec_t dir, float want, brain_vec_t pos, brain_vec_t vel,
+                        float half) {
+    if (want <= 0.0f) return (brain_vec_t){ 0.0f, 0.0f };
+    /* Steer by the difference between the speed wanted and the speed it has, or
+     * it orbits and overshoots. */
+    float wx = off_wall(want * dir.x, pos.x, half), wy = off_wall(want * dir.y, pos.y, half);
+    float sx = wx + 0.8f * (wx - vel.x), sy = wy + 0.8f * (wy - vel.y);
+    float n = hypotf(sx, sy), cap = want > 0.6f ? 1.0f : want + 0.3f;
     float k = n > cap ? cap / n : 1.0f;
-    out->stick_x = k * sx;
-    out->stick_y = k * sy;
+    return (brain_vec_t){ k * sx, k * sy };
+}
+
+/* Room left at the next point on the way round. */
+static float side_room(float side, brain_vec_t to, brain_vec_t pos, float half) {
+    float x = fabsf(pos.x + 0.35f * side * to.y), y = fabsf(pos.y - 0.35f * side * to.x);
+    return half - 0.12f - (x > y ? x : y);
+}
+
+float brain_side(float side, brain_vec_t to, brain_vec_t pos, float half) {
+    bool blocked = side_room(side, to, pos, half) < 0.0f;
+    return blocked && side_room(-side, to, pos, half) >= 0.0f ? -side : side;
+}
+
+/* Turn the plan into sticks. */
+static brain_vec_t steer(brain_t *b, const view_t *v, plan_t p) {
+    float half = b->cfg.half;
+    brain_vec_t pos = { v->x, v->y }, vel = { v->vx, v->vy }, to = { v->dx, v->dy }, dir;
+    if (p.in == 0.0f && p.across == 0.0f) {
+        dir = (brain_vec_t){ -v->x, -v->y };
+    } else {
+        if (p.across > 0.0f) b->side = brain_side(b->side, to, pos, half);
+        dir.x = p.in * to.x + p.across * b->side * to.y;
+        dir.y = p.in * to.y - p.across * b->side * to.x;
+    }
+    float n = hypotf(dir.x, dir.y) + 1e-6f;
+    dir.x /= n;
+    dir.y /= n;
+    return brain_stick(dir, p.stick, pos, vel, half);
+}
+
+/* Stick that brings the LED dot back to the front. */
+static float trim(brain_t *b, const brain_input_t *in, float dt) {
+    if (in->led_valid) {
+        b->led += wrap(in->led_error - b->led) * clampf(dt / LED_SMOOTH_S, 0.0f, 1.0f);
+        b->led = wrap(b->led);
+        b->led_seen = in->now;
+    }
+    if (in->now - b->led_seen > b->cfg.lost_s || fabsf(b->led) < LED_CLOSE) return 0.0f;
+    return clampf(1.5f * b->led, -1.0f, 1.0f);
 }
 
 brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
-    brain_output_t out = { 0.0f, 0.0f, true };
-    float dt = clampf(in->now - b->last, 0.0f, 0.1f);
+    brain_output_t out = { .attack = true };
+    float dt = clampf((float)(in->now - b->last), 0.0f, 0.1f);
     b->last = in->now;
     look(b, in);
+    out.trim = trim(b, in, dt);
 
     if (in->spin_valid) {
         b->spin = fabsf(in->spin);
         b->spin_seen = in->now - in->spin_age;
     }
 
-    float me_age = in->now - b->me.seen, foe_age = in->now - b->foe.seen;
+    float me_age = (float)(in->now - b->me.seen), foe_age = (float)(in->now - b->foe.seen);
     if (!b->me.known || !b->foe.known || me_age > b->cfg.lost_s ||
         foe_age > b->cfg.lost_s || in->now - b->spin_seen > b->cfg.lost_s) {
         b->move = MOVE_LOST;        /* spin in place until it can see again */
@@ -258,6 +299,8 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
     v.guarded = (b->cfg.foe == FOE_VERTICAL && !in->foe_weapon_slow) ||
                 b->cfg.foe == FOE_WEDGE;
 
-    steer(b, &v, choose(b, &v, dt), &out);
+    brain_vec_t stick = steer(b, &v, choose(b, &v, dt));
+    out.stick_x = stick.x;
+    out.stick_y = stick.y;
     return out;
 }

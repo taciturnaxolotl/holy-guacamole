@@ -159,23 +159,61 @@ static void test_brain_fights_through_a_camera(void) {
     ASSERT_TRUE(ram >= 9 && wedge >= 8 && drum >= 7);
 }
 
+/* `n` pictures at 120 Hz with both robots on the x axis. */
+static brain_output_t show(brain_t *b, double *now, float me, float foe, int n, bool seen) {
+    brain_output_t out = {0};
+    for (int i = 0; i < n; i++) {
+        *now += 1.0 / 120.0;
+        brain_input_t in = { .now = *now, .me = { me, 0.0f, 0.0f, seen },
+                             .foe = { foe, 0.0f, 0.0f, seen },
+                             .spin = 350.0f, .spin_valid = seen };
+        out = brain_step(b, &in);
+    }
+    return out;
+}
+
+/* They pass each other unseen, or their names stay crossed too long: the names
+ * given must win in the end. */
+static void test_brain_does_not_stay_swapped(void) {
+    for (int gap = 6; gap <= 60; gap += 18) {
+        brain_config_t c;
+        brain_t b;
+        double now = 0.0;
+        brain_config_default(&c);
+        brain_init(&b, &c);
+        show(&b, &now, -0.4f, 0.4f, 60, true);
+        show(&b, &now, 0.0f, 0.0f, gap, false);
+        show(&b, &now, 0.4f, -0.4f, 200, true);
+        ASSERT_TRUE(fabsf(b.me.x - 0.4f) < 0.05f && fabsf(b.foe.x + 0.4f) < 0.05f);
+        /* A short mix-up is seen through. */
+        show(&b, &now, -0.4f, 0.4f, 80, true);
+        ASSERT_TRUE(fabsf(b.me.x - 0.4f) < 0.05f && fabsf(b.foe.x + 0.4f) < 0.05f);
+    }
+}
+
+/* In a corner with nowhere to circle to, it must not dither between sides. */
+static void test_cornered_side_is_steady(void) {
+    brain_vec_t to = { -0.707f, -0.707f }, pos = { 1.12f, 1.12f };
+    float first = brain_side(1.0f, to, pos, 1.22f), again = brain_side(first, to, pos, 1.22f);
+    ASSERT_TRUE(first == again);
+}
+
 /* With nothing to see it must let go of the stick, and pick up again after. */
 static void test_brain_lets_go_when_blind(void) {
-    brain_config_t c;
-    brain_t b;
-    brain_config_default(&c);
-    brain_init(&b, &c);
-    brain_input_t in = { .me = { -0.8f, 0.0f, 0.0f, true }, .foe = { 0.8f, 0.0f, 0.0f, true },
-                         .spin = 350.0f, .spin_valid = true };
-    brain_output_t out = {0};
-    for (int i = 0; i < 60; i++) { in.now += 1.0f / 120.0f; out = brain_step(&b, &in); }
-    ASSERT_TRUE(out.stick_x > 0.5f && fabsf(out.stick_y) < 0.1f);
-    in.me.valid = in.foe.valid = in.spin_valid = false;
-    for (int i = 0; i < 60; i++) { in.now += 1.0f / 120.0f; out = brain_step(&b, &in); }
-    ASSERT_TRUE(out.stick_x == 0.0f && out.stick_y == 0.0f && b.move == MOVE_LOST);
-    in.me.valid = in.foe.valid = in.spin_valid = true;
-    for (int i = 0; i < 10; i++) { in.now += 1.0f / 120.0f; out = brain_step(&b, &in); }
-    ASSERT_TRUE(out.stick_x > 0.5f);
+    static const double starts[] = { 0.0, 1.79e9 };     /* and on wall time */
+    for (int i = 0; i < 2; i++) {
+        brain_config_t c;
+        brain_t b;
+        double now = starts[i];
+        brain_config_default(&c);
+        brain_init(&b, &c);
+        brain_output_t out = show(&b, &now, -0.8f, 0.8f, 60, true);
+        ASSERT_TRUE(out.stick_x > 0.5f && fabsf(out.stick_y) < 0.1f);
+        out = show(&b, &now, 0.0f, 0.0f, 60, false);
+        ASSERT_TRUE(out.stick_x == 0.0f && out.stick_y == 0.0f && b.move == MOVE_LOST);
+        out = show(&b, &now, -0.8f, 0.8f, 10, true);
+        ASSERT_TRUE(out.stick_x > 0.5f);
+    }
 }
 
 static void test_program_can_drive(void) {
@@ -207,6 +245,8 @@ int main(void) {
     RUN_TEST(test_grip_control_wins_sooner);
     RUN_TEST(test_sidestep_avoids_the_weapon);
     RUN_TEST(test_brain_fights_through_a_camera);
+    RUN_TEST(test_brain_does_not_stay_swapped);
+    RUN_TEST(test_cornered_side_is_steady);
     RUN_TEST(test_brain_lets_go_when_blind);
     RUN_TEST(test_program_can_drive);
     return test_report();

@@ -31,6 +31,9 @@
               pkgs.python3 # pico-sdk build scripts / pioasm
               # SITL simulator deps (host builds)
               pkgs.raylib
+              # sim/web/build.sh: the wrapped clang rejects the wasm32 target
+              pkgs.llvmPackages.clang-unwrapped
+              pkgs.llvmPackages.lld
             ];
 
             PICO_SDK_PATH = "${picoSdk}/lib/pico-sdk";

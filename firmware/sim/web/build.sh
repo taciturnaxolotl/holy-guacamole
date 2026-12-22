@@ -3,8 +3,10 @@
 # single self-contained page. Needs clang with the wasm32 target and wasm-ld.
 #   sim/web/build.sh [output.html]
 set -eu
+out=${1:-}
+case $out in "" | /*) ;; *) out=$PWD/$out ;; esac
 cd "$(dirname "$0")"
-out=${1:-../../../build-web/driving-sim.html}
+out=${out:-../../../build-web/driving-sim.html}
 mkdir -p "$(dirname "$out")"
 src=../../src
 wasm=$(mktemp)

@@ -10,6 +10,7 @@
 #define TRIM_RATE 2.0f      /* rad/s at full stick, as in main.c */
 
 void match_config_default(match_config_t *c) {
+    *c = (match_config_t){0};
     plant_params_default(&c->plant);
     app_config_default(&c->control);
     /* The constant part of the drive delay, which a driver takes out on the

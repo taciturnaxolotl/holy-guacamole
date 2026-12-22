@@ -78,7 +78,12 @@ static void score_all(const float (*x)[BRAIN_TUNINGS], int n, int fights,
                       uint64_t seed, float *out) {
     fflush(stdout);
     for (int w = 0; w < WORKERS; w++) {
-        if (fork() != 0) continue;
+        pid_t pid = fork();
+        if (pid < 0) {
+            perror("fork");
+            exit(1);
+        }
+        if (pid > 0) continue;
         for (int job = w; job < n * POOL; job += WORKERS) {
             float sum = 0.0f;
             for (int f = 0; f < fights; f++)
@@ -87,7 +92,13 @@ static void score_all(const float (*x)[BRAIN_TUNINGS], int n, int fights,
         }
         _exit(0);
     }
-    while (wait(NULL) > 0) { }
+    int status;
+    while (wait(&status) > 0) {
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            fprintf(stderr, "a worker failed\n");
+            exit(1);
+        }
+    }
 }
 
 static float mean(const float *v, int n) {
@@ -105,6 +116,7 @@ int main(int argc, char **argv) {
 
     if (argc > 1 && strcmp(argv[1], "eval") == 0) {
         int fights = argc > 2 ? atoi(argv[2]) : 16;
+        if (fights < 1) fights = 1;
         uint64_t seed = argc > 3 ? strtoull(argv[3], NULL, 10) : 900000u;
         score_all((const float (*)[BRAIN_TUNINGS])centre, 1, fights, seed, out);
         for (int o = 0; o < POOL; o++) printf("%d:%+.2f ", (int)pool[o], (double)out[o]);
@@ -117,6 +129,8 @@ int main(int argc, char **argv) {
     int fights = argc > 3 ? atoi(argv[3]) : 3;
     uint64_t seed = argc > 4 ? strtoull(argv[4], NULL, 10) : 1000u;
     if (pop > MAX_POP) pop = MAX_POP;
+    if (pop < 2) pop = 2;
+    if (fights < 1) fights = 1;
     int elite = pop / 5 > 2 ? pop / 5 : 2;
     srand48((long)seed);
     for (int k = 0; k < BRAIN_TUNINGS; k++) spread[k] = 0.25f * (highest[k] - lowest[k]);

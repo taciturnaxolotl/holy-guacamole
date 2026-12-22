@@ -1,6 +1,8 @@
 #include "pilot.h"
 
+#include "app/control_loop.h"
 #include "math/angle.h"
+#include "rng.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -46,13 +48,6 @@ void driver_default(driver_t *d) {
     d->camera.on = false;
 }
 
-static float uniform(uint64_t *s) {
-    uint64_t x = *s;
-    x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
-    *s = x;
-    return (float)((x * 0x2545F4914F6CDD1DULL) >> 40) / (float)(1 << 24) * 2.0f - 1.0f;
-}
-
 void pilot_init(pilot_t *p, const tactic_t *t, const driver_t *d, uint64_t seed) {
     *p = (pilot_t){0};
     p->tactic = *t;
@@ -66,6 +61,9 @@ void pilot_init(pilot_t *p, const tactic_t *t, const driver_t *d, uint64_t seed)
     p->rng = seed * 0x9E3779B97F4A7C15ULL + 1;
 }
 
+/* -1 to 1 */
+static float wobble(pilot_t *p) { return 2.0f * rng_unit(&p->rng) - 1.0f; }
+
 const sight_t *pilot_delayed(const pilot_t *p, float delay_s) {
     int back = (int)(delay_s / PILOT_PERIOD_S + 0.5f);
     if (back > p->filled - 1) back = p->filled - 1;
@@ -75,14 +73,6 @@ const sight_t *pilot_delayed(const pilot_t *p, float delay_s) {
 
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
-}
-
-/* Don't ask to go further into a wall that is already close. */
-static float off_wall(float want, float pos, float half) {
-    float room = half - fabsf(pos) - 0.12f;
-    bool outward = want * pos > 0.0f;
-    if (!outward || room > 0.35f) return want;
-    return room <= 0.0f ? 0.0f : want * room / 0.35f;
 }
 
 /* Turn the direction to the opponent, (*ux, *uy), into the direction to travel
@@ -132,9 +122,7 @@ static float choose_path(pilot_t *p, const sight_t *s, float dist, float half,
     }
 
     if (across > 0.0f && p->tactic.path != PATH_FLANK && p->tactic.path != PATH_ZIGZAG) {
-        /* Circle the other way rather than into a wall. */
-        float nx = s->x + 0.35f * side * dy, ny = s->y - 0.35f * side * dx;
-        if (fabsf(nx) > half - 0.12f || fabsf(ny) > half - 0.12f) side = -side;
+        side = brain_side(side, (brain_vec_t){ dx, dy }, (brain_vec_t){ s->x, s->y }, half);
     }
     p->side = side;
     /* side = +1 raises the bearing: counter-clockwise round the opponent. */
@@ -153,7 +141,8 @@ static brain_output_t ask_brain(pilot_t *p, const sight_t *s, float rpm, float h
         .now = p->t,
         .me = { s->x, s->y, late, true },
         .foe = { s->opp_x + p->err_x, s->opp_y + p->err_y, late, true },
-        .spin = rpm / 9.549297f, .spin_age = late, .spin_valid = true,
+        .spin = rpm / RAD_S_TO_RPM, .spin_age = late, .spin_valid = true,
+        .led_error = s->led_error, .led_valid = p->driver.trims,
         .foe_heading = s->opp_heading, .foe_heading_valid = true,
         .foe_stunned = s->opp_stunned, .foe_stunned_valid = true,
         .foe_weapon_slow = s->opp_weapon_slow,
@@ -162,12 +151,13 @@ static brain_output_t ask_brain(pilot_t *p, const sight_t *s, float rpm, float h
         late = p->driver.camera.delay_s < p->t ? p->driver.camera.delay_s : p->t;
         const sight_t *c = pilot_delayed(p, late);
         camera_view_t v = camera_look(&p->camera, c->x, c->y, c->opp_x, c->opp_y,
-                                      c->rpm / 9.549297f, PILOT_PERIOD_S);
+                                      c->rpm / RAD_S_TO_RPM, c->led_error, PILOT_PERIOD_S);
         in = (brain_input_t){
             .now = p->t,
             .me = { v.x, v.y, late, v.valid },
             .foe = { v.opp_x, v.opp_y, late, v.valid },
             .spin = v.spin, .spin_age = late, .spin_valid = v.valid,
+            .led_error = v.led_error, .led_valid = v.led_valid,
         };
     }
     return brain_step(&p->brain, &in);
@@ -191,13 +181,13 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
     const sight_t *s = pilot_delayed(p, d->delay_s);
 
     /* Aim error wanders over about a third of a second. */
-    p->err_x += 0.03f * (d->aim_noise_m * 7.0f * uniform(&p->rng) - p->err_x);
-    p->err_y += 0.03f * (d->aim_noise_m * 7.0f * uniform(&p->rng) - p->err_y);
-    float rpm = s->rpm * (1.0f + d->rpm_noise * uniform(&p->rng));
+    p->err_x += 0.03f * (d->aim_noise_m * 7.0f * wobble(p) - p->err_x);
+    p->err_y += 0.03f * (d->aim_noise_m * 7.0f * wobble(p) - p->err_y);
+    float rpm = s->rpm * (1.0f + d->rpm_noise * wobble(p));
 
     if (t->path == PATH_FIGHTER) {
         brain_output_t o = ask_brain(p, s, rpm, half);
-        p->out = (pilot_out_t){ o.stick_x, o.stick_y, trim_stick(d, s->led_error), o.attack };
+        p->out = (pilot_out_t){ o.stick_x, o.stick_y, o.trim, o.attack };
         return p->out;
     }
 
@@ -227,20 +217,10 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
     } else {
         want *= choose_path(p, s, dist, half, &ux, &uy);
     }
-    float wx = off_wall(want * ux, s->x, half), wy = off_wall(want * uy, s->y, half);
-
-    /* Steer by the difference between that and how it is moving, or it orbits
-     * and overshoots. */
-    float sx = 0.0f, sy = 0.0f;
-    if (want > 0.0f) {
-        sx = wx + 0.8f * (wx - s->vx);
-        sy = wy + 0.8f * (wy - s->vy);
-    }
-    float n = sqrtf(sx * sx + sy * sy);
-    float cap = want > 0.6f ? 1.0f : want + 0.3f;
-    if (n > cap) { sx *= cap / n; sy *= cap / n; }
-    p->out.stick_x = sx;
-    p->out.stick_y = sy;
+    brain_vec_t stick = brain_stick((brain_vec_t){ ux, uy }, want, (brain_vec_t){ s->x, s->y },
+                                    (brain_vec_t){ s->vx, s->vy }, half);
+    p->out.stick_x = stick.x;
+    p->out.stick_y = stick.y;
     p->out.attack = t->attack_range_m < 0.0f || dist < t->attack_range_m;
 
     p->out.trim = trim_stick(d, s->led_error);

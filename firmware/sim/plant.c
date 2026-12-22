@@ -17,6 +17,7 @@
 #define WEDGE_MU 0.1f
 #define WEDGE_TYRE_LOAD 0.35f
 #define WEDGE_LIFT_S 0.15f
+#define BAR_AXIS 0.4f           /* share of the half length ahead of centre */
 #define BITE_FULL_M 0.00635f    /* 1/4 inch */
 #define SLIP_SPEED_FLOOR 0.5f   /* m/s: keeps slip finite at a standstill */
 
@@ -338,8 +339,9 @@ static void collide_walls(plant_t *p) {
  * goes into cuts and lift; a quarter comes back as a shove. A vertical spinner
  * throws the melty back. A bar strikes sideways, against or with the melty's
  * spin. The reaction upsets the striker as well: half as long, per joule, as
- * being hit does. */
-static void opponent_weapon(plant_t *p, float nx, float ny, float closing) {
+ * being hit does. (lx, ly) is the contact in the opponent's own frame. */
+static void opponent_weapon(plant_t *p, float nx, float ny, float lx, float ly,
+                            float closing) {
     opponent_t *o = p->opp;
     if (o->weapon_type == WEAPON_NONE || o->weapon < 0.3f || o->weapon_wait > 0.0f) return;
     float bite = closing / (o->weapon * o->weapon_teeth_hz);
@@ -353,9 +355,13 @@ static void opponent_weapon(plant_t *p, float nx, float ny, float closing) {
     if (o->weapon_type == WEAPON_BAR) {
         float im = 1.0f / p->prm.mass_kg, om = 1.0f / o->mass_kg;
         float j = sqrtf(2.0f * 0.25f * e / (im + om));
-        /* The bar turns counter-clockwise: at its front it moves to its left. */
-        float tx = -sinf(o->heading), ty = cosf(o->heading);
-        float jx = 0.7f * j * (nx + tx), jy = 0.7f * j * (ny + ty);
+        /* The bar turns counter-clockwise about a point near the front. Push
+         * halfway between the way it moves there and straight out. */
+        float c = cosf(o->heading), s = sinf(o->heading), ax = lx - BAR_AXIS * o->half_l;
+        float r_bar = sqrtf(ax * ax + ly * ly) + 1e-6f;
+        float dx = nx + (-ly * c - ax * s) / r_bar, dy = ny + (-ly * s + ax * c) / r_bar;
+        float n = sqrtf(dx * dx + dy * dy) + 1e-6f;
+        float jx = j * dx / n, jy = j * dy / n;
         add_velocity(p, jx * im, jy * im);
         float r = p->prm.body_radius_m;
         p->omega += (double)((-nx * r * jy + ny * r * jx) / p->prm.inertia);
@@ -379,7 +385,7 @@ static void collide_opponent(plant_t *p) {
 
     float c = cosf(o->heading), s = sinf(o->heading);
     bool front = false;
-    float fnx = 0.0f, fny = 0.0f, hard = 0.0f;
+    float fnx = 0.0f, fny = 0.0f, flx = 0.0f, fly = 0.0f, hard = 0.0f;
 
     /* Teeth: a point inside the box leaves by the nearest face. */
     for (int i = 0; i < NUM_TEETH; i++) {
@@ -402,7 +408,7 @@ static void collide_opponent(plant_t *p) {
         }
         /* A bar also sweeps the front part of both sides. */
         bool swept = o->weapon_type == WEAPON_BAR && lx > 0.4f * o->half_l;
-        if (nlx > 0.5f || swept) { front = true; fnx = nx; fny = ny; }
+        if (nlx > 0.5f || swept) { front = true; fnx = nx; fny = ny; flx = lx; fly = ly; }
     }
 
     /* Ring: closest point of the box to the spin centre. */
@@ -417,11 +423,11 @@ static void collide_opponent(plant_t *p) {
         float nx = nlx * c - nly * s, ny = nlx * s + nly * c;
         float r = m->body_radius_m;
         p->contacts.body_j += contact(p, o, -nx * r, -ny * r, nx, ny, r - d, m->wall_mu);
-        if (nlx > 0.7f) { front = true; fnx = nx; fny = ny; }
+        if (nlx > 0.7f) { front = true; fnx = nx; fny = ny; flx = qx; fly = qy; }
     }
 
     if (front && o->wedge) p->lifted = WEDGE_LIFT_S;
-    if (front) opponent_weapon(p, fnx, fny, closing);
+    if (front) opponent_weapon(p, fnx, fny, flx, fly, closing);
     float stun = hard * o->stun_s_per_j;
     if (hard > 3.0f && stun > o->stun_left) o->stun_left = stun;
 }

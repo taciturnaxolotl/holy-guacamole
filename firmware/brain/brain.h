@@ -9,7 +9,7 @@
  *
  * Frame: metres from the arena's centre, x right and y up as the driver sees
  * it. Sticks are in the same frame, -1 to 1. Times are seconds on any one
- * clock. Angles are radians, counter-clockwise from x.
+ * clock, wall time included. Angles are radians, counter-clockwise from x.
  */
 
 #include <stdbool.h>
@@ -61,11 +61,16 @@ typedef struct {
 } brain_fix_t;
 
 typedef struct {
-    float now;
+    double now;
     brain_fix_t me, foe;
     float spin;          /* ours, rad/s; either sign */
     float spin_age;
     bool  spin_valid;
+    /* Where the heading LED's dot is seen, counter-clockwise from where it
+     * should be (straight up, the way stick y pushes). Without it the robot's
+     * idea of forward drifts, and a person has to keep trimming. */
+    float led_error;
+    bool  led_valid;
     /* Optional. Leave the flags false and it works these out from motion. */
     float foe_heading;
     bool  foe_heading_valid;
@@ -75,6 +80,7 @@ typedef struct {
 
 typedef struct {
     float stick_x, stick_y;
+    float trim;          /* rotates the heading; 0 without an LED sighting */
     bool  attack;
 } brain_output_t;
 
@@ -83,7 +89,7 @@ typedef enum { MOVE_NONE = 0, MOVE_RECOVER, MOVE_STRIKE, MOVE_SLIP, MOVE_WAIT,
 
 typedef struct {
     float x, y, vx, vy;
-    float seen;          /* time of the last sighting used */
+    double seen;         /* time of the last sighting used */
     int   rejected;      /* sightings in a row too far from where it should be */
     bool  known;
 } brain_track_t;
@@ -95,15 +101,33 @@ typedef struct {
     move_t move;
     bool  recovering;
     float side;          /* which way round it is circling, +1 or -1 */
-    float waited, last;
-    float spin, spin_seen;
+    float waited;
+    double last;
+    double swapped_since; /* 0 when the names given match the tracks */
+    float spin;
+    double spin_seen;
     float fast_spin;     /* recent peak, to notice hits */
-    float stunned_until;
+    double stunned_until;
     float front;         /* best guess of the foe's heading */
-    float front_seen;
+    double front_seen;
+    float led;           /* smoothed */
+    double led_seen;
 } brain_t;
 
 void brain_init(brain_t *b, const brain_config_t *c);
 
 /* Call at 50 to 200 Hz, with or without new sightings. */
 brain_output_t brain_step(brain_t *b, const brain_input_t *in);
+
+/* ---- shared with the simulator's simpler drivers ---- */
+
+typedef struct { float x, y; } brain_vec_t;
+
+/* Stick to travel along the unit vector `dir` at `want` (0 to 1, full stick is
+ * worth about 1 m/s), given where the robot is and how it is moving. */
+brain_vec_t brain_stick(brain_vec_t dir, float want, brain_vec_t pos, brain_vec_t vel,
+                        float half);
+
+/* Which way round to circle something in direction `to`: `side` unless that
+ * runs into a wall and the other way does not. +1 is counter-clockwise. */
+float brain_side(float side, brain_vec_t to, brain_vec_t pos, float half);

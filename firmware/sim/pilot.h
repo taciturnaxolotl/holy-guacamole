@@ -49,8 +49,7 @@ typedef struct {
     float aim_noise_m;   /* error in where things are */
     float rpm_noise;     /* fraction: speed is judged by ear */
     bool  trims;         /* works the trim stick to keep the LED forward */
-    camera_params_t camera;  /* if on, PATH_FIGHTER sees through this instead
-                              * and gets no help from a person's eyes */
+    camera_params_t camera;  /* if on, PATH_FIGHTER sees through this instead */
 } driver_t;
 
 void driver_default(driver_t *d);
@@ -73,6 +72,8 @@ typedef struct {
 
 #define PILOT_PERIOD_S 0.01f
 #define PILOT_HISTORY 64
+/* Longer reaction or camera delays than this are cut to it. */
+#define PILOT_DELAY_MAX_S ((PILOT_HISTORY - 1) * PILOT_PERIOD_S)
 
 typedef struct {
     driver_t driver;

@@ -51,9 +51,6 @@ void opponent_init(opponent_t *o, opponent_kind_t kind) {
     default:
         break;
     }
-    /* The first vertical spinner starts at full speed; the rest spin up from
-     * the start, as the melty does. */
-    if (kind == OPP_VERT) o->weapon = 1.0f;
 }
 
 void opponent_command(opponent_t *o, float speed, float turn) {

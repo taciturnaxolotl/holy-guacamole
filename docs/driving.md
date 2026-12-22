@@ -25,7 +25,7 @@ until it has been tried on the robot.
    steers by the difference.
 6. **Don't bother retreating to spin up.** With grip control on, backing off
    after a hit was no better than keeping a light stick on.
-7. **Don't wait for a patient opponent.** Holding the middle won 12% of fights
+7. **Don't wait for a patient opponent.** Holding the middle won 21% of fights
    against one that stays away.
 
 ## Does attack mode make sense?
@@ -36,11 +36,11 @@ released. Full stick, 16 fights per opponent and speed:
 | Spin throttle | Speed at full stick | Spin while moving | Hits over 20 J per minute, rammer / parked |
 |---|---|---|---|
 | 40% | 1.50 m/s | 2,010 rpm | 0 / 0 |
-| 50% | 1.43 m/s | 2,240 rpm | 0 / 0.2 |
-| 65% (cruise) | 1.09 m/s | 2,930 rpm | 3.1 / 10.9 |
-| **75% (attack)** | 0.93 m/s | 3,320 rpm | 7.8 / 15.2 |
-| 85% | 0.77 m/s | 3,630 rpm | 7.8 / 14.0 |
-| 100% | about 0.6 m/s | about 4,000 rpm | 8.0 / 11.7 |
+| 50% | 1.43 m/s | 2,240 rpm | 0 / 0.5 |
+| 65% (cruise) | 1.09 m/s | 2,930 rpm | 4.2 / 11.5 |
+| **75% (attack)** | 0.93 m/s | 3,320 rpm | 9.0 / 13.7 |
+| 85% | 0.77 m/s | 3,630 rpm | 7.6 / 13.4 |
+| 100% | about 0.6 m/s | about 4,000 rpm | 6.8 / 11.3 |
 
 Slower spin does move faster, but saving attack for the strike does not pay: it
 takes about a second to spin up and the last half metre takes less. Lowering the
@@ -87,11 +87,11 @@ that the tuning never saw, both robots starting from rest:
 | Opponent | Grip 0.8: driver / light stick | Grip 1.0 | Grip 1.2 |
 |---|---|---|---|
 | Rammer | 100% / 100% | 100% / 100% | 100% / 100% |
-| Vertical spinner, charges | 0% / 0% | 33% / 26% | 76% / 63% |
-| Wedge | 23% / 3% | 96% / 93% | 100% / 100% |
-| Horizontal bar | 53% / 70% | 80% / 83% | 90% / 96% |
-| Drum, careful driver | 6% / 3% | 86% / 66% | 100% / 96% |
-| **Average** | **36% / 35%** | **79% / 74%** | **93% / 91%** |
+| Vertical spinner, charges | 0% / 0% | 50% / 30% | 86% / 63% |
+| Wedge | 20% / 3% | 96% / 96% | 100% / 100% |
+| Horizontal bar | 33% / 40% | 80% / 73% | 93% / 93% |
+| Drum, careful driver | 3% / 3% | 86% / 76% | 100% / 93% |
+| **Average** | **31% / 29%** | **82% / 75%** | **96% / 90%** |
 
 With 30 fights, differences under about 20 points in one cell are noise.
 **Tyre grip matters far more than tactics.** Grip sets how fast the robot spins
@@ -104,25 +104,32 @@ to spinners that come back first; the rest are draws, mostly against the wedge.
 load it. It takes positions, their age and our spin, and returns sticks. It
 works out speeds, predicts over the delay, notices hits from lost spin, undoes
 swapped names, and lets go of the stick when it has seen nothing for 0.4 s.
+Give it the angle of the heading LED as well and it works the trim stick.
+Without that the robot's idea of forward drifts, and a person has to trim.
 
 `sim/camera.c` models an overhead camera: 50 ms late, 1 cm noise, a fixed 3 cm
-offset, 10% of the time blind, touching robots seen as one, and 30% of partings
-with the names swapped for up to a second. Those numbers are mostly guesses.
+offset, blind 5% of the time, touching robots seen as one, 10% of partings with
+the names swapped for up to a second, and the opponent reported 0.6 m off for 5%
+of the time the robots are close. The gaps and wrong positions follow a colour
+tracker tried on NHRL overhead video. The rest are guesses.
+
 Average wins over the five opponents at grip 1.0 and 1.2, 24 fights per case:
 
 | Seen through | Wins |
 |---|---|
-| A person's eyes (0.22 s late, knows which way they face) | 84% |
-| Perfect camera | 93% |
-| Default camera | 85% |
-| 100 / 150 / 250 ms late | 87 / 85 / 84% |
-| 3 / 9 cm noise | 86 / 80% |
-| Never blind / blind 43% of the time | 91 / 85% |
-| Names never / always swapped after contact | 88 / 85% |
-| 9 cm offset | 82% |
+| A person's eyes (0.22 s late, knows which way they face) | 88% |
+| Default camera | 88% |
+| Perfect camera | 91% |
+| 150 / 250 ms late | 90 / 92% |
+| 9 cm noise | 86% |
+| 9 cm offset | 91% |
+| Blind 40% of the time | 90% |
+| Names swapped after every contact | 87% |
+| Opponent misplaced 15% of the time when close | 86% |
+| **Heading LED not seen, nobody trimming** | **73%** |
 
-Differences under about 5 points are noise. So 9 cm errors begin to hurt, and
-the delay hardly matters up to 250 ms.
+Differences under about 5 points are noise, so only the last one matters:
+the camera has to see the heading LED, or a person has to keep trimming.
 
 ## What real fights say
 
@@ -171,12 +178,12 @@ Attack held, 24 fights per row, grip control on. Differences of a few seconds ar
 
 | Opponent | Stick | Energy per hit over 10 J | Hits over 20 J per minute | Time to 150 J total |
 |---|---|---|---|---|
-| Parked | 40% | 27.6 J | 10.8 | 27 s |
-| Parked | 100% | 26.5 J | 14.8 | 22 s |
-| Waits | 40% | 23.2 J | 5.9 | 28 s |
-| Waits | 100% | 18.8 J | 6.2 | 26 s |
-| Rammer | 40% | 20.2 J | 7.0 | 24 s |
-| Rammer | 100% | 18.0 J | 7.1 | 25 s |
+| Parked | 40% | 28.7 J | 11.3 | 25 s |
+| Parked | 100% | 26.8 J | 14.1 | 21 s |
+| Waits | 40% | 25.0 J | 7.4 | 27 s |
+| Waits | 100% | 19.8 J | 6.7 | 27 s |
+| Rammer | 40% | 21.7 J | 8.9 | 24 s |
+| Rammer | 100% | 19.0 J | 8.2 | 24 s |
 
 Steady driving with attack held: 40% stick gives 0.45 m/s at 3,700 rpm, full
 stick 0.93 m/s at 3,320 rpm.
@@ -194,15 +201,15 @@ Time to finish the opponent, light stick, 24 fights each:
 
 | Opponent | Off | On (0.18) |
 |---|---|---|
-| Rammer | 47 s | 24 s |
-| Waits | 40 s | 28 s |
-| Parked | 35 s | 27 s |
+| Rammer | 51 s | 24 s |
+| Waits | 49 s | 27 s |
+| Parked | 36 s | 25 s |
 
 The gain comes from more hits; the average hit is slightly weaker against
 moving opponents. It still helped with different tyre stiffness, wheel inertia,
 motor resistance, wall bounce, reaction time and a 10% error in `omega_free`.
-It did not help on a slippery floor (grip 0.6), where it was worse against a
-patient opponent.
+On a slippery floor (grip 0.6) it helped against a parked opponent and hurt
+against moving ones.
 
 **Too small a value is worse than none.** At 0.12, higher motor resistance than
 guessed left the robot too weak to spin up. On the bench, start at 0.25 and

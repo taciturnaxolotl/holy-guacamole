@@ -87,7 +87,7 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
 
 <section>
   <h2>Tyre grip decides the fight</h2>
-  <p>How often the all-in-one driver won, by tyre grip, averaged over a rammer, a wedge and three kinds of spinner, 150 fights per bar. Driving straight in on a light stick came out about the same: 35, 74 and 91%.</p>
+  <p>How often the all-in-one driver won, by tyre grip, averaged over a rammer, a wedge and three kinds of spinner, 150 fights per bar. Driving straight in on a light stick came out a little lower: 29, 75 and 90%.</p>
   <div class="cmp" id="wins"></div>
   <p>Grip sets how quickly the robot spins back up after a hit, and it spends most of a fight doing that. The real grip hasn't been measured.</p>
 </section>
@@ -103,7 +103,7 @@ ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
   <h2>Grip control finishes fights sooner</h2>
   <p>After a hard hit the robot is slow and sliding, and full throttle just spins the wheels, so the tyres barely slow it. Grip control holds the throttle back until the tyres bite. Average time to finish the opponent, attack held and light stick, 24 simulated fights per bar.</p>
   <div class="cmp" id="cmp"></div>
-  <p>It is a new firmware setting, off by default and not yet tried on the robot. On a slippery floor the sim shows no gain from it.</p>
+  <p>It is a new firmware setting, off by default and not yet tried on the robot. On a slippery floor it hurt against moving opponents.</p>
 </section>
 
 <section>
@@ -127,12 +127,12 @@ const $ = id => document.getElementById(id);
 const cv = $("c"), g = cv.getContext("2d");
 
 $("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 13 ? " selected" : ""}>${t}</option>`).join("");
-$("wins").innerHTML = [["Grip 0.8", 36], ["Grip 1.0", 79], ["Grip 1.2", 93, 1]]
+$("wins").innerHTML = [["Grip 0.8", 31], ["Grip 1.0", 82], ["Grip 1.2", 96, 1]]
   .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
 $("pass").innerHTML = [["Straight in", 97], ["Flank", 81], ["Spiral", 52], ["Sidestep", 26, 1]]
   .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
-$("cmp").innerHTML = [["Rammer, grip on", 24, 1], ["Rammer, grip off", 47], ["Waits for you, grip on", 28, 1], ["Waits for you, grip off", 40], ["Parked, grip on", 27, 1], ["Parked, grip off", 35]]
-  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 47 * 100}%">${j} s</div>`).join("");
+$("cmp").innerHTML = [["Rammer, grip on", 24, 1], ["Rammer, grip off", 51], ["Waits for you, grip on", 27, 1], ["Waits for you, grip off", 49], ["Parked, grip on", 25, 1], ["Parked, grip off", 36]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 51 * 100}%">${j} s</div>`).join("");
 
 let sim, mem, s = {}, paused = false, attack = false, debt = 0, last = 0, seen = 0, sparks = [], trail = [], drag = null, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set();
@@ -167,7 +167,7 @@ function controls() {
   if (k("q")) trim = -.6;
   if (drag) { x = drag.x; y = drag.y; }
   let pad = null;
-  try { pad = [...navigator.getGamepads()].find(p => p && p.axes.length >= 4); } catch { }
+  try { pad = [...navigator.getGamepads()].find(p => p?.mapping === "standard"); } catch { }
   if (pad) {
     const [lx, , rx, ry] = pad.axes;
     if (Math.hypot(rx, ry) > .12) { x = rx; y = -ry; takeOver(); }
@@ -291,6 +291,7 @@ function frame(now) {
 }
 
 addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/SELECT|BUTTON/.test(e.target.tagName) && e.key !== "Shift") return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); if (!e.repeat) { takeOver(); setAttack(!attack); } return; }
@@ -308,10 +309,12 @@ cv.addEventListener("pointermove", e => {
 });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, () => { from = drag = null; });
 $("f").addEventListener("submit", e => e.preventDefault());
+// Keep the focus off the buttons, or the keyboard stops driving.
+for (const id of ["new", "pause", "fire", "you"]) $(id).addEventListener("click", e => e.currentTarget.blur());
 $("new").addEventListener("click", fresh);
 $("pause").addEventListener("click", () => setPause(!paused));
 $("fire").addEventListener("click", () => { takeOver(); setAttack(!attack); });
-$("you").addEventListener("click", e => { takeOver(); e.target.blur(); });
+$("you").addEventListener("click", takeOver);
 for (const id of ["opp", "grip", "who", "begin", "mu"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
 $("rate").addEventListener("change", e => e.target.blur());
 const ro = new ResizeObserver(() => { cv.width = cv.height = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); });
