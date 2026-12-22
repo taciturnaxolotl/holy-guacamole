@@ -72,10 +72,37 @@ static void test_stale_estimate_falls_back_to_status(void) {
     ASSERT_TRUE(p.delay_us == 0 && p.on_us == 50000);
 }
 
+/* Whether any strobe is queued in [from_ms, to_ms) while spinning. */
+static bool strobes_between(led_sched_t *s, uint32_t from_ms, uint32_t to_ms) {
+    bool any = false;
+    led_pulse_t p;
+    for (uint32_t us = from_ms * 1000u; us < to_ms * 1000u; us += 500u) {
+        heading_estimate_t est = { .heading = 0.0f, .omega = 300.0f, .alpha = 0.0f };
+        led_sched_on_estimate(s, &est, us);
+        if (led_sched_tick(s, us, &p)) any = true;
+    }
+    return any;
+}
+
+static void test_save_ack_blanks_the_dot(void) {
+    led_sched_t s;
+    led_sched_init(&s, 0);
+    ASSERT_TRUE(strobes_between(&s, 0, 100));
+    led_sched_ack(&s, true, 100000);             /* saved: one long gap */
+    ASSERT_TRUE(!strobes_between(&s, 100, 700));
+    ASSERT_TRUE(strobes_between(&s, 700, 800));
+    led_sched_ack(&s, false, 800000);            /* rejected: two short gaps */
+    ASSERT_TRUE(!strobes_between(&s, 800, 1000));
+    ASSERT_TRUE(strobes_between(&s, 1000, 1200));
+    ASSERT_TRUE(!strobes_between(&s, 1200, 1400));
+    ASSERT_TRUE(strobes_between(&s, 1400, 1500));
+}
+
 int main(void) {
     RUN_TEST(test_status_blink_period);
     RUN_TEST(test_armed_double_blink);
     RUN_TEST(test_strobe_fires_near_reference);
     RUN_TEST(test_stale_estimate_falls_back_to_status);
+    RUN_TEST(test_save_ack_blanks_the_dot);
     return test_report();
 }

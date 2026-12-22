@@ -40,6 +40,8 @@ typedef struct {
     float    omega;
     uint32_t update_us;
     bool     have_estimate;
+    uint32_t ack_us;
+    uint8_t  ack;            /* 0 none, 1 saved, 2 rejected */
 } led_sched_t;
 
 void led_sched_init(led_sched_t *s, uint32_t now_us);
@@ -50,6 +52,10 @@ void led_sched_set_status(led_sched_t *s, head_led_status_t status);
 /* Feed a fresh heading estimate (call when a new one is available). */
 void led_sched_on_estimate(led_sched_t *s, const heading_estimate_t *est,
                            uint32_t now_us);
+
+/* Answer a calibration save by blanking the spinning dot: one long gap for
+ * saved, two short gaps for rejected. */
+void led_sched_ack(led_sched_t *s, bool ok, uint32_t now_us);
 
 /* Advance the schedule. Returns true and fills *out when a pulse is due. */
 bool led_sched_tick(led_sched_t *s, uint32_t now_us, led_pulse_t *out);
