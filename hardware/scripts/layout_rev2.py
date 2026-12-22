@@ -1,5 +1,5 @@
 """Rebuild guac.kicad_pcb for the rev-2 carrier: footprints and nets from the schematic netlist,
-outline from the cad/rev2 geometry, placement from cad/rev2/README.md.
+outline from the cad/board geometry, placement from cad/board/README.md.
 
 Run with KiCad's own python (it ships pcbnew):
   cd hardware && kicad-cli sch export netlist -o /tmp/rev2.net guac.kicad_sch
@@ -25,7 +25,7 @@ NETLIST = sys.argv[1] if len(sys.argv) > 1 else "/tmp/rev2.net"
 KICAD_FP = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
 OX, OY = 80.0, 65.5
 
-# ---------------- outline (same constants as cad/rev2/scripts/build_rev2.py) ----------------
+# ---------------- outline (same constants as cad/board/scripts/build_rev2.py) ----------------
 X0, X1, Y0, Y1 = -20.0, 20.0, -38.0, 38.0
 R = 1.5
 NX0, NX1, NY = 0.4, 13.0, 29.2

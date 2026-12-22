@@ -33,7 +33,7 @@ DC solve of the board copper (2 oz outer, 1 oz inner, vias and PTH barrels inclu
 
 ## Option B (chosen 2026-11-10): J7 to the SW corner, J2 to the old J7 spot
 
-Kieran OK'd the chassis change. The chassis side (v3.4g) and the board constraints (`cad/rev2/scripts/build_rev2.py` → `keepout.dxf`, on `main`) are done by the chassis session; this section is the board session's work list. Re-import `keepout.dxf` from `main` before placing.
+Kieran OK'd the chassis change. The chassis side (v3.4g) and the board constraints (`cad/board/scripts/build_rev2.py` → `keepout.dxf`, on `main`) are done by the chassis session; this section is the board session's work list. Re-import `keepout.dxf` from `main` before placing.
 
 **Placement (courtyards are the `PLACEMENT_*` layers in the new `keepout.dxf`):**
 

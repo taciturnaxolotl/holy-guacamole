@@ -4,7 +4,7 @@
 
 Holy Guacamole is a [meltybrain](https://robotcombatwiki.com/wiki/Melty_Brain) style combat robot which uses the kinetic energy of the body of the robot to be terrifyingly effective and quite durable. Holy Guacamole was originally designed for hackclub's [outpost](http://outpost.hackclub.com/) where I got to show the bot off at Opensauce 2026! It was a bit of a wild ride to get this bot designed and built in the 4 weeks before opensauce (which you can read about in [`JOURNAL.md`](JOURNAL.md)) and once I got there it competed in the [Robot Combat @ Opensauce](https://www.robotcombatevents.com/events/7451) event and lost rather miserably (I did go into a 3lb weight class which wasn't terribly smart as well) and uncovered quite a few issues with the initial bot design which led to the v2.3b design you see here now!
 
-![Holy Guacamole in all its glory](cad/chassis/renders/hero.png)
+![Holy Guacamole in all its glory](cad/renders/hero.png)
 
 | | |
 |---|---|
@@ -21,25 +21,25 @@ The canonical repo for this is hosted on tangled over at [`dunkirk.sh/holy-guaca
 ## Mechanical
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="cad/chassis/renders/exploded-dark.webp">
-  <img alt="Exploded view with the main parts labelled" src="cad/chassis/renders/exploded-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="cad/renders/exploded-dark.webp">
+  <img alt="Exploded view with the main parts labelled" src="cad/renders/exploded-light.webp">
 </picture>
 
 The steel ring has six ears on the inside which lock it into place on the frame halves with some squishy TPU pads and six bolts squishing the frame together.
 
-![Section through the wheel axis](cad/chassis/renders/section.webp)
+![Section through the wheel axis](cad/renders/section.webp)
 
 | Lower half + fancy wires | Underside |
 |---|---|
-| ![Inside the bot with the upper half and battery removed](cad/chassis/renders/internals.webp) | ![Underside of the bot](cad/chassis/renders/underside.webp) |
+| ![Inside the bot with the upper half and battery removed](cad/renders/internals.webp) | ![Underside of the bot](cad/renders/underside.webp) |
 
-You can find all the parts in [`cad/chassis/step`](cad/chassis/step). And there is a fancy viewer in [`holy-guacamole.html`](cad/chassis/viewer/holy-guacamole.html). There is also an [Onshape document](https://cad.onshape.com/documents/a046eeb92ff2319e557090a2/w/6774deed54414bae93c63cc1/e/4d0675cbf797ff5c6c8f60bb?renderMode=0&uiState=6a4b13893c4a31ee1cf2e4f3) for v1!
+You can find all the parts in [`cad/parts`](cad/parts). And there is a fancy viewer in [`holy-guacamole.html`](cad/viewer/holy-guacamole.html). There is also an [Onshape document](https://cad.onshape.com/documents/a046eeb92ff2319e557090a2/w/6774deed54414bae93c63cc1/e/4d0675cbf797ff5c6c8f60bb?renderMode=0&uiState=6a4b13893c4a31ee1cf2e4f3) for v1!
 
 ## Carrier board
 
 | Top | Bottom |
 |---|---|
-| ![Carrier board, top](cad/chassis/renders/board-top.webp) | ![Carrier board, bottom](cad/chassis/renders/board-bottom.webp) |
+| ![Carrier board, top](cad/renders/board-top.webp) | ![Carrier board, bottom](cad/renders/board-bottom.webp) |
 
 <details>
 <summary>Schematics and copper layers</summary>
