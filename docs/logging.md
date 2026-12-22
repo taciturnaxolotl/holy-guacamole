@@ -35,7 +35,7 @@ A log runs from 2 s before arming until the robot stops. After you disarm:
 - If the IMU has failed, the robot can't tell that it has stopped. Saving starts
   10 s after disarming.
 - The three newest logs are kept. The fourth slot is erased ready for the next
-  one, which takes about 10 s after each save. Arming during that is fine.
+  one, which takes about 6 s after each save. Arming during that is fine.
 
 Writing flash stops both processor cores for a moment, so nothing is written
 while the robot is armed or moving.
