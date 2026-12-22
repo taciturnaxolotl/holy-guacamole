@@ -439,7 +439,7 @@ parts = {'lower': (lower, '#d97a2b'), 'upper': (upper, '#e8a15c'), 'ring': (ring
 for s in 'RL':
     sg = 1 if s == 'R' else -1
     parts['motor'+s] = (motor(sg), '#222222'); parts['wheel'+s] = (wheel(sg), '#222222'); parts['hub'+s] = (hub(sg), '#9be36a'); parts['brg'+s] = (brg(sg), '#bbbbbb')
-MASS = {'usbf': 1.5, 'hubR': 4.7, 'hubL': 4.7, 'brgR': 1.3, 'brgL': 1.3, 'battery': 32.0, 'switch': 2.15, 'xt30': 3.0, 'esc': 6.0, 'rx': 0.5, 'pcb': 12.0, 'pcbcomp': 0.0, 'ledT': 0.4, 'ledB': 0.4, 'motorR': 44.0, 'motorL': 44.0, 'wheelR': 4.3, 'wheelL': 4.3}   # battery = 3S 300 mAh (pocket kept at the 450 envelope)
+MASS = {'usbf': 1.5, 'hubR': 5.0, 'hubL': 5.0, 'brgR': 1.3, 'brgL': 1.3, 'battery': 32.0, 'switch': 2.15, 'xt30': 3.0, 'esc': 6.0, 'rx': 0.5, 'pcb': 12.0, 'pcbcomp': 0.0, 'ledT': 0.4, 'ledB': 0.4, 'motorR': 44.0, 'motorL': 44.0, 'wheelR': 4.1, 'wheelL': 4.1}   # battery = 3S 300 mAh (pocket kept at the 450 envelope)
 DENS = {'lower': RHO, 'upper': RHO, 'ring': 7.85, 'top': PLATE_RHO, 'bot': PLATE_RHO, 'rindT': 1.21, 'rindB': 1.21, 'liner': 1.21}
 
 if __name__ == '__main__':

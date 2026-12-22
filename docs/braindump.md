@@ -453,7 +453,7 @@ UVLO: 3S only, set by `R25` 66.5 kΩ / `R26` 10 kΩ (`JP1` is gone). It cuts at 
  
 ### 9.8 Wheels: cast urethane tread
  
-Ø42 × 12 mm (v3.4h, widened from 9). PA11 hub (MJF) with six tall inner ribs, two dovetails and 12 tread ribs, and a 4.3 g VytaFlex 40 tread cast over 8 turns of braided line in printed moulds (`cad/fab/wheel_mould`), MR128 outboard bearing. Earlier options (EVA foam + rubber cement + latex, BaneBots T61) are superseded.
+Ø42 × 12 mm (v3.4h, widened from 9). PA11 hub (MJF) with six tall inner ribs, two dovetails and 12 tread ribs, and a 4.1 g VytaFlex 40 tread cast over 8 turns of braided line in printed moulds (`cad/fab/wheel_mould`), MR128 outboard bearing. Earlier options (EVA foam + rubber cement + latex, BaneBots T61) are superseded.
 
 Why 12 mm, from the Discord (melty.db, 2026-11-15): narrow 50A BaneBots T40s shredded after one fight on an ant melty, while ~25 mm cast 40A treads lasted about 4 fights; 40–50A is the usual range for ant and beetle meltys (60A had no grip at NHRL); glue alone lets a tread rip off above ~600 g, so the tread is held mechanically (dovetails + ribs, no release on the hub). 12 mm was the most the frame allows without touching the motors: the MR128 moved out 3 mm and the bearing end wall went from 7 to 3.6 mm (FEA 13.9 MPa, FoS 2.2). Wider means extending the tread inboard over the motor can. Other failures seen there: motors pulling apart (bell off the shaft, circlips; here the outboard bearing takes the outward pull in compression) and hubs softening from motor or braking heat.
  

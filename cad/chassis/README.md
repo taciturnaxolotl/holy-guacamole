@@ -3,7 +3,7 @@
 Units are mm. The spin axis is z, and the origin is the centre of the frame's bottom face. +y = N (switch / USB end), −y = S (ESC / receiver end), +x = E motor. Every file is in bot coordinates, so they all drop into one assembly without moving anything.
 
 **Status:**
-- **Mass:** about 452 g (limit 454), from `check_v33.py`. Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
+- **Mass:** about 453 g (limit 454), from `check_v33.py`. Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
 - **Fit:** every assembly, service and tool sweep passes, with no overlaps.
 - **Printing:** 0 trapped-powder cavities, and both halves are one solid each.
 - **FEA (`fea_v33.py`, 4000 rpm + impacts, allow 30 MPa):** ring-supported worst case FoS 1.03, same as v3.4g (1.00). The bearing end walls peak at 13.9 MPa (FoS 2.2). The bolts-only bound shows one 31.7–36.9 MPa node on the ring lip at the 150° ear; the next node down is 27.7 MPa, matching v3.4g, so it reads as a re-mesh spike, not a change from the wheels.
@@ -37,10 +37,10 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 
 ## Wheel update (2026-12-22)
 
-Same frame, bearing and mould base and ring. New hub, thinner tread and new mould lid. The frame halves don't change.
+Same frame and bearing. New hub, thinner tread and a new mould (split ring, bigger pour slot, flat base).
 
-- **Hub:** six 1.6 × 9 mm ribs replace the five flat 3 × 3 mm spokes, and the hub OD goes from Ø36 to Ø37. Reversing stress at 4000 rpm falls from 49 to 14 MPa. Each wheel is about 0.3 g heavier.
-- **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm.
+- **Hub:** six 1.6 × 9 mm ribs replace the five flat 3 × 3 mm spokes, and the hub OD goes from Ø36 to Ø37. Reversing stress at 4000 rpm falls from 49 to 16 MPa. The motor screw recesses now have a 1.3 mm wall all round, where the old one broke through the boss edge and didn't print. Each wheel is about 0.5 g heavier.
+- **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm, and no channel or through-hole tried replaces the line.
 - **Loads:** earlier notes counted only the bot's own spin (~1000 g). The wheel's spin adds ~2600 g outward and a ±1900 g axial load that reverses every wheel turn. See `scripts/wheel_sim/README.md`.
 
 The viewer and renders still show the old hub.

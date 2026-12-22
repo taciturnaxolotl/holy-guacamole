@@ -10,7 +10,7 @@ jax.config.update('jax_enable_x64', True)
 MU = {'40A': .69/1.75, '50A': 1.482/1.75, '60A': 2.068/1.75}      # from Smooth-On 100% modulus: s_eng = mu(2-1/4)
 RHO = 1.03e-9; X0 = 51.5; RC = 57.45; RT = 21.0
 class Tread:
-    def __init__(s, W=12., grooves=(4., 8.), RH=18., gd=1.2, w0=2.0, w1=3.4, h=.5, nth=1, dth=np.radians(3)):
+    def __init__(s, W=12., grooves=(4., 8.), RH=18., gd=1.2, w0=2.0, w1=3.4, nd=0., h=.5, nth=1, dth=np.radians(3)):
         """nth=1: one axisymmetric slice. nth>1: full ring."""
         s.W, s.RH, s.gd, s.w0, s.w1, s.gr = W, RH, gd, w0, w1, grooves
         br = sorted({0., W, *[g-w0/2 for g in grooves], *[g+w0/2 for g in grooves]})
@@ -22,10 +22,11 @@ class Tread:
             return ix[k]
         for i in range(nr):
             for j in range(len(z)-1): Q.append([node(r[i], z[j]), node(r[i+1], z[j]), node(r[i+1], z[j+1]), node(r[i], z[j+1])])
-        ng = max(2, round(gd/h)) if gd else 0
+        HW = lambda r: w0/2+(w1-w0)/2*np.maximum(RH-nd-r, 0)/(gd-nd)      # groove half-width: straight lip nd deep, then the dovetail
+        rg = np.concatenate([np.linspace(RH-gd, RH-nd, max(2, round((gd-nd)/h))+1), np.linspace(RH-nd, RH, max(1, round(nd/h))+1)[1:] if nd else []]); ng = len(rg)-1
         for g in grooves:
             zz = z[(z > g-w0/2-1e-6) & (z < g+w0/2+1e-6)]
-            f = lambda i, zj: (RH-gd+gd*i/ng, g+(zj-g)*(1+(w1/w0-1)*(1-i/ng)))
+            f = lambda i, zj: (rg[i], g+(zj-g)*HW(rg[i])/(w0/2))
             for i in range(ng):
                 for j in range(len(zz)-1): Q.append([node(*f(i, zz[j])), node(*f(i+1, zz[j])), node(*f(i+1, zz[j+1])), node(*f(i, zz[j+1]))])
         P = np.array(P); Q = np.array(Q)[:, [0, 3, 2, 1]]; n2 = len(P); s.P2, s.Q2, s.n2, s.nth = P, Q, n2, nth
@@ -42,7 +43,7 @@ class Tread:
         for i, (a, b) in enumerate(P):
             if abs(a-RH) < 1e-6 and not any(g-w0/2+1e-6 < b < g+w0/2-1e-6 for g in grooves): inner[i] = True
             if a < RH-1e-6:
-                g = min(grooves, key=lambda q: abs(q-b)); hw = w0/2+(w1-w0)/2*(RH-a)/gd
+                g = min(grooves, key=lambda q: abs(q-b)); hw = HW(a)
                 if a < RH-gd+1e-6 or abs(abs(b-g)-hw) < 1e-6: inner[i] = True
         s.in2 = np.where(inner)[0]; s.th = th[:max(1, nth)] if nth > 1 else np.array([0.])
         s.free_t = nth > 1
@@ -65,8 +66,8 @@ class Tread:
             full = 1. if s.free_t else 0.
             Wl = RHO*(w**2/2*(xg[:, 0]**2+xg[:, 1]**2) + wb**2/2*((X0+xg[:, 2])**2+full*xg[:, 1]**2) + cor*2*w*wb*Xg[:, 0]*uz)
             return jnp.where(jnp.min(J) > 0, We-(Wl*dV).sum(), jnp.inf)
-        s.g = jax.jit(jax.vmap(jax.grad(energy), (0, 0, 0, None, None, None, None))); s.H = jax.jit(jax.vmap(jax.hessian(energy), (0, 0, 0, None, None, None, None)))
-        s.en = jax.jit(jax.vmap(energy, (0, 0, 0, None, None, None, None)))
+        s.g = jax.jit(jax.vmap(jax.grad(energy), (0, 0, 0, 0, None, None, None))); s.H = jax.jit(jax.vmap(jax.hessian(energy), (0, 0, 0, 0, None, None, None)))
+        s.en = jax.jit(jax.vmap(energy, (0, 0, 0, 0, None, None, None)))
         # contact is sampled at 3 Gauss points on each tread edge that touches the hub, tagged by the hub face it was cast on
         gx, gw = np.polynomial.legendre.leggauss(3); gx = (gx+1)/2; gw = gw/2; con = []
         isin = set(s.in2.tolist())
@@ -78,7 +79,7 @@ class Tread:
                 if abs(r0-RH) < 1e-6 and abs(r1-RH) < 1e-6: con.append((m, n, 0, 0., np.hypot(r1-r0, z1-z0))) if not any(g-w0/2 < (z0+z1)/2 < g+w0/2 for g in grooves) else None
                 elif abs(r0-r1) < 1e-6: con.append((m, n, 1, min(grooves, key=lambda g: abs(g-z0)), abs(z1-z0))) if abs(r0-(RH-gd)) < 1e-6 else None
                 else:
-                    g = min(grooves, key=lambda q: abs(q-(z0+z1)/2)); hw = lambda r: w0/2+(w1-w0)/2*(RH-r)/gd
+                    g = min(grooves, key=lambda q: abs(q-(z0+z1)/2)); hw = HW
                     if abs(abs(z0-g)-hw(r0)) < 1e-5 and abs(abs(z1-g)-hw(r1)) < 1e-5: con.append((m, n, 2, g+(1e-3 if z0+z1 > 2*g else -1e-3), np.hypot(r1-r0, z1-z0)))
         s.cm = np.array([(c[0], c[1]) for c in con]); s.ck = np.array([c[2] for c in con]); s.cgv = np.array([c[3] for c in con]); s.cl = np.array([c[4] for c in con])
         LIP = .1                                          # the hub's lip edge is rounded by about 0.1 mm (MJF never prints it sharp)
@@ -86,8 +87,8 @@ class Tread:
             v = v.reshape(2, 2); e = 0.
             for m, (x, wg) in enumerate(zip(gx, gw)):
                 q = (1-x)*(Pm[0]+v[0])+x*(Pm[1]+v[1]); a, b = q[0], q[1]
-                g0 = jnp.round(gv*100)/100; sg = jnp.sign(gv-g0); k = (w1-w0)/2/gd if gd else 0.; nx = 1/np.sqrt(1+k*k)
-                hw = w0/2+k*(RH-a)+LIP*jnp.exp(jnp.minimum((a-RH)/(LIP*.6), 20.))
+                g0 = jnp.round(gv*100)/100; sg = jnp.sign(gv-g0); k = (w1-w0)/2/(gd-nd); nx = 1/np.sqrt(1+k*k)
+                hw = w0/2+k*.03*jax.nn.softplus((RH-nd-a)/.03)+LIP*jnp.exp(jnp.minimum((a-RH)/(LIP*.6), 20.))
                 d = jnp.where(kind == 0, RH-a, jnp.where(kind == 1, RH-gd-a, (sg*(b-g0)-hw)*nx))
                 EPS = .008; e = e+wg*L*(EPS*jax.nn.softplus((d-.01)/EPS))**2/2   # smoothed contact, ~0.01 mm
                 dv = q-((1-x)*Pm[0]+x*Pm[1]); sl = jnp.where(kind == 2, (dv[0]-k*sg*dv[1])*nx, dv[1]); e = e+wg*L*fl[m]*(jnp.sqrt(sl**2+.01**2)-.01)   # Coulomb friction, lagged normal force
@@ -95,11 +96,12 @@ class Tread:
         def pen(v, Pm, kind, gv, L):                      # contact pressure / kp at the Gauss points
             v = v.reshape(2, 2); o = []
             for x in gx:
-                a, b = (1-x)*(Pm[0]+v[0])+x*(Pm[1]+v[1]); g0 = jnp.round(gv*100)/100; sg = jnp.sign(gv-g0); k = (w1-w0)/2/gd if gd else 0.
-                hw = w0/2+k*(RH-a)+LIP*jnp.exp(jnp.minimum((a-RH)/(LIP*.6), 20.))
+                a, b = (1-x)*(Pm[0]+v[0])+x*(Pm[1]+v[1]); g0 = jnp.round(gv*100)/100; sg = jnp.sign(gv-g0); k = (w1-w0)/2/(gd-nd)
+                hw = w0/2+k*.03*jax.nn.softplus((RH-nd-a)/.03)+LIP*jnp.exp(jnp.minimum((a-RH)/(LIP*.6), 20.))
                 d = jnp.where(kind == 0, RH-a, jnp.where(kind == 1, RH-gd-a, (sg*(b-g0)-hw)/np.sqrt(1+k*k))); o.append(.008*jax.nn.softplus((d-.01)/.008))
             return jnp.stack(o)
         s.pen = jax.jit(jax.vmap(pen)); s.fric = 0.
+        s.anchor, s.neckfrac = False, 1.                      # through-hole study: fix the rubber at the groove floor; share of the rim that is hole
         s.cg = jax.jit(jax.vmap(jax.grad(pot))); s.cH = jax.jit(jax.vmap(jax.hessian(pot))); s.cp = jax.jit(jax.vmap(pot))
         s.innodes = np.concatenate([s.in2+n2*k for k in range(len(s.th))])
         nk = len(s.th); s.cnod = np.concatenate([s.cm+n2*k for k in range(nk)]); s.cargs = (np.tile(P[s.cm], (nk, 1, 1)), np.tile(s.ck, nk), np.tile(s.cgv, nk), np.tile(s.cl, nk))
@@ -120,13 +122,16 @@ class Tread:
         mu = MU[grade] if isinstance(grade, str) else grade; wb = rpm*np.pi/30; w = wb*RC/RT; kp = 80*mu*(s.frac*2*np.pi*18 if s.nth == 1 else 2*np.pi*18/s.nth)
         nd = 3*s.nn; free = np.ones(nd, bool)
         if not s.free_t: free[1::3] = False
+        if s.anchor:
+            fl = np.where(s.Pall[:, 0] < s.RH-s.gd+1e-6)[0]
+            for k in range(3): free[3*fl+k] = False
         if bonded:
             for k in range(3): free[3*s.innodes+k] = False
         elif s.free_t: free[3*(s.in2[0])+1] = False       # ribs take torque: stop rigid spin
         cn = np.zeros(0, int); cR = 1.
         if cord:
             cR, zs, EA = cord; ring = np.array([np.argmin(np.hypot(s.P2[:, 0]-cR, s.P2[:, 1]-q)) for q in zs]); cn = np.concatenate([ring+s.n2*k for k in range(len(s.th))]); cR = s.P2[ring, 0].mean(); kc = EA/cR*(s.frac*2*np.pi if s.nth == 1 else 2*np.pi/s.nth)
-        ex = lambda v: (s.RZ, s.T, mu, w, cor, wb)
+        neck = (s.RZ[:, :, 0].mean(1) < s.RH); mue = np.where(neck, mu*s.neckfrac, mu); ex = lambda v: (s.RZ, s.T, mue, w, cor, wb)
         def E(v):
             e = float(np.sum(s.en(v[s.d], *ex(v))))
             if not bonded: e += kp*float(np.sum(s.cp(v[s.cd], *s.cargs, s.fl)))

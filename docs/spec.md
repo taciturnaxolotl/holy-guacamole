@@ -10,14 +10,14 @@
 
 | Item | Value |
 |---|---|
-| Mass | About 452 g by CAD (limit 454), plus about 3 g of trim at r44 to balance the CoM. Not weighed yet, and MJF density can add another 1–3% to the printed parts. |
+| Mass | About 453 g by CAD (limit 454), plus about 3 g of trim at r44 to balance the CoM. Not weighed yet, and MJF density can add another 1–3% to the printed parts. |
 | Size | Ø145 × 29 mm frame; Ø180 over the two teeth |
 | Frame | Two MJF PA11 halves, split at the ring top (z 16.9). Made by an outside manufacturer |
 | Weapon ring | AR550 3/16" (4.76 mm), Ri 73 / Ro 78, two teeth, 126 g. Clamped by 6 × Ti M3 × 20 button-head screws with Ø7 washers into M3 × 5.7 brass heat-sets in the upper half, 0.3 N·m |
 | Ring liners | TPU, printed at home, one U-liner per ear. Three fits are provided (ear clearance 0.30 / 0.15 / 0.05 mm). Use the snuggest set that slides on, so the ear bears on the liner before the bolts |
 | Plates | Top and bottom, MJF PA11 0.8 mm, 4 × M2.5 each, in 0.6 mm pockets |
 | Drive | 2 × Palm Beach Bots D2822 1100KV, 1/8" shaft, 70 mm leads to 2 mm bullets |
-| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub (4.7 g, six tall inner ribs) with two dovetails + 12 tread ribs, cast VytaFlex 40 tread, 2.5 mm thick and 11.4 mm wide, over 8 turns of braided line (4.3 g, printed moulds in `cad/fab/wheel_mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
+| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub (5.0 g, six tall inner ribs) with two dovetails + 12 tread ribs, cast VytaFlex 40 tread, 2.5 mm thick and 11.4 mm wide, over 8 turns of braided line (4.1 g, printed moulds in `cad/fab/wheel_mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
 | Battery | GNB 3S 380 mAh HV, 55 × 17 × 20 mm, 32 g, 13.05 V full |
 | ESC | Repeat AM32 dual, 28 × 20 mm, standing on edge against the S bay wall. Current limit 4–5 A per channel |
 | Receiver | BetaFPV ELRS Lite flat-antenna, on a tray in the S pocket, wired to `J5` |

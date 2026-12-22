@@ -20,7 +20,7 @@ The last one is also what bends the hub: about 1.2 N·m of gyroscopic moment fro
 | Old shape, 50A, dovetails only | 2500–3000 | 3000–3500 |
 | Old shape, 40A + 5 turns of braid | 4000–4500, but leans 0.9–1.1 mm outboard into a 0.55 mm gap | 4500–5000 |
 | Old shape, 50A + 5 turns of braid | 5000 | not reached |
-| **Current: 40A, 2.5 × 11.4 mm, 8 turns** | **5000** | not reached |
+| **Current: 40A, 2.5 × 11.4 mm, 8 turns** | **5000, but rubs the well above about 4500** | not reached |
 
 ![Tread cross-sections at speed](img/tread.png)
 
@@ -30,23 +30,36 @@ The lean is the rubber shearing sideways, so more line barely helps; a thinner t
 
 | Speed | Worst slice, unbonded | Gap left | Full 3D ring, unbonded | Full 3D ring, bonded |
 |---|---|---|---|---|
-| 4000 rpm | 0.67 mm | 0.48 mm | 0.52 mm | 0.25 mm |
+| 4000 rpm | 0.67 mm | 0.48 mm | 0.60 mm | 0.25 mm |
 | 4500 rpm | 0.86 mm | 0.29 mm | – | – |
-| 5000 rpm | 1.09 mm | 0.06 mm | 0.85 mm | 0.39 mm |
+| 5000 rpm | 1.20 mm | none, it rubs | 0.91 mm | 0.39 mm |
 
 The 3D ring uses a coarse mesh. MJF is ±0.3 mm on the wall, so 4000 rpm is covered with about 0.18 mm for casting error. Measure the real gap (see `../../../fab/wheel_mould/README.md`).
+
+### Without the line
+Nothing tried holds the 40A tread clear of the wall at 4000 rpm unless the urethane bonds to the hub (`no_line.py`):
+
+| Hub feature, no line | Result |
+|---|---|
+| Five layouts of 2 mm deep undercut channels, incl. one with a 2 mm tread | all let go by 3000 rpm, some at 2000 |
+| Slots through the rim, 40% of it cut away | at 4000 rpm the tread leans 1.5–2.1 mm into the 1.15 mm gap |
+| Slots through the rim, 60% cut away | 1.1–1.4 mm lean, and little rim left |
+
+The slot rows are idealised (rubber held rigidly inside the rim), so real ones would do worse. 40A is simply too soft: a free ring of it runs away above about 3500 rpm.
 
 ## Hub: stress at 4000 rpm
 | Hub | Reversing | Steady | Strength |
 |---|---|---|---|
 | Old, five 3 × 3 mm spokes, PA11 | 49 MPa | 26 MPa | ~52 |
 | Old, PLA+ | 51 | 28 | ~27 printed |
-| Current, six 1.6 × 9 mm ribs, PA11 | 14 | 8 | ~52 |
-| Current, PLA+ | 15 | 9 | ~27 printed |
+| Current, six 1.6 × 9 mm ribs, PA11 | 16 | 9 | ~52 |
+| Current, PLA+ | 17 | 10 | ~27 printed |
 
 ![Reversing stress in the old and new hub](img/hub_stress.png)
 
-PLA+ is for fit checks and low speed only: it softens at about 55 °C and the hub bolts to the motor. A hard landing on the wheel edge can still overload the hub: 100 N there gives about 49 MPa (77–87 on the old one).
+PLA+ is for fit checks and low speed only: it softens at about 55 °C and the hub bolts to the motor. A hard landing on the wheel edge can still overload the hub: 100 N there gives about 39–43 MPa (77–87 on the old one).
+
+`wall_check.py` looks for walls under three lines of a 0.4 mm nozzle. The old screw-head recesses broke through the edge of the boss, so that wall couldn't print. They now have 1.3 mm all round. The only thin walls left are the dovetail lips, which are one line wide.
 
 ## Limits
 - The 12 tread ribs, hub flex under the tread, floor contact and heating are left out of the tread model.
@@ -61,4 +74,6 @@ Needs `cadquery gmsh scipy jax pypardiso` and `ccx`.
     python3 run_ring3d.py 40A 0 2 3000 4000    # <grade> <bonded> <cord> rpm...
     python3 hub_fea.py ../../step/wheel_hub.step 1800 1.05 1.4 pa11   # <step> <E MPa> <g/cc> <mesh mm> <tag>
     python3 wheel_loads.py
-    python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/
+    python3 no_line.py channel A 0.5          # or: no_line.py holes 0.4
+    python3 wall_check.py ../../../fab/wheel_mould/wheel_hub.stl   # needs trimesh shapely networkx
+    python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/ and mould.png
