@@ -49,6 +49,11 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
         /* PID disabled but speed level set: map level to fixed throttle. */
         base = target_rpm / cfg->target_rpm_max;
         if (base > 1.0f) base = 1.0f;
+        /* rpm_attack / target_rpm_max is full throttle, and nothing here
+         * regulates speed, so the attack level gets its own ceiling. */
+        if (cmd->attack && base > cfg->attack_throttle_max) {
+            base = cfg->attack_throttle_max;
+        }
     } else {
         base = cmd->base;
     }
@@ -83,5 +88,6 @@ void app_config_default(app_config_t *cfg) {
     cfg->rpm_med = 2000.0f;
     cfg->rpm_high = 2750.0f;
     cfg->rpm_attack = 4250.0f;
+    cfg->attack_throttle_max = 0.75f;
     pid_init(&rpm_pid, 0.002f, 0.001f, 0.0f, 0.0f, 1.0f);
 }

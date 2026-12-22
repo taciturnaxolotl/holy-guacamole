@@ -59,6 +59,13 @@ add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 # RAM fault recorder: wrap-around, coherent export, fault bit packing.
 add_hg_test(test_fault_log ${SRC_DIR}/safety/fault_log.c)
 
+# Throttle command per speed level, including the attack ceiling.
+add_hg_test(test_control_loop
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+
 # Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
 add_hg_test(test_scenarios
