@@ -6,9 +6,8 @@ SITL digital twin. Updated as code lands.
 and the simulator fidelity model. For hardware see `spec.md` (carrier PCB) and
 `braindump.md` (design research / rationale).
 
-> `spec.md` is the Rev B 2.2 system and carrier-PCB spec (chassis v3.4g, rev 2
-> carrier). Section 9 below lists what the code still assumes from the old
-> hardware and has to change for rev 2.
+> `spec.md` is the Rev B 2.2 system and carrier-PCB spec (chassis v3.4h, rev 2
+> carrier). Section 9 below tracks which rev 2 changes the code has absorbed.
 > `braindump.md` is the design/research record and describes *intended* designs
 > (some ahead of the code). This doc tracks *what the code does today* and the
 > numbers the twin is anchored to.
@@ -65,9 +64,9 @@ the ExpressLRS Configurator over USB.
 | Safety (`watchdog`, `rc_health`, `battery`) | implemented; dual-core spinlock watchdog |
 | App glue (`control_loop`) | implemented; shared by firmware and sim |
 | SITL sim | **hand-rolled plant (Box2D dropped), realistic IMU, scenario harness**, see §7 |
-| Drivers (`imu_spi`, `dshot`, `crsf`, `latch`) | in progress |
+| Drivers (`imu_spi`, `dshot`, `crsf`, `latch`) | implemented; `imu_spi` and `latch` are also tested on the host against a fake SDK |
 | Heading/status LED (`head_led`) | implemented; PIO one-shot pulses, strobe + status codes (see section 3.1). Not yet bench-verified |
-| Rev 2 hardware match | **not yet**: nominal IMU angles, one axis convention for all IMUs, old chassis plant numbers (section 9) |
+| Rev 2 hardware match | IMU angles and per-chip axes done; the sim still uses the old chassis plant numbers (section 9) |
 
 ---
 
@@ -113,9 +112,9 @@ nix develop --command bash -c \
   'cmake -B passthrough/build -S passthrough && cmake --build passthrough/build -j'
 ```
 
-Tests live in `firmware/tests/`: `test_linalg`, `test_ekf`, `test_drift`,
-`test_sim_convergence`, `test_accel_cal`, and `test_scenarios` (closed-loop
-digital-twin scenarios). All build with the host compiler under `-Wall -Wextra -Werror`.
+Tests live in `firmware/tests/`, one `test_*.c` per module, plus
+`test_scenarios` (closed-loop digital-twin scenarios) and `test_speed_sweep`
+(heading tracking against RPM). All build with the host compiler under `-Wall -Wextra -Werror`.
 
 ---
 
@@ -475,13 +474,6 @@ scaffolding for a planned feature or leftover that should be pruned. Left
 as-is they cost build size, reader confusion, and (for the `-Werror` host
 build) latent warnings. Decide per item: **wire it or delete it.**
 
-- **`latch_shadow` + `latch_get_image()` are dead.** `latch_load` caches the
-  shadow byte but the only reader (`latch_get_image`, `static`) is never
-  called, so the cache buys nothing. It exists for the braindump §11.2
-  optimization (a single latch write that de-asserts the previous CS and
-  asserts the next simultaneously), but `latch_select` instead does
-  disable → load → enable every transaction, blanking outputs between reads.
-  That is safe and simple; if we keep it, delete the unused shadow machinery.
 - **`hardware_dma` + `hardware_irq` are linked but unused.** There is no DMA
   or IRQ code anywhere; core 0 captures IMUs with **blocking** SPI in a
   `busy_wait`-paced 1 kHz loop. Braindump §11.2's "DMA-driven burst reads →
@@ -495,13 +487,13 @@ build) latent warnings. Decide per item: **wire it or delete it.**
 
 ---
 
-## 9. Rev 2 hardware deltas the code hasn't absorbed
+## 9. Rev 2 hardware deltas
 
 Checked against `spec.md` Rev B 2.1 and the routed board.
 
 | Item | Code today | Rev 2 / v3.4g | Change |
 |---|---|---|---|
 | Pack (`battery.h`) | `BATTERY_CELLS 3`, warn 3.75 / halt 3.60 V/cell | 3S HV 380, 13.05 V full | Done. The hardware UVLO is 3S-only and cuts at about 7.96 V (2.65 V/cell), well under the 10.8 V firmware halt |
-| IMU angles (`imu_geom.c`) | 0 / 90 / 210° | 166 / 256 / 16° | Add 166°, then replace with measured positions |
-| IMU axes (`imu_convert.c`) | X radial, Y tangential on all three | Radial is **+X on U4, +Y on U5, −X on U6** | Per-chip axis and sign map, radial and tangential, including the sign of tangential against the spin direction. Confirm on the bench spin (braindump §11.6 step 1) |
+| IMU angles (`imu_geom.c`) | 166 / 256 / 16° | 166 / 256 / 16° | Done. Replace with measured positions after bring-up |
+| IMU axes (`imu_convert.c`) | Per-chip axis and sign map | Radial is **+X on U4, +Y on U5, −X on U6** | Done in code. Confirm on the bench spin (braindump §11.6 step 1) |
 | Plant (`sim/plant.c`) | 170 / 230 mm disc, 0.454 kg, I ≈ 1.8e-3 | Section 5 v3.4f numbers | Update `plant_params_t` defaults |
