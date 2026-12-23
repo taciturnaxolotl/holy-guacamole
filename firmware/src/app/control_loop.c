@@ -36,11 +36,11 @@ static void grip_limit(const app_config_t *cfg, float margin, float omega,
     *base = most;
 }
 
-void app_state_step(app_state_t *state, const heading_estimate_t *est,
-                    float trim_stick, float dt) {
+void app_state_step(app_state_t *state, const app_config_t *cfg,
+                    const heading_estimate_t *est, float trim_stick, float dt) {
     if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
 
-    float forwards = state->upside_down ? -est->omega : est->omega;
+    float forwards = cfg->spin_dir * (state->upside_down ? -est->omega : est->omega);
     if (forwards > -FLIP_OMEGA_RADS) {
         state->spin_against_s = 0.0f;
     } else {
@@ -211,12 +211,18 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
 
     /* Drift mode. */
     float heading = est->heading - state->heading_trim;
-    phi -= mirror * cfg->drift_phase + drive_lead(cfg, est->omega, dt);
+    /* The slide is towards the spin, whichever way that is. */
+    phi -= mirror * cfg->spin_dir * cfg->drift_phase + drive_lead(cfg, est->omega, dt);
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
     /* Not when asked to coast. */
     float rock = base > 0.0f ? rock_push(cfg, state, drive_lead(cfg, est->omega, dt)) : 0.0f;
     out.throttle_a = unit(d.a + rock);
     out.throttle_b = unit(d.b - rock);
+    /* All of that is for motors that turn the robot counter-clockwise. Reversed,
+     * each wheel pushes and twists the other way, so they trade places. */
+    if (cfg->spin_dir < 0.0f) {
+        out = (app_motors_t){ .throttle_a = out.throttle_b, .throttle_b = out.throttle_a };
+    }
     return out;
 }
 
@@ -228,6 +234,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->target_rpm_max = 4250.0f;
     cfg->slip_margin = 0.0f;
     cfg->omega_free = 510.0f;
+    cfg->spin_dir = SPIN_CCW;
     cfg->steer_slip_max = 0.0f;
     cfg->steer_flat_rpm = 0.0f;
     cfg->wheel_per_body = 2.74f;

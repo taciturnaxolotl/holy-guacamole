@@ -53,6 +53,7 @@ extern const char *const brain_tuning_names[BRAIN_TUNINGS];
 typedef struct {
     foe_t foe;
     float half;          /* half the arena's width, m */
+    float spin_dir;      /* our motors turn us +1 counter-clockwise from above, -1 clockwise */
     float response_s;    /* stick to motor, added to the age of the picture */
     float lost_s;        /* let go of the stick after this long without a fix */
 } brain_config_t;

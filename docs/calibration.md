@@ -21,14 +21,15 @@ below that. The middle position only changes the [log rate](logging.md). If SB i
 
 ## Which way it spins
 
-The robot has to spin **counter-clockwise seen from above**. The firmware takes
-clockwise to mean that it is upside down, and then left and right on the stick
-are swapped. Set the direction of both motors so that it does.
+The robot spins **clockwise seen from above**, the way `cad/parts/ring` is drawn:
+each tooth's steep face leads. Fit the ring as in the CAD, and set the direction
+of both motors in the AM32 configurator so that they turn the robot that way.
+Check on the first slow spin, weapon off.
 
-`cad/parts/ring` is drawn for clockwise: seen from above, each tooth's steep
-face is on its clockwise side. Fit the ring the other way up, so that the steep
-faces lead. The bolt holes are symmetric and nothing else reaches the teeth.
-Check both on the first slow spin.
+To spin it the other way, turn the ring over, reverse both motors and set
+`ROBOT_SPIN` in `firmware/src/main.c` to `SPIN_CCW`. All three have to agree. If
+the firmware is the odd one out, it takes the robot to be upside down when it is
+not: the trim stick moves the light the wrong way and the steering is mirrored.
 
 ## Procedure
 

@@ -5,7 +5,8 @@
  *
  * Top-down view, gravity only as tyre load. The robot has a planar pose and
  * two driven wheels at +/-r_w on the body x-axis: wheel A at -x, wheel B at
- * +x, both pushing in the +spin direction.
+ * +x, both pushing in the +spin direction (counter-clockwise), or both the
+ * other way with spin_dir = -1.
  *
  *   battery -> ESC (lag, current limit) -> motor (KV, resistance)
  *           -> wheel (own inertia) -> tyre (slip and grip limit) -> chassis
@@ -43,6 +44,7 @@ typedef struct {
     float tip_radius_m;     /* tooth tip radius */
 
     /* Drivetrain */
+    float spin_dir;         /* +1: the motors turn it counter-clockwise, -1: clockwise */
     float motor_offset_m;   /* r_w: wheel centre from the spin axis */
     float wheel_radius_m;
     float wheel_inertia;    /* kg m^2: motor rotor + hub + tread */

@@ -130,7 +130,7 @@ void world3d_build(world3d_t *w, const build3d_t *b);
 /* Move the opponent's weapon up its body, m. */
 void world3d_raise_weapon(world3d_t *w, double z);
 
-/* Place the melty at (x, y) spinning at `rpm`, turned to `heading`, upside down
+/* Place the melty at (x, y) spinning at `rpm` the way its motors turn it, turned to `heading`, upside down
  * or not. */
 void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
                    bool inverted);
@@ -152,7 +152,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim);
 /* The trim a driver gives to keep the LED ahead. */
 float world3d_trim(const world3d_t *w);
 
-double world3d_rpm(const world3d_t *w);       /* about the vertical, seen from above */
+double world3d_rpm(const world3d_t *w);       /* seen from above; + is the way its motors turn it */
 double world3d_up(const world3d_t *w);        /* 1 upright, -1 on its back */
 double world3d_foe_up(const world3d_t *w);
 bool world3d_pressed(const world3d_t *w);     /* anything touching but tyres on the floor */

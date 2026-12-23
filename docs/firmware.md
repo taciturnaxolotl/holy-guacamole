@@ -392,6 +392,9 @@ chain.
   twice a turn. There is no separate floor friction.
 - **Grip is shared.** What the tyres spend on spinning up or scrubbing is not
   available for pushing.
+- **The simulators spin counter-clockwise** unless told otherwise, and the real
+  robot clockwise (`spin_dir`, [calibration.md](calibration.md)). One is the mirror
+  image of the other, so only an opponent with a horizontal weapon can tell.
 - **Grip control** (`slip_margin`) is on in simulated fights and off in the
   firmware's defaults. See [driving.md](driving.md).
 - **Steering cut** (`steer_slip_max`) is on in 3D matches and off in the

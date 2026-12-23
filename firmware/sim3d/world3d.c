@@ -322,7 +322,7 @@ void world3d_free(world3d_t *w) {
 void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
                    bool inverted) {
     mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
-    double spin = rpm / 9.549297, c = cos(0.5 * heading), s = sin(0.5 * heading);
+    double spin = w->cfg.spin_dir * rpm / 9.549297, c = cos(0.5 * heading), s = sin(0.5 * heading);
     q[0] = x;  q[1] = y;  q[2] = w->wheel_r + 0.0001;
     /* Turned over about its wheel axle first. */
     q[3] = inverted ? 0 : c;  q[4] = inverted ? c : 0;
@@ -400,7 +400,7 @@ void world3d_drive_foe(world3d_t *w, double speed, double turn) {
 
 double world3d_rpm(const world3d_t *w) {
     const mjtNum *R = w->d->xmat + 9 * w->melty_body, *v = w->d->qvel + w->melty_v + 3;
-    return (R[6] * v[0] + R[7] * v[1] + R[8] * v[2]) * 9.549297;
+    return (R[6] * v[0] + R[7] * v[1] + R[8] * v[2]) * 9.549297 * w->cfg.spin_dir;
 }
 
 /* What the IMUs report over the tick, in the filter's terms: radial positive
@@ -422,17 +422,17 @@ static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, float gain
 }
 
 static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
-    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f;
+    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f, dir = w->cfg.spin_dir;
     for (int i = 0; i < 2; i++) {
         float duty = want[i] < w->ceil[i] ? want[i] : w->ceil[i];
         w->duty[i] += (duty - w->duty[i]) * dt / (ESC_TAU_S + dt);
         float amps = 0.0f;
         if (w->duty[i] >= 0.001f && !w->motor_dead[i]) {
-            amps = (w->duty[i] * w->volts - w->motor_k * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
+            amps = (w->duty[i] * w->volts - w->motor_k * dir * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
         w->d->ctrl[w->motor_u[i]] =
-            w->motor_k * amps * (amps > 0.0f ? (float)w->motor_left[i] : 1.0f);
+            dir * w->motor_k * amps * (amps > 0.0f ? (float)w->motor_left[i] : 1.0f);
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
@@ -762,7 +762,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y };
     if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
-    else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
+    else app_state_step(&w->state, &w->cfg, &w->est, trim, (float)TICK_S);
     double wheels = 0.5 * (fabs(d->qvel[w->wheel_v[0]]) + fabs(d->qvel[w->wheel_v[1]]));
     app_wheels_step(&w->state, &w->cfg, &w->est, (float)wheels * RAD_S_TO_RPM, (float)TICK_S);
     const mjtNum *gyro = d->sensordata + w->gyro_s;

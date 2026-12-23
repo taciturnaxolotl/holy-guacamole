@@ -8,7 +8,9 @@
  *                                            aware 0 steers as if never flipped
  *   run3d wayup [rpm] [inverted] [fights]    hits, checking that the firmware
  *                                            knows which way up it is
- *   run3d check                              quick checks; fails with status 1
+ *   run3d check [cw]                         quick checks; fails with status 1. cw: with
+ *                                            motors that turn it clockwise, as on
+ *                                            the real robot
  *
  * Run it from firmware/, or set ARENA_XML.
  */
@@ -269,7 +271,7 @@ static int check(void) {
         world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     expect("0 to 3000 rpm in 1.9 to 2.7 s, as the flat simulator", w.d->time > 1.9 && w.d->time < 2.7,
            w.d->time);
-    double off = world3d_rpm(&w) / 9.549297 - (double)w.est.omega;
+    double off = world3d_rpm(&w) / 9.549297 - (double)(w.cfg.spin_dir * w.est.omega);
     expect("the heading filter knows the spin within 1 rad/s", fabs(off) < 1.0, off);
     w.tyre_mu = 1.0;
 
@@ -346,6 +348,7 @@ int main(int argc, char **argv) {
         printf("%.2f m/s towards %+.0f deg (90 is where the stick points), %.0f rpm, tilt %.1f deg, "
                "LED %+.0f deg off\n", t.speed, t.dir, t.rpm, t.tilt, (double)w.led_error * 57.2958);
     } else if (strcmp(cmd, "check") == 0) {
+        if (argc > 2 && strcmp(argv[2], "cw") == 0) w.cfg.spin_dir = SPIN_CW;
         status = check();
     } else {
         fprintf(stderr, "usage: run3d hit|drive|wayup|check ...\n");

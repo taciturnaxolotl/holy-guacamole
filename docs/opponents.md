@@ -98,6 +98,12 @@ Earlier counts, from before those fixes, gave the Viper bar 4 of 40 and the drum
 and are withdrawn. So is their finding that a melty with lighter wheels wins no more:
 nobody has rerun it here.
 
+**Which way we spin matters against Helix.** All of the above is with our robot
+spinning counter-clockwise, and the real one spins clockwise. Over 88 matches each,
+clockwise won 61 against Helix and counter-clockwise 29 (`spin=-1` and `spin=1`,
+seeds from 1, 1001 and 2001). The Viper bar came out even, 44 and 45. That is with
+Helix turning counter-clockwise, which is a guess.
+
 ## Sources
 
 - FingerTech: [Viper](https://www.fingertechrobotics.com/proddetail.php?prod=ft-viper-robot),

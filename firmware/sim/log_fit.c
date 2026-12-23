@@ -73,6 +73,7 @@ typedef struct {
     int n;
     float volts0;
     bool  rested;       /* starts standing still, so volts0 is a resting voltage */
+    float spin_dir;     /* which way it spun: +1 or -1 */
     int   hits;
     float used_s, skipped_s;
 } prepared_t;
@@ -103,7 +104,7 @@ static bool prepare(const log_file_t *log, prepared_t *out) {
     float settle = 0.0f;        /* s after a fast stretch begins */
     float blind = 0.0f, rest_volts = 0.0f;
     int rest_n = 0;
-    float since_hit = 1e9f;
+    float since_hit = 1e9f, turned = 0.0f;
     bool moved = false, lost = true, was_on = false;
     for (int i = 0; i < out->n; i++) {
         const fault_record_t *r = &log->samples[i];
@@ -128,6 +129,7 @@ static bool prepare(const log_file_t *log, prepared_t *out) {
         else settle += dt;
         highpass(&hp, acc, dt, o->acc);
 
+        turned += o->spin * dt;
         bool turning = fabsf(o->spin) > 5.0f || (r->flags & LOG_ARMED);
         if (!moved && !turning) { rest_volts += o->volts; rest_n++; }
         moved = moved || turning;
@@ -156,6 +158,7 @@ static bool prepare(const log_file_t *log, prepared_t *out) {
         if (turning) *(bad ? &out->skipped_s : &out->used_s) += dt;
     }
     out->rested = rest_n > 0;
+    out->spin_dir = turned < 0.0f ? -1.0f : 1.0f;
     out->volts0 = rest_n > 0 ? rest_volts / (float)rest_n : out->n ? out->o[0].volts : 0.0f;
     return true;
 }
@@ -182,6 +185,7 @@ static bool replay(const prepared_t *log, const plant_params_t *start, const flo
     prm.batt_v_empty = volts0 - (start->batt_v - start->batt_v_empty);
     prm.batt_v = volts0;
     prm.arena_half_m = 1000.0f;
+    prm.spin_dir = log->spin_dir;
     plant_t *p = plant_create_params(1, &prm);
     if (!p) return false;
     imu_synth_t *imu = plant_synth(p);

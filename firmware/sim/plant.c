@@ -53,6 +53,7 @@ void plant_params_default(plant_params_t *p) {
     p->body_radius_m   = 0.078f;
     p->tip_radius_m    = 0.090f;
 
+    p->spin_dir        = 1.0f;
     p->motor_offset_m  = 0.05745f;
     p->wheel_radius_m  = 0.021f;
     p->wheel_inertia   = 5.7e-6f;
@@ -203,24 +204,25 @@ static void drive_substep(plant_t *p, float ta, float tb, float dt) {
     float vbx = (float)p->vx * c + (float)p->vy * s;
     float vby = -(float)p->vx * s + (float)p->vy * c;
     float rim_v = (float)p->omega * m->motor_offset_m;
-    float rw = m->wheel_radius_m;
+    float rw = m->wheel_radius_m, dir = m->spin_dir;
 
-    /* Wheel A at body -x rolls towards -y, wheel B at +x towards +y. */
+    /* Wheel A at body -x rolls towards -y, wheel B at +x towards +y; with dir -1
+     * both roll the other way. */
     p->slip = 0.0f;
     float grip = p->lifted > 0.0f ? WEDGE_TYRE_LOAD : 1.0f;
     p->lifted -= dt;
-    tyre_force_t fa = tyre_force(m, grip, p->wheel_a * rw, rim_v - vby, -vbx, &p->slip);
-    tyre_force_t fb = tyre_force(m, grip, p->wheel_b * rw, rim_v + vby, vbx, &p->slip);
+    tyre_force_t fa = tyre_force(m, grip, p->wheel_a * rw, dir * (rim_v - vby), -vbx, &p->slip);
+    tyre_force_t fb = tyre_force(m, grip, p->wheel_b * rw, dir * (rim_v + vby), vbx, &p->slip);
     p->wheel_a = wheel_step(p, p->wheel_a, qa, fa.along, dt);
     p->wheel_b = wheel_step(p, p->wheel_b, qb, fb.along, dt);
 
     float fx = fb.across - fa.across;
-    float fy = fb.along - fa.along;
+    float fy = dir * (fb.along - fa.along);
     float k = dt / m->mass_kg;
     add_velocity(p, (fx * c - fy * s) * k, (fx * s + fy * c) * k);
 
     float w = (float)p->omega;
-    float torque = m->motor_offset_m * (fa.along + fb.along);
+    float torque = dir * m->motor_offset_m * (fa.along + fb.along);
     p->omega += (double)(torque / m->inertia * dt);
     float drag = (m->rolling_resist * m->mass_kg * GRAVITY * m->motor_offset_m
                   + m->windage * w * w) / m->inertia * dt;
@@ -472,7 +474,7 @@ void plant_step(plant_t *p, float throttle_a, float throttle_b, float dt) {
 
 void plant_kick_omega(plant_t *p, float domega) {
     p->omega += (double)domega;
-    float ratio = p->prm.motor_offset_m / p->prm.wheel_radius_m;
+    float ratio = p->prm.spin_dir * p->prm.motor_offset_m / p->prm.wheel_radius_m;
     p->wheel_a += domega * ratio;
     p->wheel_b += domega * ratio;
 }

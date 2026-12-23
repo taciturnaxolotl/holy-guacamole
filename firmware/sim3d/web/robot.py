@@ -53,8 +53,8 @@ def part(name, keep):
 
 groups = {k: trimesh.util.concatenate([part(n, keep) for n, keep in parts.items()])
           for k, parts in LOOK.items()}
-# The CAD's teeth bite spinning clockwise from above, but the robot spins the other
-# way, so its ring goes on the other way up.
+# The CAD's teeth bite clockwise from above, as the real robot spins. The page's
+# robot spins the other way, so its ring goes on the other way up.
 groups["steel"].apply_scale([-1, 1, 1])
 ring = groups["steel"].bounds[:, 2].mean()      # the sim's origin is the ring's middle
 out = {}

@@ -83,6 +83,12 @@ typedef struct {
                                  KV (rpm/V) * pack volts * 2 pi / 60
                                  * wheel radius / r_w */
 
+    /* Which way the motors turn the robot, seen from above: SPIN_CCW or SPIN_CW.
+     * The teeth only bite one way, so it has to suit how the ring is fitted.
+     * With it wrong the robot thinks that it is upside down whenever it is not,
+     * and steers in a mirror. */
+    float spin_dir;
+
     /* No steering while the wheels turn faster than the spin explains by more
      * than this fraction: they are off the floor or spinning on it, and pushing
      * them in turn then only keeps the robot hopping. See app_wheels_step().
@@ -134,6 +140,10 @@ typedef struct {
 } app_config_t;
 
 /* Live operator state, kept out of the tunables struct. */
+/* For spin_dir. */
+#define SPIN_CCW  1.0f
+#define SPIN_CW  -1.0f
+
 typedef struct {
     float heading_trim;   /* rad subtracted from the estimated heading so the
                              operator can align "front"; heading is not
@@ -163,11 +173,11 @@ typedef struct {
 /* Once per control tick, before app_control_tick(): apply the trim stick
  * [-1, 1] and work out which way up the robot is.
  *
- * The motors only push one way, so the robot always spins the same way seen
- * from above. On its back that is backwards in its own frame, so the sign of
+ * The motors only push one way, spin_dir, so the robot always spins the same way
+ * seen from above. On its back that is backwards in its own frame, so the sign of
  * omega says which way up it is. Below FLIP_OMEGA_RADS the last answer stands. */
-void app_state_step(app_state_t *state, const heading_estimate_t *est,
-                    float trim_stick, float dt);
+void app_state_step(app_state_t *state, const app_config_t *cfg,
+                    const heading_estimate_t *est, float trim_stick, float dt);
 
 /* Smoothing of the wheel speeds, and how long steering stays off after the
  * wheels last ran away. Below WHEELS_MIN_OMEGA steering is left alone, or a

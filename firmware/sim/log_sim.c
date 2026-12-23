@@ -60,6 +60,7 @@ bool log_sim_session(const plant_params_t *params, uint64_t seed, bool test_rate
 
     app_config_t cfg;
     app_config_default(&cfg);
+    cfg.spin_dir = prm.spin_dir;
     app_state_t state = {0};
     ekf_t ekf;
     ekf_init(&ekf, 0.0f);
