@@ -690,6 +690,7 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
 addEventListener("blur", () => keys.clear());
+for (const tap of ["touchend", "pointerup", "keydown"]) document.addEventListener(tap, () => sound.wake(), true);
 document.addEventListener("visibilitychange", () => { if (document.hidden && phase === "fight") pause(true); });
 let from = null; const thumb = $("thumb");
 cv.addEventListener("pointerdown", e => {

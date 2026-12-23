@@ -16,42 +16,44 @@ function makeSound() {
     for (let c = 0; c < channels; c++) f(b.getChannelData(c), ctx.sampleRate, n);
     return b;
   };
-  // A collision is a burst of separate knocks a few ms apart. Each is a push of
-  // `soft` ms (longer is duller) that sets the parts it lands on ringing, with
-  // some scraping noise and the thud of a hollow plastic body and the arena.
-  const struck = (ctx, secs, { knocks, spread, soft, ring, scrape, thud }) => fill(ctx, secs, (d, sr, n) => {
-    const push = new Float32Array(n), rub = new Float32Array(n);
-    for (let k = 0, t = 0; k < knocks; k++, t += spread * (.4 + 1.2 * Math.random())) {
-      const loud = k ? (.25 + .5 * Math.random()) * .8 ** k : 1, at = Math.floor(t * sr), long = Math.max(3, soft * (.7 + .6 * Math.random()) * sr / 1000);
-      for (let i = 0; i < long && at + i < n; i++) push[at + i] += loud * Math.sin(Math.PI * i / long) / long * 12;
-      for (let i = 0; i < scrape[1] * 6 * sr && at + i < n; i++) rub[at + i] += loud * (Math.random() * 2 - 1) * Math.exp(-i / sr / scrape[1]);
+  // A collision is a burst of separate knocks a few ms apart. Its shape follows hits
+  // in recorded matches: nearly all noise with no clear note, from the floor's thump
+  // up to a 12 kHz crack, a quick drop and then the arena's slow tail. Solid parts
+  // screwed together don't sing, so the steel only colours it.
+  //   bands  [Hz, loudness, seconds to die away] of the noise    steel  the same for the ring
+  //   thump  [Hz, loudness, seconds] of the floor or wall moving
+  const struck = (ctx, secs, { knocks, spread, crack, bands, steel = [0, 0], thump }) => fill(ctx, secs, (d, sr, n) => {
+    const hits = [];
+    for (let k = 0, t = 0; k < knocks; k++, t += spread * (.3 + 1.4 * Math.random())) hits.push([Math.floor(t * sr), k ? (.2 + .5 * Math.random()) * .85 ** k : 1]);
+    const burst = (last, f) => { for (const [at, loud] of hits) for (let i = 0, m = Math.min(n - at, 7 * last * sr); i < m; i++) f(at + i, loud * Math.exp(-i / sr / last) * (Math.random() * 2 - 1)); };
+    burst(.0009, (i, v) => { d[i] += crack * v; });
+    for (const [hz, loud, last] of bands) {                      // each band about an octave wide
+      const x = new Float32Array(n), w = TAU * hz / sr, a = Math.sin(w) / 1.4, c = -2 * Math.cos(w), top = 1 + a;
+      burst(last, (i, v) => { x[i] += v; });
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0; const g = loud / Math.sqrt(hz / 1000);
+      for (let i = 0; i < n; i++) { const y = (a * (x[i] - x2) - c * y1 - (1 - a) * y2) / top; x2 = x1; x1 = x[i]; y2 = y1; y1 = y; d[i] += g * y; }
     }
-    // Two-pole resonators, one per way the part can vibrate.
-    for (const [hz, loud, last] of ring) {
-      const f = hz * (.96 + .08 * Math.random()), r = Math.exp(-1 / (last * (.7 + .6 * Math.random()) * sr)), c = 2 * r * Math.cos(TAU * f / sr), g = loud * Math.sin(TAU * f / sr) * (.5 + Math.random());
-      let y1 = 0, y2 = 0; for (let i = 0; i < n; i++) { const y = g * push[i] + c * y1 - r * r * y2; y2 = y1; y1 = y; d[i] += y; }
+    // The steel ring's bending notes, each split and smeared by the screws and teeth.
+    for (const hz of RING) for (let k = 0; k < 3; k++) {
+      const f = hz * (.88 + .24 * Math.random()), g = steel[0] * (.3 + Math.random()) / 3, last = steel[1] * (.5 + Math.random()) * 3200 / (hz + 1600), at = TAU * Math.random();
+      if (g) for (const [from, loud] of hits) for (let i = 0, m = Math.min(n - from, 6 * last * sr); i < m; i++) d[from + i] += g * loud * Math.sin(at + TAU * f * i / sr) * Math.exp(-i / sr / last);
     }
-    let low = 0, lower = 0, was = 0; const cut = 1 - Math.exp(-TAU * thud[1] / sr);
-    for (let i = 0; i < n; i++) {
-      const hiss = rub[i] - was; was = rub[i];                                   // leave the lows to the thud
-      low += cut * ((Math.random() * 2 - 1) * Math.exp(-i / sr / thud[2]) - low); lower += cut * (low - lower);
-      d[i] += .6 * push[i] + scrape[0] * hiss + 9 * thud[0] * lower * Math.min(1, i / sr / .002);
-    }
-    let top = 0; for (const v of d) top = Math.max(top, Math.abs(v));
-    for (let i = 0; i < n; i++) d[i] = 1.05 * Math.tanh(1.8 * d[i] / top) * Math.min(1, (n - i) / 400);
+    const [hz, loud, last] = thump;
+    for (let i = 0, a = 0; i < n; i++) { const t = i / sr; a += TAU * hz * (1 + .8 * Math.exp(-t / .012)) / sr; d[i] += loud * Math.sin(a) * Math.exp(-t / last) * Math.min(1, t / .0015); }
+    let most = 0; for (const v of d) most = Math.max(most, Math.abs(v));
+    for (let i = 0; i < n; i++) d[i] = 1.05 * Math.tanh(1.8 * d[i] / most) * Math.min(1, (n - i) / 400);
   });
-  // Bending of our steel ring, 162 mm across and 6 by 4.8 mm, in its own plane and
-  // out of it. Screwed to nylon it dies away within a few hundredths of a second.
-  const RING = [[450, .5], [569, .6], [1270, .8], [1609, 1], [2450, .9], [3085, 1], [3950, .7], [4988, .7], [7320, .4]];
-  const steel = last => RING.map(([hz, a]) => [hz, 2 * a * (hz / 1600) ** .5, last * (3200 / (hz + 2400))]);
-  const shell = last => [[310, .8, last], [520, 1, last * .8], [870, .8, last * .6], [1430, .5, last * .4]];     // a hollow nylon body
+  // Bending of our steel ring, 162 mm across and 6 by 4.8 mm, in its own plane and out of it.
+  const RING = [1270, 1609, 2450, 3085, 3950, 4988, 7320, 9100];
 
   function open(ctx) {
     const out = ctx.createGain(), press = ctx.createDynamicsCompressor(), dry = ctx.createGain(), room = ctx.createConvolver(), wet = ctx.createGain();
     press.threshold.value = -16; press.ratio.value = 6; press.attack.value = .002; press.release.value = .16;
     // An 8 ft plastic box, heard from just outside.
-    room.buffer = fill(ctx, .7, (d, sr, n) => { let l = 0; for (let i = 0; i < n; i++) { l += .35 * (Math.random() * 2 - 1 - l); d[i] = l * Math.exp(-i / sr / .13) * (i < .006 * sr ? 0 : 1); } }, 2);
-    wet.gain.value = .45; dry.connect(press); dry.connect(room).connect(wet).connect(press); press.connect(out).connect(ctx.destination);
+    room.buffer = fill(ctx, .9, (d, sr, n) => {
+      let l = 0; for (let i = 0; i < n; i++) { const t = i / sr; l += (.25 + .5 * Math.exp(-t / .08)) * (Math.random() * 2 - 1 - l); d[i] = t < .005 ? 0 : l * (Math.exp(-t / .12) + 2 * Math.exp(-t / .02)); }
+    }, 2);
+    wet.gain.value = .9; dry.connect(press); dry.connect(room).connect(wet).connect(press); press.connect(out).connect(ctx.destination);
 
     const osc = (type, to) => { const o = ctx.createOscillator(); if (typeof type === "string") o.type = type; else o.setPeriodicWave(type); if (to) o.connect(to); o.start(); return o; };
     const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -94,14 +96,17 @@ function makeSound() {
 
     // Several of each, so that no two hits in a row sound the same.
     const some = make => [0, 1, 2, 3, 4].map(make);
+    const metal = (k, l) => [[260, .6 * k, .7 * l], [600, .7 * k, .6 * l], [1300, .9 * k, .8 * l], [2600, 1.1 * k, l], [5200, 1.2 * k, .8 * l], [9500, 1.1 * k, .5 * l]];
     const bank = {
-      small: some(() => struck(ctx, .2, { knocks: 2, spread: .006, soft: .25, ring: [...steel(.009), ...shell(.006)], scrape: [1, .0015], thud: [.15, 420, .012] })),
-      mid: some(() => struck(ctx, .35, { knocks: 4, spread: .008, soft: .2, ring: [...steel(.016), ...shell(.008)], scrape: [1.6, .003], thud: [.35, 300, .025] })),
-      big: some(() => struck(ctx, .6, { knocks: 6, spread: .01, soft: .15, ring: [...steel(.026), ...shell(.01)], scrape: [2.4, .006], thud: [.7, 220, .045] })),
-      wall: some(() => struck(ctx, .4, { knocks: 2, spread: .012, soft: .6, ring: shell(.01), scrape: [.15, .002], thud: [1.3, 180, .05] })),
-      body: some(() => struck(ctx, .15, { knocks: 2, spread: .007, soft: .5, ring: shell(.006), scrape: [.2, .0015], thud: [.4, 400, .01] })),
-      floor: some(() => struck(ctx, .25, { knocks: 3, spread: .018, soft: .9, ring: shell(.005), scrape: [.08, .002], thud: [1, 260, .025] })),
-      tick: some(() => struck(ctx, .3, { knocks: 1, spread: 0, soft: .4, ring: [[620, 1, .05], [1240, .4, .03], [1870, .3, .02]], scrape: [.05, .002], thud: [.1, 300, .01] })),
+      small: some(() => struck(ctx, .2, { knocks: 2, spread: .004, crack: 1.3, bands: metal(.8, .008), steel: [.07, .012], thump: [150, .14, .02] })),
+      mid: some(() => struck(ctx, .4, { knocks: 4, spread: .006, crack: 1.6, bands: metal(1, .018), steel: [.09, .02], thump: [105, .28, .045] })),
+      big: some(() => struck(ctx, .7, { knocks: 7, spread: .008, crack: 2, bands: metal(1.2, .032), steel: [.11, .03], thump: [82, .42, .07] })),
+      // 6 mm polycarbonate in a frame: a slap, then the sheet flexing.
+      wall: some(() => struck(ctx, .4, { knocks: 3, spread: .005, crack: .9, bands: [[180, .5, .03], [600, .35, .01], [1500, .6, .009], [3200, .7, .007], [6500, .5, .004]], thump: [98, .3, .045] })),
+      body: some(() => struck(ctx, .15, { knocks: 3, spread: .009, crack: .9, bands: [[700, .3, .004], [1800, .7, .006], [4200, .8, .005], [8000, .5, .003]], thump: [210, .2, .01] })),
+      // Nylon and rubber on plywood.
+      floor: some(() => struck(ctx, .25, { knocks: 3, spread: .014, crack: .4, bands: [[220, .45, .014], [650, .3, .007], [1700, .5, .005], [3800, .35, .003]], thump: [118, .26, .028] })),
+      tick: some(() => struck(ctx, .3, { knocks: 1, spread: 0, crack: .3, bands: [[1900, .5, .006]], thump: [880, 1, .03] })),
     };
     return { ctx, out, dry, us, them, bank, spot, gain, last: {} };
   }
@@ -114,13 +119,30 @@ function makeSound() {
     n.connect(g).connect(p).connect(dry); n.start(t);
   };
 
-  let on = true, quietUntil = 0;
+  // An iPhone on silent mutes a page's sound unless the page says it is a player,
+  // like a video. Older iPhones can't be told, so there a silent clip does the same.
+  let clip = null;
+  const loudspeaker = () => {
+    if (navigator.audioSession) { try { navigator.audioSession.type = "playback"; return; } catch { /* use the clip */ } }
+    if (clip || !/iP(hone|ad|od)/.test(navigator.userAgent)) return;
+    const n = 4000, v = new DataView(new ArrayBuffer(44 + n)), text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+    text(0, "RIFF"); v.setUint32(4, 36 + n, true); text(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); text(36, "data"); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    clip = new Audio(URL.createObjectURL(new Blob([v.buffer], { type: "audio/wav" }))); clip.loop = true; clip.play().catch(() => { clip = null; });
+  };
+
+  let on = true, held = false, quietUntil = 0;
   return {
     start(ctx) {
-      if (ear) { ear.ctx.resume(); return; }
-      try { ear = open(ctx || new AudioContext()); } catch (e) { console.warn("No sound:", e); }
+      if (!ctx) loudspeaker();
+      if (ear) { this.wake(); return; }
+      try { ear = open(ctx || new AudioContext()); this.wake(); } catch (e) { console.warn("No sound:", e); }
     },
-    pause(p) { if (ear) p ? ear.ctx.suspend() : ear.ctx.resume(); },
+    // Phones only let sound start from a tap, and stop it again after a call or a
+    // trip to another app, so every tap calls this.
+    wake() { if (ear && !held && ear.ctx.state !== "running") ear.ctx.resume?.().catch(() => {}); },
+    pause(p) { held = p; if (ear) p ? ear.ctx.suspend() : this.wake(); },
     set on(v) { on = v; if (ear) ear.out.gain.setTargetAtTime(v ? .68 : 0, ear.ctx.currentTime, .02); },
     run(s, t = ear?.ctx.currentTime) {
       if (!ear) return;
