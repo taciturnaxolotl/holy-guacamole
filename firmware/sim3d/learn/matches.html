@@ -1,6 +1,6 @@
 <style>
 main{max-width:1480px}
-#top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;margin-top:20px}#top p{margin:0}#top .key{margin:0;flex-wrap:wrap}
+#top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;margin-top:20px}#top p{margin:0}#top button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}#top .key{margin:0;flex-wrap:wrap}
 #stage{position:relative;margin-top:12px}#stage canvas{position:absolute;left:0;top:0;pointer-events:none}
 #tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));grid-auto-flow:dense;gap:10px}
 .tile{position:relative;aspect-ratio:4/3;border:0;padding:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer;border-radius:8px;overflow:hidden}
@@ -14,8 +14,8 @@ main{max-width:1480px}
 .end{top:42%;text-align:center;font-size:22px;font-weight:700}
 @media(max-width:640px){.tile.big{grid-column:auto;grid-row:auto}body{padding:14px}}
 </style>
-<div id="top"><h2>Matches with the newest network</h2><div class="key"><span><i style="background:#fff;outline:1px solid var(--line);height:4px"></i>where the rules steer</span><span><i style="background:#f47230;height:4px"></i>with the network's correction</span></div><p id="which"></p></div>
-<div id="stage"><canvas id="view"></canvas><div id="tiles"></div></div>
+<div id="top"><button id="play" type="button" aria-expanded="false">Play live matches</button><div class="key"><span><i style="background:#fff;outline:1px solid var(--line);height:4px"></i>where the rules steer</span><span><i style="background:#f47230;height:4px"></i>with the network's correction</span></div><p id="which"></p></div>
+<div id="stage" hidden><canvas id="view"></canvas><div id="tiles"></div></div>
 <script src="three.js"></script>
 <script>
 {
@@ -121,7 +121,13 @@ const list = Object.entries(FOES).map(([id, foe]) => {
   };
   return T;
 });
-let W = 0, H = 0;
+let W = 0, H = 0, on = false;
+// Off until asked for: playing them takes a core that the run could use.
+$("play").onclick = () => {
+  on = !on; $("stage").hidden = !on; $("play").textContent = on ? "Stop live matches" : "Play live matches"; $("play").setAttribute("aria-expanded", on);
+  if (on) { for (const T of list) if (T.match) T.t0 += performance.now() - T.paused; $("stage").scrollIntoView({block: "start"}); requestAnimationFrame(loop); }
+  else for (const T of list) T.paused = performance.now();
+};
 function frame(now = performance.now()) {
   const w = tiles.clientWidth, h = tiles.clientHeight, dpr = Math.min(2, devicePixelRatio);
   if (w !== W || h !== H) { W = w; H = h; gl.setPixelRatio(dpr); gl.setSize(w, h); }
@@ -135,6 +141,6 @@ function frame(now = performance.now()) {
   }
 }
 window.dash = {list, frame};
-(function loop(now) { frame(now); requestAnimationFrame(loop); })();
+function loop(now) { if (!on) return; frame(now); requestAnimationFrame(loop); }
 }
 </script>

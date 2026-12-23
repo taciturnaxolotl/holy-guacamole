@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Watch a training run: the newest network's matches, live, above its graphs.
+"""Watch a training run: its graphs, and live matches with the newest network.
 
     python3 sim3d/learn/dashboard.py runs/a      # then open http://localhost:8008
 
 Run from firmware/, beside train.py or after it. It plays its own matches at low
-priority, on --players cores, for a page that is watching. If the run is too old to
+priority, on --players cores, for a page that has them on. If the run is too old to
 write pairs.csv, one of those cores also plays with no page open, to fill the graphs by
 opponent. What it learns goes in study.pkl and study.json, in the run's folder; it
 changes nothing else there.
