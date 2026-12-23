@@ -12,17 +12,18 @@ The top is open: you pour into the gap all the way round the hub, and air leaves
 |---|---|---|
 | `mould_cup.step` | 1 | flat bottom on the bed; sand the bore smooth, layer lines copy onto the tread |
 | `mould_cap.step` | 1 | nut pocket on the bed, plugs up |
+| `mould_washer.step` | 1 | flat side on the bed, spigot up |
 | `mould_stand.step` | 1 | plate on the bed |
 | `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 8 mm between posts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
-**Hardware:** one M4 × 30 socket-head bolt, one M4 nut and one M4 washer.
+**Hardware:** one M3 × 25 or M3 × 30 socket-head bolt and one M3 nut. The printed washer goes under the bolt head: a standard M3 washer is Ø7, the same as the hole in the cup.
 
 Older mould parts and hubs don't fit these.
 
 ## Cast
 1. Clear any strings from under the hoops. Scuff the hub, wipe it with isopropyl alcohol and let it dry. Keep mould release off it.
 2. Put a urethane mould release (Universal Mold Release or Ease Release 200) on the cup and the cap and let it dry for 30 minutes. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
-3. Drop the hub into the cup with the motor side up. The cone on its rim centres it, and its motor face should sit level with where the cup wall flares out. Scrape any first-layer lip off the inside of the hub's rim, then push the cap on: its six plugs drop between the hub's ribs and hold it central. The bolt is meant to be loose in its holes, it only clamps. Put the nut in the cap's pocket and the bolt and washer up from below, and tighten until you can't see light under the cap's edge.
+3. Drop the hub into the cup with the motor side up. The cone on its rim centres it, and its motor face should sit level with where the cup wall flares out. Scrape any first-layer lip off the inside of the hub's rim, then push the cap on: its six plugs drop between the hub's ribs and hold it central. The bolt is meant to be loose in its holes, it only clamps. Put the nut in the cap's pocket. Push the printed washer into the pocket under the cup, spigot first, put the bolt up through it, and tighten until you can't see light under the cap's edge.
 4. Mix 10 mL per wheel (4.7 mL is tread, the rest stays in the cups). Mix for the full 3 minutes, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky.
 5. Pour straight away: fresh VytaFlex 40 is about 2,000 cps, like thin honey, and it thickens through its 30-minute pot life. Go slowly round the gap in a few laps, so no part of it has to flow sideways.
 6. When the hoops are just covered, run a toothpick or wire down between the hoops and the hub all the way round to push rubber under and let air out. Tap the mould on the bench for a minute, then top up to where the wall flares out. Look again after 5 minutes and top up if it has settled.
