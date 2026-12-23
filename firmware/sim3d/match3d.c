@@ -103,7 +103,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     opponent_init(&m->opp, kind);
     if (r) m->opp.top_speed = robots[r].top_speed;
     m->since_contact = m->since_blow = 1.0;
-    m->last_x = -START_X;
+    m->last_x = m->melty_mark_x = -START_X;
     m->foe_mark_x = START_X;
     return true;
 }
@@ -195,12 +195,23 @@ static double luck(unsigned seed, int what) {
     return (double)((x ^ x >> 31) >> 11) * 0x1p-53;
 }
 
+/* How a robot's centre of mass moves. A body's own origin also swings about it. */
+static void moving(const world3d_t *w, int body, int v, mjtNum *out) {
+    const mjtNum *u = w->d->qvel + v, *R = w->d->xmat + 9 * body;
+    mjtNum swing[3];
+    mju_cross(swing, u + 3, w->m->body_ipos + 3 * body);
+    for (int k = 0; k < 3; k++)
+        out[k] = u[k] + R[3 * k] * swing[0] + R[3 * k + 1] * swing[1] + R[3 * k + 2] * swing[2];
+}
+
 /* Blows wear out the part they land on, and shake the electronics. */
 static void wear_parts(match3d_t *m) {
     world3d_t *w = &m->w;
     double *const hurt[] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
                              &w->hurt_foe_wheel[1], &w->hurt_weapon, &w->hurt_melty, &w->hurt_foe };
-    const mjtNum *us = w->d->qvel + w->melty_v, *foe = w->d->qvel + w->foe_v;
+    mjtNum us[3], foe[3];
+    moving(w, w->melty_body, w->melty_v, us);
+    moving(w, w->foe_body, w->foe_v, foe);
     m->since_blow = w->hurt_melty + w->hurt_foe > 1e-3 ? 0.0 : m->since_blow + TICK_S;
     if (m->since_blow < BLOW_GAP_S) {
         for (int k = PART_MOTOR_A; k <= PART_FOE_FRAME; k++) m->blow[k] += *hurt[k];
@@ -263,6 +274,7 @@ static void part(match3d_t *m) {
     m->pins++;
     m->pinned_s = 0.0;
     m->foe_mark_t = match3d_time(m);
+    m->melty_mark_t = match3d_time(m);
 }
 
 static int split(double share, int points, double swing) {
@@ -272,7 +284,8 @@ static int split(double share, int points, double swing) {
 
 /* Each judge sees it a little differently. */
 static void judge(match3d_t *m) {
-    double ours = 0.1, theirs = 0.1;
+    /* Broken parts first, but they see the lesser hits land too. */
+    double ours = 0.1 + m->hurt_melty / 400.0, theirs = 0.1 + m->hurt_foe / 400.0;
     for (int k = 0; k < PART_COUNT; k++)
         *(k <= PART_MOTOR_B || k == PART_FRAME || k == PART_BOARD ? &ours : &theirs) += m->wear[k];
     double damage = theirs / (ours + theirs);
@@ -299,6 +312,14 @@ static void referee(match3d_t *m) {
     double t = match3d_time(m), rpm = fabs(world3d_rpm(w));
 
     m->melty_slow_s = rpm < LYING_RPM ? m->melty_slow_s + TICK_S : 0.0;
+    /* Spinning on the spot is not moving: it has to travel when told to. */
+    if (hypot((double)m->stick_x, (double)m->stick_y) > 0.2) m->melty_wants_s += TICK_S;
+    if (hypot(q[0] - m->melty_mark_x, q[1] - m->melty_mark_y) > 0.1) {
+        m->melty_mark_x = q[0];
+        m->melty_mark_y = q[1];
+        m->melty_mark_t = t;
+        m->melty_wants_s = 0.0;
+    }
     if (fabsf(m->opp.cmd_speed) > 0.2f) m->foe_wants_s += TICK_S;
     if (hypot(f[0] - m->foe_mark_x, f[1] - m->foe_mark_y) > 0.1) {
         m->foe_mark_x = f[0];
@@ -330,7 +351,9 @@ static void referee(match3d_t *m) {
         m->tap_after = 3.0 + 10.5 * fmod(m->cfg.seed * 0.414, 1.0);
     } else if (we_broke) m->end = END_WE_BROKE;
     else if (they_broke) m->end = END_THEY_BROKE;
-    else if (m->melty_slow_s > COUNT_OUT_S) m->end = END_WE_STOPPED;
+    else if (m->melty_slow_s > COUNT_OUT_S ||
+             (t - m->melty_mark_t > COUNT_OUT_S && m->melty_wants_s > 0.8 * COUNT_OUT_S))
+        m->end = END_WE_STOPPED;
     /* Stuck, not waiting: it has been trying to drive. */
     else if (t - m->foe_mark_t > COUNT_OUT_S && m->foe_wants_s > 0.8 * COUNT_OUT_S)
         m->end = END_THEY_STOPPED;
@@ -357,7 +380,9 @@ double match3d_count(const match3d_t *m) {
     if (m->end) return 0.0;
     if (m->dead) return m->dead == 1 ? -(t - m->dead_at) : t - m->dead_at;
     double them = m->foe_wants_s > 0.8 * (t - m->foe_mark_t) ? t - m->foe_mark_t : 0.0;
-    return m->melty_slow_s > them ? -m->melty_slow_s : them;
+    double us = m->melty_wants_s > 0.8 * (t - m->melty_mark_t) ? t - m->melty_mark_t : 0.0;
+    us = fmax(us, m->melty_slow_s);
+    return us > them ? -us : them;
 }
 
 static void count_flips(match3d_t *m) {
@@ -382,6 +407,8 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
         m->last_y = q[1];
     }
     const pilot_out_t *in = hand ? hand : &m->pilot.out;
+    m->stick_x = in->stick_x;
+    m->stick_y = in->stick_y;
     w->motors = !m->end && m->dead != 1;
     world3d_tick(w, in->stick_x, in->stick_y, in->trim);
     m->tick++;

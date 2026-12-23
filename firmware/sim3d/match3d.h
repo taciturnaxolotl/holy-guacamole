@@ -90,7 +90,9 @@ typedef struct {
     double foe_down_s;                  /* lying on its back */
     double foe_tilt_s;                  /* propped up on an edge */
     bool   foe_settling;                /* weapon off until it lies flat */
-    double melty_slow_s, foe_mark_x, foe_mark_y, foe_mark_t, foe_wants_s;
+    double melty_slow_s, melty_mark_x, melty_mark_y, melty_mark_t, melty_wants_s;
+    double foe_mark_x, foe_mark_y, foe_mark_t, foe_wants_s;
+    float  stick_x, stick_y;            /* what guac is being told to do */
     double stunned_until;
     double pinned_s;
     int    pins, flips_melty, flips_foe;
