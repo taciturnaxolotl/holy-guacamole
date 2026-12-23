@@ -16,28 +16,35 @@ function makeSound() {
     for (let c = 0; c < channels; c++) f(b.getChannelData(c), ctx.sampleRate, n);
     return b;
   };
-  // Struck things ring at a few frequencies that are not multiples of each other.
-  // `boom` is the arena's panels answering: noise through a few low, dead modes.
-  const struck = (ctx, secs, { modes, crack, boom, dull }) => fill(ctx, secs, (d, sr, n) => {
-    for (const [hz, loud, last] of modes) {
-      const w = TAU * hz * (1 + .03 * (Math.random() - .5)) / sr, k = Math.exp(-1 / (last * sr)), p = Math.random() * TAU;
-      let a = loud; for (let i = 0; i < n && a > 1e-4; i++, a *= k) d[i] += a * Math.sin(w * i + p);
+  // A collision is a burst of separate knocks a few ms apart. Each is a push of
+  // `soft` ms (longer is duller) that sets the parts it lands on ringing, with
+  // some scraping noise and the thud of a hollow plastic body and the arena.
+  const struck = (ctx, secs, { knocks, spread, soft, ring, scrape, thud }) => fill(ctx, secs, (d, sr, n) => {
+    const push = new Float32Array(n), rub = new Float32Array(n);
+    for (let k = 0, t = 0; k < knocks; k++, t += spread * (.4 + 1.2 * Math.random())) {
+      const loud = k ? (.25 + .5 * Math.random()) * .8 ** k : 1, at = Math.floor(t * sr), long = Math.max(3, soft * (.7 + .6 * Math.random()) * sr / 1000);
+      for (let i = 0; i < long && at + i < n; i++) push[at + i] += loud * Math.sin(Math.PI * i / long) / long * 12;
+      for (let i = 0; i < scrape[1] * 6 * sr && at + i < n; i++) rub[at + i] += loud * (Math.random() * 2 - 1) * Math.exp(-i / sr / scrape[1]);
     }
-    let low = 0; const push = new Float32Array(n);
+    // Two-pole resonators, one per way the part can vibrate.
+    for (const [hz, loud, last] of ring) {
+      const f = hz * (.96 + .08 * Math.random()), r = Math.exp(-1 / (last * (.7 + .6 * Math.random()) * sr)), c = 2 * r * Math.cos(TAU * f / sr), g = loud * Math.sin(TAU * f / sr) * (.5 + Math.random());
+      let y1 = 0, y2 = 0; for (let i = 0; i < n; i++) { const y = g * push[i] + c * y1 - r * r * y2; y2 = y1; y1 = y; d[i] += y; }
+    }
+    let low = 0, lower = 0, was = 0; const cut = 1 - Math.exp(-TAU * thud[1] / sr);
     for (let i = 0; i < n; i++) {
-      const t = i / sr, r = Math.random() * 2 - 1; low += dull * (r - low);
-      d[i] += crack[0] * low * Math.exp(-t / crack[1]); push[i] = r * Math.exp(-t / .004);
-    }
-    for (const hz of [1, 1.62, 2.31, 3.4].map(m => m * boom[1] * (.92 + .16 * Math.random()))) {
-      const r = Math.exp(-1 / (boom[2] * sr)), c = 2 * r * Math.cos(TAU * hz / sr); let y1 = 0, y2 = 0;
-      for (let i = 0; i < n; i++) { const y = push[i] + c * y1 - r * r * y2; y2 = y1; y1 = y; d[i] += .035 * boom[0] * y * hz / 150; }
+      const hiss = rub[i] - was; was = rub[i];                                   // leave the lows to the thud
+      low += cut * ((Math.random() * 2 - 1) * Math.exp(-i / sr / thud[2]) - low); lower += cut * (low - lower);
+      d[i] += .6 * push[i] + scrape[0] * hiss + 9 * thud[0] * lower * Math.min(1, i / sr / .002);
     }
     let top = 0; for (const v of d) top = Math.max(top, Math.abs(v));
-    for (let i = 0; i < n; i++) d[i] = Math.tanh(2.2 * d[i] / top) * Math.min(1, (n - i) / 400);
+    for (let i = 0; i < n; i++) d[i] = 1.05 * Math.tanh(1.8 * d[i] / top) * Math.min(1, (n - i) / 400);
   });
-  const some = (n, lo, hi, loud, last) => Array.from({ length: n }, () => {
-    const hz = lo * (hi / lo) ** Math.random(); return [hz, loud * (.4 + .6 * Math.random()), last * (lo / hz) ** .4 * (.5 + Math.random())];
-  });
+  // Bending of our steel ring, 162 mm across and 6 by 4.8 mm, in its own plane and
+  // out of it. Screwed to nylon it dies away within a few hundredths of a second.
+  const RING = [[450, .5], [569, .6], [1270, .8], [1609, 1], [2450, .9], [3085, 1], [3950, .7], [4988, .7], [7320, .4]];
+  const steel = last => RING.map(([hz, a]) => [hz, 2 * a * (hz / 1600) ** .5, last * (3200 / (hz + 2400))]);
+  const shell = last => [[310, .8, last], [520, 1, last * .8], [870, .8, last * .6], [1430, .5, last * .4]];     // a hollow nylon body
 
   function open(ctx) {
     const out = ctx.createGain(), press = ctx.createDynamicsCompressor(), dry = ctx.createGain(), room = ctx.createConvolver(), wet = ctx.createGain();
@@ -85,25 +92,25 @@ function makeSound() {
     them.driveLevel = gain(0, them.pan); them.gear = band("bandpass", 1900, .7, them.driveLevel); them.drive = osc("sawtooth", gain(.5, them.gear)); wander(gain(60, them.drive.detune));
     them.grit = gain(.6, them.gear); air(them.grit);
 
-    // Three of each, so that no two hits in a row sound the same.
-    const three = make => [0, 1, 2].map(make);
+    // Several of each, so that no two hits in a row sound the same.
+    const some = make => [0, 1, 2, 3, 4].map(make);
     const bank = {
-      small: three(() => struck(ctx, .25, { modes: some(8, 2200, 9000, .35, .02), crack: [1.3, .005], boom: [.1, 210, .02], dull: .9 })),
-      mid: three(() => struck(ctx, .5, { modes: some(11, 1700, 8200, .32, .045), crack: [2.2, .009], boom: [.17, 150, .035], dull: .85 })),
-      big: three(() => struck(ctx, .8, { modes: some(13, 1200, 7600, .3, .08), crack: [3, .016], boom: [.2, 105, .06], dull: .8 })),
-      wall: three(() => struck(ctx, .45, { modes: some(4, 900, 3000, .15, .012), crack: [.9, .004], boom: [1.4, 120, .05], dull: .5 })),
-      body: three(() => struck(ctx, .18, { modes: some(6, 700, 3600, .3, .012), crack: [1, .004], boom: [.8, 240, .015], dull: .6 })),
-      floor: three(() => struck(ctx, .3, { modes: some(3, 500, 1500, .2, .012), crack: [.6, .004], boom: [2, 140, .028], dull: .35 })),
-      tick: three(() => struck(ctx, .3, { modes: [[620, .8, .05], [1240, .3, .03], [1870, .2, .02]], crack: [.4, .004], boom: [.3, 210, .03], dull: .6 })),
+      small: some(() => struck(ctx, .2, { knocks: 2, spread: .006, soft: .25, ring: [...steel(.009), ...shell(.006)], scrape: [1, .0015], thud: [.15, 420, .012] })),
+      mid: some(() => struck(ctx, .35, { knocks: 4, spread: .008, soft: .2, ring: [...steel(.016), ...shell(.008)], scrape: [1.6, .003], thud: [.35, 300, .025] })),
+      big: some(() => struck(ctx, .6, { knocks: 6, spread: .01, soft: .15, ring: [...steel(.026), ...shell(.01)], scrape: [2.4, .006], thud: [.7, 220, .045] })),
+      wall: some(() => struck(ctx, .4, { knocks: 2, spread: .012, soft: .6, ring: shell(.01), scrape: [.15, .002], thud: [1.3, 180, .05] })),
+      body: some(() => struck(ctx, .15, { knocks: 2, spread: .007, soft: .5, ring: shell(.006), scrape: [.2, .0015], thud: [.4, 400, .01] })),
+      floor: some(() => struck(ctx, .25, { knocks: 3, spread: .018, soft: .9, ring: shell(.005), scrape: [.08, .002], thud: [1, 260, .025] })),
+      tick: some(() => struck(ctx, .3, { knocks: 1, spread: 0, soft: .4, ring: [[620, 1, .05], [1240, .4, .03], [1870, .3, .02]], scrape: [.05, .002], thud: [.1, 300, .01] })),
     };
     return { ctx, out, dry, us, them, bank, spot, gain, last: {} };
   }
 
   const play = (name, loud, x = 0, pitch = 1, t = ear.ctx.currentTime) => {
     const { ctx, bank, dry, last } = ear;
-    const k = last[name] = ((last[name] ?? -1) + 1 + Math.floor(Math.random() * 2)) % 3;
+    const k = last[name] = ((last[name] ?? -1) + 1 + Math.floor(Math.random() * 3)) % bank[name].length;
     const n = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner();
-    n.buffer = bank[name][k]; n.playbackRate.value = pitch * (.93 + .14 * Math.random()); g.gain.value = loud; p.pan.value = clamp(x * .55, -.8, .8);
+    n.buffer = bank[name][k]; n.playbackRate.value = pitch * (.96 + .08 * Math.random()); g.gain.value = loud; p.pan.value = clamp(x * .55, -.8, .8);
     n.connect(g).connect(p).connect(dry); n.start(t);
   };
 
@@ -139,10 +146,9 @@ function makeSound() {
     hit(j, x = 0, t) {
       if (!ear) return;
       const size = j < 5 ? "small" : j < 16 ? "mid" : "big";
-      play(size, clamp(.6 + j * .04, .6, 1.8), x, 1, t);
-      if (j >= 10) play("wall", .35, x, 1, (t ?? ear.ctx.currentTime) + .02);         // and the box answers
-      if (j >= 8) quietUntil = (t ?? ear.ctx.currentTime) + .12 + Math.min(.25, j * .008);      // the hit first, then the motors
-      if (j >= 12) for (let i = 0; i < 4; i++) play("small", .1 + .1 * Math.random(), x + Math.random() - .5, 1.2 + Math.random(), (t ?? ear.ctx.currentTime) + .15 + .5 * Math.random());   // bits landing
+      play(size, clamp(.75 + j * .045, .75, 2), x, 1, t);
+      if (j >= 8) quietUntil = (t ?? ear.ctx.currentTime) + .08 + Math.min(.2, j * .006);      // the hit first, then the motors
+      if (j >= 12) for (let i = 0; i < 3; i++) play("body", .05 + .06 * Math.random(), x + Math.random() - .5, 1.1 + .3 * Math.random(), (t ?? ear.ctx.currentTime) + .25 + .5 * Math.random());   // bits landing
     },
     knock(kind, dv, x = 0, t) { if (ear) play(kind, clamp(dv * (kind === "wall" ? .3 : .2), .06, 1.2), x, 1, t); },
     tick(last = false, t) { if (ear) play("tick", last ? .9 : .55, 0, last ? 1.5 : 1, t); },
