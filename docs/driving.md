@@ -393,8 +393,9 @@ models; the seeds, judging and driver settings differ. New matches, seeds 9000 t
 Sixteen matches a row is too few to compare opponents or settings. The other three, on
 the same seeds but where tap-outs and counts end a match for good: rammer 16 of 16, DDT 0,
 made-up wedge 0. DDT's blade passes under our frame and into the wheels, so motors and
-electronics go first. In one match a single contact with it did 390 J, more than the
-139 J its blade stores, so its results are the least certain.
+electronics go first. The bar, Viper
+bar, Helix and DDT were rerun after a fix to how cuts are counted: 12, 10, 6 and 0 wins.
+The rest of the table is from before it.
 
 About 40% of the wear on our electronics came from walls, floor and roof, which used to
 do none.
