@@ -92,5 +92,7 @@ adds to the steering from each place around the opponent, and where the damage i
 done. Wins come from the matches train.py plays both ways to compare, in `pairs.csv`.
 Runs from before it wrote that keep one core at low priority playing instead.
 
+`--beside` with an older run's folder draws both runs on the same graphs.
+
 While a run is going, build into another folder (`-B build-watch`, then `--build
 build-watch`): replacing the library it has loaded could crash it.

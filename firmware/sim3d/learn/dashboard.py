@@ -172,6 +172,7 @@ def performer(build, actor, robot, want, stage, always):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("run", help="the folder train.py is writing")
+    a.add_argument("--beside", metavar="RUN", help="an older run's folder, to draw on the same graphs")
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--players", type=int, default=1, help="cores to play on")
     a.add_argument("--port", type=int, default=8008)
@@ -188,16 +189,25 @@ def main():
         ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat),
                                                          want, stage, k == 0)).start()
     ready, asked, lock, study = {}, set(), threading.Lock(), Study(folder, names)
+    beside = Study(Path(args.beside), names) if args.beside else None
+
+    def data():
+        others = [train.numbers(beside.folder) | {"name": beside.folder.name}] if beside else []
+        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others}
+
+    def keep_up():
+        while True:             # train.py adds to pairs.csv all the time
+            for s in (study, beside):
+                if s and (s.folder / "pairs.csv").exists():
+                    with lock:
+                        s.save()
+            time.sleep(20)
 
     def collect():
         while True:
-            try:
-                name, head, frames, note = stage.get(timeout=20)
-            except queue.Empty:
-                if (folder / "pairs.csv").exists():     # train.py adds to it all the time
-                    study.save()
-                continue
-            study.add(*note)
+            name, head, frames, note = stage.get()
+            with lock:
+                study.add(*note)
             if name is None:
                 continue
             with lock:
@@ -205,6 +215,7 @@ def main():
                 asked.discard(name)
 
     threading.Thread(target=collect, daemon=True).start()
+    threading.Thread(target=keep_up, daemon=True).start()
 
     def take(name):
         """The match waiting for this opponent, if any. Asks for the next one."""
@@ -232,12 +243,12 @@ def main():
         def do_GET(self):
             path = self.path.split("?")[0]
             if path == "/":
-                data = json.dumps(train.numbers(folder) | {"live": running(folder), "served": True})
-                page = (train.HERE / "graphs.html").read_text().replace("/*DATA*/null", data)
+                first = json.dumps(data() | {"served": True})
+                page = (train.HERE / "graphs.html").read_text().replace("/*DATA*/null", first)
                 page = page.replace("<!--MATCHES-->", (train.HERE / "matches.html").read_text())
                 self.answer(page.replace("/*FOES*/null", foes).encode(), "text/html; charset=utf-8")
             elif path == "/data.json":
-                self.answer(json.dumps(train.numbers(folder) | {"live": running(folder)}).encode(), "application/json")
+                self.answer(json.dumps(data()).encode(), "application/json")
             elif path == "/three.js":
                 self.answer(THREE.read_bytes(), "text/javascript")
             elif path.startswith("/match/") and path[7:] in names:

@@ -31,9 +31,9 @@ const hover = (e, lines) => {
 };
 const called = id => ({ddt: "DDT", forked_vert: "Forked spinner", vertical: "Vertical spinner", bar: "Horizontal bar"})[id] || (id[0].toUpperCase() + id.slice(1)).replace("_", " ");
 function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); html(s, "h2", title); html(s, "p", note); return s; }
-function byFoe({foes, edges, count}) {
+function byFoe({foes, edges, count}, of) {
   if (count.length < 2) return;
-  const FEW = 5, sec = card("Matches won by opponent", `Blue wins more than the rules do, red fewer. Expect noise: 15 matches are only good to about 25 points either way, 60 to about 12. Point at a cell for its count. Cells with under ${FEW} are blank.`, true);
+  const FEW = 5, sec = card("Matches won by opponent" + of, `Blue wins more than the rules do, red fewer. Expect noise: 15 matches are only good to about 25 points either way, 60 to about 12. Point at a cell for its count. Cells with under ${FEW} are blank.`, true);
   const scroll = html(sec, "div", null, "scroll"), t = html(scroll, "table", null, "cells"), top = html(t, "tr");
   t.style.minWidth = 180 + 52 * count.length + "px";
   html(top, "th", "Opponent"); html(top, "th", "rules"); count.slice(1).forEach((_, k) => html(top, "th", ms(edges[k]) + "+"));
@@ -48,9 +48,9 @@ function byFoe({foes, edges, count}) {
   };
   foes.forEach((f, i) => line(called(f), [i])); line("All", foes.map((_, i) => i));
 }
-function arena({done, taken, half}) {
+function arena({done, taken, half}, of) {
   const all = m => m.flat().reduce((a, b) => a + b, 0); if (!all(done) && !all(taken)) return;
-  const sec = card("Where the damage happens", "The arena from above, by where guac was. Stronger color is a bigger share. Recent matches."), pair = html(sec, "div", null, "pair"); sec.className = "two";
+  const sec = card("Where the damage happens" + of, "The arena from above, by where guac was. Stronger color is a bigger share. Recent matches."), pair = html(sec, "div", null, "pair"); sec.className = "two";
   for (const [m, name, c] of [[done, "Done by guac", "var(--s1)"], [taken, "Taken by guac", "var(--s2)"]]) {
     const f = html(pair, "figure"), svg = el(f, "svg", {viewBox: "0 0 200 200", role: "img", "aria-label": name}), n = m.length, total = all(m) || 1, most = Math.max(...m.flat()) || 1, s = 200 / n;
     html(f, "figcaption", name);
@@ -60,9 +60,9 @@ function arena({done, taken, half}) {
     }));
   }
 }
-function learned({steer, reach}) {
+function learned({steer, reach}, of) {
   const [n, rx, ry, bx, by] = steer, ok = n.flat().filter(v => v >= 15).length; if (!ok) return;
-  const sec = card("What it has learned", "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Recent matches.");
+  const sec = card("What it has learned" + of, "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Recent matches.");
   const add = (x, y) => [bx[y][x] - rx[y][x], by[y][x] - ry[y][x]], sizes = n.flatMap((r, y) => r.map((v, x) => v < 15 ? 0 : Math.hypot(...add(x, y)))), up = 1 / Math.max(.05, ...sizes);
   const k = html(sec, "div", null, "key"); for (const [c, t] of [["var(--soft)", "where the rules steer"], ["var(--s2)", `what the network adds, drawn ${up.toFixed(0)} times as long`]]) { const d = html(k, "span"); html(d, "i").style.background = c; d.append(t); }
   const S = 360, N = n.length, s = S / N, svg = el(sec, "svg", {viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Average steering around the opponent", style: "max-width:460px;margin-inline:auto"});
@@ -81,10 +81,16 @@ function learned({steer, reach}) {
   }
   const m = S / 2, b = S / (2 * reach) * .05; el(svg, "path", {d: `M${m - b} ${m + b}V${m - b}L${m} ${m - 2 * b}L${m + b} ${m - b}V${m + b}Z`, fill: "var(--ink)", "pointer-events": "none"});
 }
-function show({rows, tests, live, study}) {
+function show({rows, tests, live, study, name, others = []}) {
+// Older runs to compare with come first, and each run keeps its color.
+const runs = [...others, {name, rows, tests, study}], many = runs.length > 1, colors = ["var(--s1)", "var(--s2)"];
+const of = r => many ? `: ${r.name}` : "";
+const lines = (pick, s) => many ? [runs.flatMap((r, i) => pick(r).map(d => ({moments: d.moments, ["v" + i]: d[s.k], ["e" + i]: d[s.e]}))).sort((a, b) => a.moments - b.moments),
+  runs.map((r, i) => ({k: "v" + i, e: s.e && "e" + i, n: r.name, c: colors[i]}))] : [pick(runs[0]), [{c: colors[0], ...s}]];
+const paced = r => r.rows.map((d, i) => { const p = r.rows[i - 5], h = p && d.hours - p.hours; return h > 0 ? {moments: d.moments, play: (d.moments - p.moments) / h, learn: (d.updates - p.updates) / h} : {moments: d.moments}; });
 grid.replaceChildren(); document.getElementById("table").replaceChildren(); tip.style.display = "none";
 const last = rows[rows.length - 1];
-document.getElementById("now").textContent = last ? `${last.hours.toFixed(1)} h, ${ms(last.moments)} moments of match played, ${ms(last.updates)} learning steps` + (live ? ". Updates by itself." : "") : "Playing the first matches.";
+document.getElementById("now").textContent = many ? runs.map(r => { const l = r.rows[r.rows.length - 1]; return l ? `${r.name}: ${l.hours.toFixed(1)} h, ${ms(l.moments)} moments, ${ms(l.updates)} learning steps` : `${r.name}: playing its first matches`; }).join(". ") + (live ? ". Updates by itself." : "") : last ? `${last.hours.toFixed(1)} h, ${ms(last.moments)} moments of match played, ${ms(last.updates)} learning steps` + (live ? ". Updates by itself." : "") : "Playing the first matches.";
 function ticks(lo, hi) {
   const raw = (hi - lo) / 6, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw), out = [];
   for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + s * 1e-6; v += s) out.push(Math.abs(v) < s / 1e6 ? 0 : v);
@@ -123,19 +129,20 @@ function chart(title, note, data, series, o = {}) {
 }
 const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
 const both = "Same matches played by each. Above zero beats the rules. Bars are 95% ranges.";
-chart("Tested against the rules", both, tests, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1, dots: 1});
-chart("Ahead of the rules", "Paired matches during training, last 300 pairs, no practice noise. Shading is the 95% range.", rows, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1});
-if (study) byFoe(study);
-chart("Practice matches won", "Last 300, with random noise added to try new things. Lower with --focus, which picks harder opponents.", rows, [{k: "won", e: "won_range", n: "won", c: blue}], {f: pc});
-chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
-chart("How much it changes the driving", "Average correction. 0 is the rules, 1 is full stick.", rows, [{k: "size", n: "correction", c: blue}], {floor: 1});
-chart("Prediction error", "How wrong it is about what comes next. Should fall, then hold.", rows.slice(1), [{k: "critic", n: "error", c: blue}], {floor: 1});
+const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, line), o);
+plot("Tested against the rules", both, r => r.tests, {k: "lead", e: "range", n: "more matches won than the rules"}, {zero: 0, f: pc, wide: 1, dots: 1});
+plot("Ahead of the rules", "Paired matches during training, last 300 pairs, no practice noise. Shading is the 95% range.", r => r.rows, {k: "lead", e: "range", n: "more matches won than the rules"}, {zero: 0, f: pc, wide: 1});
+for (const r of runs) if (r.study) byFoe(r.study, of(r));
+plot("Practice matches won", "Last 300, with random noise added to try new things. Lower with --focus, which picks harder opponents.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
+if (many) plot("Damage per practice match, J", "Dealt less taken.", r => r.rows.map(d => ({moments: d.moments, net: d.dealt - d.taken})), {k: "net"}, {zero: 0});
+else chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
+plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
+plot("Prediction error", "How wrong it is about what comes next. Should fall, then hold." + (many ? " Runs that score differently can't be compared here." : ""), r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1});
 const t = document.getElementById("table"), cols = [...new Set(rows.flatMap(Object.keys))];
 // Over about five minutes. It dips where a run was stopped and carried on.
-const pace = rows.map((r, i) => { const p = rows[i - 5], h = p && r.hours - p.hours; return h > 0 ? {moments: r.moments, play: (r.moments - p.moments) / h, learn: (r.updates - p.updates) / h} : r; });
-chart("Playing speed", "Moments of match an hour.", pace, [{k: "play", n: "moments an hour", c: blue}], {f: ms, floor: 1});
-chart("Learning speed", "Learning steps an hour. The aim is one for each moment played.", pace, [{k: "learn", n: "steps an hour", c: blue}], {f: ms, floor: 1});
-if (study) { learned(study); arena(study); }
+plot("Playing speed", "Moments of match an hour.", paced, {k: "play", n: "moments an hour"}, {f: ms, floor: 1});
+plot("Learning speed", "Learning steps an hour. The aim is one for each moment played.", paced, {k: "learn", n: "steps an hour"}, {f: ms, floor: 1});
+for (const r of runs) if (r.study) { learned(r.study, of(r)); arena(r.study, of(r)); }
 const h = html(t, "tr"); cols.forEach(c => html(h, "th", c));
 rows.forEach(r => { const q = html(t, "tr"); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); });
 }
