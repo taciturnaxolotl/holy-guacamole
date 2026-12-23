@@ -360,6 +360,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
     double wheels = 0.5 * (fabs(d->qvel[w->wheel_v[0]]) + fabs(d->qvel[w->wheel_v[1]]));
     app_wheels_step(&w->state, &w->cfg, &w->est, (float)wheels * RAD_S_TO_RPM, (float)TICK_S);
+    app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {

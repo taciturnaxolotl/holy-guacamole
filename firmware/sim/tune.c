@@ -32,15 +32,12 @@ static const opponent_kind_t pool[] = {
 #define POOL ((int)(sizeof pool / sizeof pool[0]))
 
 static const float lowest[BRAIN_TUNINGS] = {
-    800, 1500, 500, 1800, .3f, 0, -.5f, .3f, .2f, .1f, .6f, .3f, .2f, -.5f, 0, 0, 0, .2f
+    800, 1500, 500, 1800, .3f, 0, -.5f, .3f, .2f, .1f, .6f, .3f, .2f, -.5f, 0, 0, 0, .2f,
+    0, .1f
 };
 static const float highest[BRAIN_TUNINGS] = {
-    2600, 3500, 2500, 4200, 1.2f, 1, 1.5f, 1, 1, 1, 2.6f, 1.3f, 1, .8f, 6, 1, 1, 1
-};
-static const char *const names[BRAIN_TUNINGS] = {
-    "slow_rpm", "ready_rpm", "finish_rpm", "trade_rpm", "evade_range", "evade_stick",
-    "evade_out", "cross_stick", "strike_range", "strike_stick", "open_angle",
-    "step_range", "step_stick", "step_in", "patience_s", "centre_stick", "circle", "press_stick"
+    2600, 3500, 2500, 4200, 1.2f, 1, 1.5f, 1, 1, 1, 2.6f, 1.3f, 1, .8f, 6, 1, 1, 1,
+    2600, .7f
 };
 
 static match_t m;
@@ -170,6 +167,6 @@ int main(int argc, char **argv) {
         printf("\n");
     }
     for (int k = 0; k < BRAIN_TUNINGS; k++)
-        printf("    .%s = %.3gf,\n", names[k], (double)centre[k]);
+        printf("    .%s = %.3gf,\n", brain_tuning_names[k], (double)centre[k]);
     return 0;
 }

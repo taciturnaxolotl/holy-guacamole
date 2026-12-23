@@ -8,6 +8,7 @@
 #define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
+#define OPP_DELAY_S 0.22f     /* the other driver's reaction time */
 
 /* The weapons of foes/<name>.xml. */
 static const struct {
@@ -15,11 +16,11 @@ static const struct {
     double full, torque;      /* rad/s, N m */
     bool   stuck_over;        /* cannot drive on its back */
 } foes[OPP_KIND_COUNT] = {
-    [OPP_RAMMER]  = { "rammer",     0.0, 0.0 },
+    [OPP_RAMMER]  = { "rammer",     0.0, 0.0, false },
     [OPP_VERT]    = { "vertical", 1257.0, 0.08, true },
-    [OPP_WEDGE]   = { "wedge",      0.0, 0.0 },
-    [OPP_BAR]     = { "bar",       838.0, 0.08 },
-    [OPP_DRUM]    = { "drum",     1675.0, 0.05 },
+    [OPP_WEDGE]   = { "wedge",      0.0, 0.0, false },
+    [OPP_BAR]     = { "bar",       838.0, 0.08, false },
+    [OPP_DRUM]    = { "drum",     1675.0, 0.05, false },
 };
 
 const char *match3d_foe_name(opponent_kind_t k) { return foes[k].name; }
@@ -37,7 +38,8 @@ bool match3d_won(end_t e) {
 void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0,
                              .tyre_mu = 1.0, .tread = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .wheel_inertia = 1.0,
-                             .battery_a = 5.0, .steer_slip_max = 0.2, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1 };
+                             .battery_a = 5.0, .steer_slip_max = 0.2, .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
+                             .tune = brain_tuning_default };
 }
 
 double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
@@ -57,6 +59,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     if (c->wheel_inertia != 1.0) world3d_wheel_inertia(w, c->wheel_inertia);
     w->battery_limit_a = (float)c->battery_a;
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
+    w->cfg.hold_below = (float)c->hold_below;
+    w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = foes[c->opponent].full;
     w->weapon_torque = foes[c->opponent].torque;
     for (int k = 0; k < 2; k++) w->m->pair_solref[mjNREF * k] /= sqrt(c->tread);
@@ -67,9 +71,11 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     world3d_place(w, -START_X, 0.0, 0.0, 6.2831853 * fmod(c->seed * 0.618, 1.0), false);
 
     driver_t driver;
-    driver_default(&driver);
+    if (c->beginner) driver_beginner(&driver);
+    else driver_default(&driver);
     driver.camera.on = c->camera;
     pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
+    m->pilot.brain.tune = c->tune;
     opponent_init(&m->opp, c->opponent);
     m->since_contact = 1.0;
     m->last_x = -START_X;
@@ -105,7 +111,7 @@ static void drivers(match3d_t *m) {
         .led_error = w->led_error,
     };
     pilot_step(&m->pilot, &s, (float)1.22);
-    const sight_t *late = pilot_delayed(&m->pilot, m->pilot.driver.delay_s);
+    const sight_t *late = pilot_delayed(&m->pilot, OPP_DELAY_S);
     opponent_steer(o, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM, 1.22f);
     /* On its back it switches the weapon off, which otherwise throws it about.
      * Some real ones use that to get up again; this one does not. */
@@ -199,7 +205,7 @@ static void count_flips(match3d_t *m) {
     }
 }
 
-void match3d_step(match3d_t *m) {
+void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     world3d_t *w = &m->w;
     if (m->tick % PILOT_TICKS == 0) {
         drivers(m);
@@ -208,7 +214,7 @@ void match3d_step(match3d_t *m) {
         m->last_x = q[0];
         m->last_y = q[1];
     }
-    const pilot_out_t *in = &m->pilot.out;
+    const pilot_out_t *in = hand ? hand : &m->pilot.out;
     world3d_tick(w, in->stick_x, in->stick_y, in->trim);
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));

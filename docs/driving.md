@@ -78,7 +78,8 @@ before it has spun up.
   full stick, easing off for the last half metre.
 - **Slip** aside from a charge at a dangerous front.
 - **Wait** a couple of seconds for them to come, then **circle** round them.
-- Against a horizontal bar, press straight in on a light stick.
+- Against a horizontal bar, press straight in on a light stick, but let the spin
+  come back first when it is below 2,400 rpm.
 
 Its numbers were tuned by a cross-entropy search (`sim/tune.c`): try many random
 settings, keep the best fifth, search closer round those. The bar rule was set
@@ -93,6 +94,9 @@ that the tuning never saw, both robots starting from rest:
 | Horizontal bar | 33% / 40% | 80% / 73% | 93% / 93% |
 | Drum, careful driver | 3% / 3% | 86% / 76% | 100% / 93% |
 | **Average** | **31% / 29%** | **82% / 75%** | **96% / 90%** |
+
+The driver has since learnt to wait for its spin against a bar and to keep further
+off walls, tuned in 3D (below). That helps a little here too.
 
 With 30 fights, differences under about 20 points in one cell are noise.
 **Tyre grip matters far more than tactics.** Grip sets how fast the robot spins
@@ -290,6 +294,45 @@ To try the steering cut on the robot: log both motors' rpm and the spin with it
 off. The wheels should turn 2.74 times per turn of the body when gripping. Set
 `wheel_per_body` to what you see, then `steer_slip_max` to 0.2.
 
+**Assists for a person driving.** These need nothing the board doesn't have. The
+simulated driver here is clumsy: full stick straight at where the opponent was
+0.35 s ago, and it trims only when the light is well off. 90 matches each, 30
+against each of the drum, vertical spinner and bar, with the faster settings
+`step=1e-4 contact=5e-4`:
+
+| Assist | Matches won |
+|---|---|
+| None | 28 of 90 |
+| Steering cut | 81 of 90 |
+| Steering cut, and no steering until spun back up | 85 of 90 |
+
+- **The steering cut is the one that matters.** It helps a clumsy driver far more
+  than the all-in-one driver, which already eases off by itself.
+- **Holding the steering until it has spun up** (`hold_below`, `hold_until` in
+  `app_config_t`) adds little: its lead of 4 is within what chance could give, and
+  in two smaller batches it gained 3 wins of 20 and lost 1 of 20. It is off in the
+  firmware. It lets go after 3 s, so a robot that cannot spin up can still move.
+- **Not worth a sensor yet.** Pointing the stick at the opponent, as an infrared
+  sensor might allow, and a heading that never drifts made no clear difference in
+  20 matches each.
+
+**Ricochets.** From 3,500 rpm, touching a wall gently throws the robot off at 7
+to 8 m/s, against roughly 0.4 m/s driving, and 5 to 6 m/s from 2,500 rpm. It
+leaves 25° to 36° round from straight out, counter-clockwise seen from above,
+whatever way it came in. That angle comes from the wall's friction, which is a guess.
+It costs 1,300 to 1,900 rpm.
+
+Bouncing off a wall at a spinning opponent that stands still got there in 0.3 to
+0.5 s instead of 1.0 to 1.75, but hit it 8 to 11 times in 16 instead of 14 to 16,
+for 2 to 11 J instead of 12 to 14. In whole matches it changed nothing, so the
+driver does not use it. Keep off the walls: they take the spin that hits need.
+
+**The arena** is 8 x 8 ft with walls 4 ft high, as at
+[one Michigan event](https://www.robotcombatevents.com/events/10822).
+[Motown Bot Showdown](https://www.robotcombatevents.com/events/10793) lists 8 x 8 ft
+with a wood floor. That Michigan arena also has a pit that opens for the last 45 s,
+which neither sim has.
+
 **Hits.** A vertical spinner (25 J) drives in at 2 m/s, 40 runs each, followed
 for two seconds:
 
@@ -339,7 +382,7 @@ what the robot does.
 
 Guesses: contact hardness and bounce, tread stiffness and grip, the opponent's
 shape, and the 150 J. Weapon teeth pass through the floor and walls, where a
-plain disc rides instead. The arena has a roof at 0.6 m.
+plain disc rides instead. The arena has a roof at 1.2 m.
 
 ## Not in the model
 
@@ -363,7 +406,8 @@ cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
 build-sim3d/run3d check
 build-sim3d/run3d hit 3500 1 40
 build-sim3d/fights3d run 8 opponent=drum tactic=13
-python3 sim3d/build_replay.py build-sim3d build-web/replay-3d.html
+sim3d/web/build.sh build-web/live3d        # the live match, inside nix develop .#web
+python3 sim3d/build_replay.py build-sim3d build-web/live3d build-web/matches-3d.html
 ```
 
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents. To drive the fight from other code, fill in a

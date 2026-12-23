@@ -90,6 +90,15 @@ typedef struct {
     float steer_slip_max;
     float wheel_per_body;     /* wheel turns per body turn: r_w / wheel radius */
 
+    /* No steering after a hit until the robot has spun back up, whatever the
+     * stick says: steering then drags the spin-up out. Fractions of the no-load
+     * spin at the present throttle, so it scales with the speed switch. It
+     * starts below hold_below, ends above hold_until, and gives up after
+     * HOLD_MAX_S so that a robot that cannot spin up can still try to move.
+     * hold_below = 0 turns it off. */
+    float hold_below;
+    float hold_until;
+
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */
     float rpm_med;            /* SPEED_MED target RPM */
@@ -111,6 +120,8 @@ typedef struct {
     float wheel_excess;   /* how much faster the wheels turn than the spin
                              explains, as a fraction, smoothed */
     float no_steer_s;     /* s until steering comes back */
+    bool  holding;        /* no steering until it has spun up: see hold_below */
+    float held_s;         /* s that has lasted; HOLD_MAX_S once given up */
 } app_state_t;
 
 /* How fast the trim stick moves the heading reference, rad/s at full stick. */
@@ -142,6 +153,14 @@ void app_state_step(app_state_t *state, const heading_estimate_t *est,
  * has gone quiet, which leaves steering on. */
 void app_wheels_step(app_state_t *state, const app_config_t *cfg,
                      const heading_estimate_t *est, float wheel_rpm, float dt);
+
+/* How long to wait for the spin to come back before steering anyway. */
+#define HOLD_MAX_S 3.0f
+
+/* Once per control tick, before app_control_tick(): decide whether to hold the
+ * steering until the robot has spun up. See hold_below. */
+void app_hold_step(app_state_t *state, const app_config_t *cfg,
+                   const app_command_t *cmd, const heading_estimate_t *est, float dt);
 
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call

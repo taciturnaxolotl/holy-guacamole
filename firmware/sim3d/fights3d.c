@@ -8,7 +8,9 @@
  * sim/pilot.c), seed, tough (J), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
  * default), amps (per motor),
- * steer (stop steering past this wheelspin, 0 = never).
+ * steer (stop steering past this wheelspin, 0 = never), hold and hold_until (no
+ * steering until spun up), beginner (0 or 1: a clumsy person), and any of the
+ * all-in-one driver's in brain/brain.h.
  * Run it from firmware/, or set FOES_DIR.
  */
 
@@ -53,8 +55,19 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("wheels") && x > 0) c->wheel_inertia = x;
     else if (IS("amps") && x > 0) c->battery_a = x;
     else if (IS("steer") && x >= 0) c->steer_slip_max = x;
+    else if (IS("hold") && x >= 0) c->hold_below = x;
+    else if (IS("hold_until") && x >= 0) c->hold_until = x;
+    else if (IS("beginner")) c->beginner = x != 0;
     else if (IS("camera")) c->camera = x != 0;
-    else return false;
+    else {
+        float *tune = (float *)&c->tune;
+        for (int i = 0; i < BRAIN_TUNINGS; i++)
+            if (IS(brain_tuning_names[i])) {
+                tune[i] = (float)x;
+                return true;
+            }
+        return false;
+    }
 #undef IS
     return true;
 }
@@ -68,7 +81,7 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
         match3d_config_t k = *c;
         k.seed += (unsigned)i;
         if (!match3d_init(&m, &k, dir)) return 1;
-        while (m.end == END_NONE) match3d_step(&m);
+        while (m.end == END_NONE) match3d_step(&m, NULL);
         won += match3d_won(m.end);
         ends[m.end]++;
         t += match3d_time(&m);
@@ -124,7 +137,7 @@ static int record(const match3d_config_t *c, const char *dir) {
                    (double)m.pilot.out.stick_y * 1e4);
         }
         end_t was = m.end;
-        match3d_step(&m);
+        match3d_step(&m, NULL);
         if (over >= 0.0) m.end = was;
         else if (m.end != END_NONE) over = match3d_time(&m);
     }

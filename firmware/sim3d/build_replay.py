@@ -1,6 +1,7 @@
-"""Record the replays and put them in one self-contained page.
+"""Record the replays and put them in one self-contained page, with the live
+match that web/build.sh made.
 
-    python3 sim3d/build_replay.py build-sim3d build-web/replay-3d.html
+    python3 sim3d/build_replay.py build-sim3d build-web/live3d build-web/matches-3d.html
 
 Run it from firmware/.
 """
@@ -19,7 +20,7 @@ MATCHES = [("vertical", 1), ("bar", 1), ("drum", 1), ("wedge", 1), ("rammer", 1)
 
 
 def main():
-    build, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+    build, live, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3])
     here = Path(__file__).resolve().parent
     vendor = here.parents[1] / "cad/viewer/src/vendor"
 
@@ -46,6 +47,7 @@ def main():
     page = (here / "replay.html").read_text()
     for mark, text in [("@@THREE@@", (vendor / "three.min.js").read_text()),
                        ("@@ORBIT@@", (vendor / "OrbitControls.js").read_text()),
+                       ("@@LIVE@@", (live / "live3d.js").read_text()),
                        ("@@CLIPS@@", json.dumps(clips, separators=(",", ":"))),
                        ("@@MATCHES@@", json.dumps(matches, separators=(",", ":")))]:
         assert page.count(mark) == 1, mark

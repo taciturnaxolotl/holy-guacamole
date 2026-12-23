@@ -24,12 +24,13 @@
          melty: let into the floor or a wall they would spend the whole weapon
          on one kick and throw their robot metres high. 4 is a plain disc in
          their place, which only the arena feels. -->
+    <!-- 8 ft square and 4 ft high. -->
     <geom name="floor" type="plane" size="1.22 1.22 0.1" conaffinity="5"/>
-    <geom name="roof" type="plane" pos="0 0 0.6" size="1.22 1.22 0.1" euler="3.1415927 0 0" conaffinity="5"/>
-    <geom name="wall_e" conaffinity="5" type="box" pos=" 1.24 0 0.3" size="0.02 1.26 0.3"/>
-    <geom name="wall_w" conaffinity="5" type="box" pos="-1.24 0 0.3" size="0.02 1.26 0.3"/>
-    <geom name="wall_n" conaffinity="5" type="box" pos="0  1.24 0.3" size="1.26 0.02 0.3"/>
-    <geom name="wall_s" conaffinity="5" type="box" pos="0 -1.24 0.3" size="1.26 0.02 0.3"/>
+    <geom name="roof" type="plane" pos="0 0 1.22" size="1.22 1.22 0.1" euler="3.1415927 0 0" conaffinity="5"/>
+    <geom name="wall_e" conaffinity="5" type="box" pos=" 1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_w" conaffinity="5" type="box" pos="-1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_n" conaffinity="5" type="box" pos="0  1.24 0.61" size="1.26 0.02 0.61"/>
+    <geom name="wall_s" conaffinity="5" type="box" pos="0 -1.24 0.61" size="1.26 0.02 0.61"/>
 
     <body name="melty" pos="0 0 0.0211">
       <freejoint name="melty"/>

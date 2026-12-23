@@ -338,6 +338,7 @@ static void core1_control_loop(void) {
             head_led_ack(false, c1_now_us);
         }
 
+        app_hold_step(&app_state, &app_cfg, &cmd, &now_est, c1_dt);
         app_motors_t m = app_control_tick(&app_cfg, &cmd, &now_est, &app_state, c1_dt);
 
         /* A dropped frame means the ESC may still be executing an old

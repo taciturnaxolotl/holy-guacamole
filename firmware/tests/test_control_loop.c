@@ -94,6 +94,57 @@ static void test_no_steering_while_the_wheels_run_away(void) {
     ASSERT_TRUE(steers(&cfg, &st));
 }
 
+/* Full speed asked for; returns whether steering is held afterwards. */
+static bool held_after(app_state_t *st, const app_config_t *cfg, float rpm, float secs) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .attack = true };
+    heading_estimate_t est = { .omega = rpm / RAD_S_TO_RPM };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
+        app_hold_step(st, cfg, &cmd, &est, CONTROL_DT);
+    return st->holding;
+}
+
+static void test_steering_waits_for_the_spin_to_come_back(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    app_state_t st = {0};
+    ASSERT_TRUE(cfg.hold_below == 0.0f);   /* off until tried on the robot */
+    ASSERT_TRUE(!held_after(&st, &cfg, 1000.0f, 0.1f));
+    cfg.hold_below = 0.45f;                /* about 1640 rpm at 75% throttle */
+    cfg.hold_until = 0.62f;                /* about 2260 */
+    ASSERT_TRUE(!held_after(&st, &cfg, 2000.0f, 0.1f));
+    ASSERT_TRUE(held_after(&st, &cfg, 1500.0f, 0.1f));
+    ASSERT_TRUE(!steers(&cfg, &st));
+    ASSERT_TRUE(held_after(&st, &cfg, 2000.0f, 0.1f));
+    ASSERT_TRUE(!held_after(&st, &cfg, 2400.0f, 0.1f));
+    ASSERT_TRUE(steers(&cfg, &st));
+}
+
+static void test_a_robot_that_cannot_spin_up_gets_its_steering_back(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.hold_below = 0.45f;
+    app_state_t st = {0};
+    ASSERT_TRUE(held_after(&st, &cfg, 800.0f, HOLD_MAX_S - 0.1f));
+    ASSERT_TRUE(!held_after(&st, &cfg, 800.0f, 5.0f));
+    /* Spinning up once more arms it again. */
+    ASSERT_TRUE(!held_after(&st, &cfg, 2500.0f, 0.1f));
+    ASSERT_TRUE(held_after(&st, &cfg, 800.0f, 0.1f));
+}
+
+static void test_the_hold_scales_with_the_speed_switch(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.hold_below = 0.45f;
+    app_state_t st = {0};
+    app_command_t slow = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_LOW };
+    heading_estimate_t est = { .omega = 900.0f / RAD_S_TO_RPM };
+    app_hold_step(&st, &cfg, &slow, &est, CONTROL_DT);
+    ASSERT_TRUE(!st.holding);
+    app_hold_step(&st, &cfg, &(app_command_t){ .armed = true, .mode = DRIVE_MODE_DRIFT, .attack = true },
+                  &est, CONTROL_DT);
+    ASSERT_TRUE(st.holding);
+}
+
 static void spin_for(app_state_t *st, float omega, float secs) {
     heading_estimate_t est = { .omega = omega };
     for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
@@ -166,6 +217,9 @@ int main(void) {
     RUN_TEST(test_disarmed_attack_is_off);
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
     RUN_TEST(test_no_steering_while_the_wheels_run_away);
+    RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
+    RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);
+    RUN_TEST(test_the_hold_scales_with_the_speed_switch);
     RUN_TEST(test_way_up_follows_the_spin_both_ways);
     RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
     RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);

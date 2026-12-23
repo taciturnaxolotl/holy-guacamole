@@ -41,6 +41,9 @@ typedef struct {
     double steer_slip_max;    /* no steering past this wheelspin; 0 = always steer */
     double step_s;            /* physics step near contact */
     double speed_cal_error;
+    brain_tuning_t tune;      /* the all-in-one driver's */
+    double hold_below, hold_until;   /* see app_config_t */
+    bool  beginner;           /* a clumsy person drives, whatever the tactic */
     bool  camera;             /* drive through the simulated camera */
     unsigned seed;
 } match3d_config_t;
@@ -72,8 +75,9 @@ typedef struct {
 /* xml_dir holds the opponents' files. Returns false if one does not load. */
 bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir);
 void match3d_free(match3d_t *m);
-/* One firmware tick. */
-void match3d_step(match3d_t *m);
+/* One firmware tick, driven by the simulated driver, or with the sticks in
+ * `hand` if that is not NULL. */
+void match3d_step(match3d_t *m, const pilot_out_t *hand);
 double match3d_time(const match3d_t *m);
 bool match3d_won(end_t e);
 const char *match3d_end_name(end_t e);

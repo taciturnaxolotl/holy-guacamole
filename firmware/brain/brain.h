@@ -42,9 +42,12 @@ typedef struct {
     float centre_stick;  /* get off the walls with this while there is time */
     float circle;        /* sideways share when it loses patience */
     float press_stick;   /* the whole way in against a bar */
+    float bar_slow_rpm;  /* slow_rpm against a bar; 0 = always press */
+    float wall_room;     /* m: ease off towards a wall from this far out */
 } brain_tuning_t;
 #define BRAIN_TUNINGS ((int)(sizeof(brain_tuning_t) / sizeof(float)))
 extern const brain_tuning_t brain_tuning_default;
+extern const char *const brain_tuning_names[BRAIN_TUNINGS];
 
 typedef struct {
     foe_t foe;
@@ -124,9 +127,11 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in);
 typedef struct { float x, y; } brain_vec_t;
 
 /* Stick to travel along the unit vector `dir` at `want` (0 to 1, full stick is
- * worth about 1 m/s), given where the robot is and how it is moving. */
+ * worth about 1 m/s), given where the robot is and how it is moving. It eases
+ * off towards a wall from `room` metres out. */
 brain_vec_t brain_stick(brain_vec_t dir, float want, brain_vec_t pos, brain_vec_t vel,
-                        float half);
+                        float half, float room);
+#define BRAIN_WALL_ROOM 0.35f
 
 /* Which way round to circle something in direction `to`: `side` unless that
  * runs into a wall and the other way does not. +1 is counter-clockwise. */

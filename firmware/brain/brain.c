@@ -30,7 +30,15 @@ const brain_tuning_t brain_tuning_default = {
     .cross_stick = 0.94f, .strike_range = 0.46f, .strike_stick = 0.37f,
     .open_angle = 2.23f, .step_range = 0.64f, .step_stick = 0.72f, .step_in = -0.17f,
     .patience_s = 2.34f, .centre_stick = 0.05f, .circle = 0.72f,
-    .press_stick = 0.4f,
+    .press_stick = 0.4f, .bar_slow_rpm = 2400.0f, .wall_room = 0.6f,
+};
+
+/* In the struct's order. */
+const char *const brain_tuning_names[BRAIN_TUNINGS] = {
+    "slow_rpm", "ready_rpm", "finish_rpm", "trade_rpm", "evade_range", "evade_stick",
+    "evade_out", "cross_stick", "strike_range", "strike_stick", "open_angle",
+    "step_range", "step_stick", "step_in", "patience_s", "centre_stick", "circle",
+    "press_stick", "bar_slow_rpm", "wall_room"
 };
 
 void brain_config_default(brain_config_t *c) {
@@ -149,12 +157,15 @@ static plan_t to_centre(const brain_t *b, const view_t *v) {
 
 static plan_t choose(brain_t *b, const view_t *v, float dt) {
     const brain_tuning_t *f = &b->tune;
-    if (b->cfg.foe == FOE_BAR) {
+    bool bar = b->cfg.foe == FOE_BAR;
+    float slow = bar ? f->bar_slow_rpm : f->slow_rpm;
+    float ready = bar ? slow + 400.0f : f->ready_rpm;
+    if (v->rpm < slow) b->recovering = true;
+    if (v->rpm >= ready || slow <= 0.0f) b->recovering = false;
+    if (bar && !b->recovering) {
         b->move = MOVE_STRIKE;
         return (plan_t){ 1.0f, 0.0f, f->press_stick };
     }
-    if (v->rpm < f->slow_rpm) b->recovering = true;
-    if (v->rpm > f->ready_rpm) b->recovering = false;
     bool finish = v->stunned && v->rpm > f->finish_rpm;
     bool open = !v->guarded || v->stunned || fabsf(v->bearing) > f->open_angle ||
                 v->rpm > f->trade_rpm;
@@ -185,18 +196,19 @@ static plan_t choose(brain_t *b, const view_t *v, float dt) {
 }
 
 /* Don't ask to go further into a wall that is already close. */
-static float off_wall(float want, float pos, float half) {
+static float off_wall(float want, float pos, float half, float slowing) {
     float room = half - fabsf(pos) - 0.12f;
-    if (want * pos <= 0.0f || room > 0.35f) return want;
-    return room <= 0.0f ? 0.0f : want * room / 0.35f;
+    if (want * pos <= 0.0f || room > slowing) return want;
+    return room <= 0.0f ? 0.0f : want * room / slowing;
 }
 
 brain_vec_t brain_stick(brain_vec_t dir, float want, brain_vec_t pos, brain_vec_t vel,
-                        float half) {
+                        float half, float room) {
     if (want <= 0.0f) return (brain_vec_t){ 0.0f, 0.0f };
     /* Steer by the difference between the speed wanted and the speed it has, or
      * it orbits and overshoots. */
-    float wx = off_wall(want * dir.x, pos.x, half), wy = off_wall(want * dir.y, pos.y, half);
+    float wx = off_wall(want * dir.x, pos.x, half, room);
+    float wy = off_wall(want * dir.y, pos.y, half, room);
     float sx = wx + 0.8f * (wx - vel.x), sy = wy + 0.8f * (wy - vel.y);
     float n = hypotf(sx, sy), cap = want > 0.6f ? 1.0f : want + 0.3f;
     float k = n > cap ? cap / n : 1.0f;
@@ -228,7 +240,7 @@ static brain_vec_t steer(brain_t *b, const view_t *v, plan_t p) {
     float n = hypotf(dir.x, dir.y) + 1e-6f;
     dir.x /= n;
     dir.y /= n;
-    return brain_stick(dir, p.stick, pos, vel, half);
+    return brain_stick(dir, p.stick, pos, vel, half, b->tune.wall_room);
 }
 
 /* Stick that brings the LED dot back to the front. */

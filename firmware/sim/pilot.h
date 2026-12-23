@@ -50,9 +50,12 @@ typedef struct {
     float rpm_noise;     /* fraction: speed is judged by ear */
     bool  trims;         /* works the trim stick to keep the LED forward */
     camera_params_t camera;  /* if on, PATH_FIGHTER sees through this instead */
+    bool  beginner;      /* full stick straight at it, whatever the robot is
+                            doing, and trims only when far off */
 } driver_t;
 
 void driver_default(driver_t *d);
+void driver_beginner(driver_t *d);
 
 /* What there is to see at one instant. */
 typedef struct {
@@ -82,6 +85,7 @@ typedef struct {
     sight_t seen[PILOT_HISTORY];
     int head, filled;
     bool backing_off;
+    bool trimming;           /* a beginner has noticed the heading is off */
     float err_x, err_y;      /* slowly wandering aim error */
     float side;              /* which way round it is circling, +1 or -1 */
     float t;

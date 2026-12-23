@@ -351,7 +351,9 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 - `tests/test_scenarios.c`, `tests/test_match.c`: assert-based regression → CTest.
 
 `sim3d/` is a separate MuJoCo simulator for lifting, flipping and driving upside
-down, and for whole matches with the flat sim's drivers.
+down, and for whole matches with the flat sim's drivers. `sim3d/web/` runs those
+matches live in a browser: MuJoCo's own WebAssembly build steps the physics, and
+the C code, compiled separately, shares its memory.
 
 What the simulators say about driving is in [driving.md](driving.md).
 
@@ -392,6 +394,8 @@ chain.
   firmware's defaults. See [driving.md](driving.md).
 - **Steering cut** (`steer_slip_max`) is on in 3D matches and off in the
   firmware's defaults. It reads both motors' telemetry in `app_wheels_step()`.
+- **Steering hold** (`hold_below`) keeps the stick off until the robot has spun
+  back up. Off everywhere by default; `hold=0.45` turns it on in `fights3d`.
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

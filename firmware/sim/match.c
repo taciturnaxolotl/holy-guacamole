@@ -108,6 +108,7 @@ void match_step_command(match_t *m, const app_command_t *cmd, float trim_stick) 
         m->led_error = wrap_pi(plant_true_heading(m->plant) - shown);
     m->shown_prev = shown;
 
+    app_hold_step(&m->state, &m->cfg.control, cmd, &m->est, MATCH_DT);
     m->motors = app_control_tick(&m->cfg.control, cmd, &m->est, &m->state, MATCH_DT);
     plant_step(m->plant, m->motors.throttle_a, m->motors.throttle_b, MATCH_DT);
     log_contacts(m, rpm);
