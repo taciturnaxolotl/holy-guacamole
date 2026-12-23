@@ -18,14 +18,15 @@
 
 #define ACTIONS 3        /* stick towards them, stick to their left, brake */
 #define OBS 38
-#define PRIV 33
+#define PRIV (31 + FOES)
 #define PILOT_TICKS ((unsigned long)(PILOT_PERIOD_S / TICK_S + 0.5))
 #define FOES (OPP_KIND_COUNT + ROBOT_COUNT)
 
 static match3d_t m;
 static bool open_;
 static float last[ACTIONS], last_spin;
-static double last_ours, last_theirs, last_joules;
+static double last_score, last_joules;
+static int foe_;
 
 /* For dashboard.py: 60 times a second, where every body is (x, y, z and a quaternion),
  * then the rules' stick, the stick as corrected, guac's spin and how worn each is. */
@@ -75,6 +76,20 @@ static double theirs(void) {
                  fmin(m.wear[PART_FOE_L], m.wear[PART_FOE_R]));
 }
 
+/* How the match stands, about -1 to 1. Half is how close each is to being broken, the
+ * rest every part's wear, since one dead wheel or weapon counts too, and what else the
+ * judges score. Only its changes are rewarded, so there is nothing to gain by stalling. */
+static double score(void) {
+    double w[PART_COUNT];
+    for (int k = 0; k < PART_COUNT; k++) w[k] = fmin(m.wear[k], 1.0);
+    double us = 0.5 * fmin(ours(), 1.0) + 0.5 * (w[PART_FRAME] + w[PART_BOARD] + w[PART_MOTOR_A] + w[PART_MOTOR_B]) / 4.0;
+    double them = 0.5 * fmin(theirs(), 1.0) + 0.5 * (w[PART_FOE_FRAME] + w[PART_FOE_BOARD] + w[PART_FOE_L] +
+                                          w[PART_FOE_R] + w[PART_WEAPON]) / 5.0;
+    double chase = (m.chase_us + 1.0) / (m.chase_us + m.chase_them + 2.0);
+    double hold = (m.hold_us + 2.0) / (m.hold_us + m.hold_them + 4.0);
+    return them - us + 0.2 * (chase - 0.5) + 0.2 * (hold - 0.5);
+}
+
 static float ahead(const brain_track_t *t, float *y) {
     float dt = fminf((float)((double)m.pilot.t - t->seen), 0.15f);
     *y = t->y + t->vy * dt;
@@ -110,7 +125,7 @@ static void look(float *o, float *p) {
     o[n++] = d;
     IN(b->me.vx, b->me.vy);
     IN(b->foe.vx, b->foe.vy);
-    bool front = now - b->front_seen < 1.0;
+    bool front = b->front_seen > 0.0 && now - b->front_seen < 1.0;
     float face = b->front - atan2f(-uy, -ux);      /* 0: it faces us */
     o[n++] = front ? cosf(face) : 0.0f;
     o[n++] = front ? sinf(face) : 0.0f;
@@ -164,8 +179,7 @@ static void look(float *o, float *p) {
     p[n++] = (float)((m.chase_us - m.chase_them + m.hold_us - m.hold_them) / 60.0);
     p[n++] = (float)(m.cfg.tyre_mu - 1.0);
     p[n++] = (float)(m.cfg.strength - 1.0);
-    p[n++] = (float)m.cfg.robot / ROBOT_COUNT;
-    p[n++] = (float)m.cfg.opponent / OPP_KIND_COUNT;
+    for (int k = 0; k < FOES; k++) p[n++] = k == foe_;
     assert(n == PRIV);
 #undef IN
 }
@@ -190,16 +204,20 @@ int env_open(const char *dir, int foe, unsigned seed, int quick, int camera, flo
     if (!open_) return 0;
     memset(last, 0, sizeof last);
     last_spin = 0.0f;
-    last_ours = last_theirs = last_joules = 0.0;
+    match3d_step(&m, NULL);         /* so that the driver has had a first look */
+    foe_ = foe;
+    last_joules = 0.0;
+    last_score = score();
     look(obs, priv);
     return 1;
 }
 
 /* Hold an action for `looks` hundredths of a second. Returns 0 while running, 1
- * won, 2 lost, 3 void. Reward: damage done less damage taken, 1 = a whole robot. */
+ * won, 2 lost, 3 void. Reward: how much the score() moved, and 1 for a win. */
 int env_step(const float *a, int looks, float scale, float *obs, float *priv, float *reward) {
-    bool same = a[0] == 0.0f && a[1] == 0.0f && fabsf(a[2]) <= 0.5f;
-    for (unsigned long i = 0; i < (unsigned long)looks * PILOT_TICKS && !m.end; i++) {
+    const unsigned long ticks = (unsigned long)looks * PILOT_TICKS;
+    bool same = a[0] == 0.0f && a[1] == 0.0f && a[2] == 0.0f;
+    for (unsigned long i = 0; i < ticks && !m.end; i++) {
         pilot_out_t h = m.pilot.out;
         float ux, uy;
         towards(&ux, &uy);
@@ -207,16 +225,15 @@ int env_step(const float *a, int looks, float scale, float *obs, float *priv, fl
         h.stick_y += scale * (a[0] * uy + a[1] * ux);
         float n = hypotf(h.stick_x, h.stick_y);
         if (n > 1.0f) { h.stick_x /= n; h.stick_y /= n; }
-        if (a[2] > 0.5f) h.brake = true;
-        if (a[2] < -0.5f) h.brake = false;
+        /* The brake for a share of the time, so that a little more does a little more. */
+        if ((float)i < fabsf(a[2]) * (float)ticks) h.brake = a[2] > 0.0f;
         match3d_step(&m, same || m.tick == 0 ? NULL : &h);
         film_frame();
     }
     memcpy(last, a, sizeof last);
-    double o = ours(), t = theirs(), j = (m.hurt_foe - m.hurt_melty) / 150.0;
-    *reward = (float)((t - last_theirs) - (o - last_ours) + 0.05 * (j - last_joules));
-    last_ours = o;
-    last_theirs = t;
+    double now = score(), j = (m.hurt_foe - m.hurt_melty) / 150.0;
+    *reward = (float)(now - last_score + 0.05 * (j - last_joules));
+    last_score = now;
     last_joules = j;
     look(obs, priv);
     if (!m.end) return 0;

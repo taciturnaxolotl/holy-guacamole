@@ -79,7 +79,7 @@ class Study:
         near = ((cell >= 0) & (cell < cls.AROUND)).all(1)
         # Towards them is -u, and to their left as we see it is u turned back a quarter.
         turned = lambda a, b: (-a * ux + b * uy, -a * uy - b * ux)
-        rules, both = o[:, 17:19], o[:, 17:19] + act[:, :2]
+        rules, both = o[:, 17:19], o[:, 17:19] + train.SCALE * act[:, :2]
         both = both / np.maximum(1, np.hypot(*both.T))[:, None]
         for k, v in enumerate((np.ones(len(o)), *turned(*rules.T), *turned(*both.T))):
             np.add.at(steer[k], tuple(cell[near].astype(int).T), v[near])

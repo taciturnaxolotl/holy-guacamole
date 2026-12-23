@@ -34,7 +34,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ACTIONS = 3
 LOOKS = 10              # hundredths of a second between decisions
-SCALE = 1.0             # most it can add to the stick
+SCALE = 1.5             # most it can add to the stick: enough to turn the rules right round
 PAIRS = 0.1             # of the time, check the network against the rules on one match
 TEST_SEED = 1_000_000   # training never uses seeds from here up
 LEARNERS = ("jax", "mlx", "mlx-cpu")
@@ -142,8 +142,10 @@ def player(k, build, foes, robot, focus, weights, out, stop):
             if w is None:
                 drift[:] = 0.8 * drift + 0.6 * rng.normal(size=ACTIONS)
                 return np.clip(amount * drift, -1, 1)
+            # Noise that lasts about half a second, or it averages out before guac has moved.
+            drift[:] = 0.7 * drift + 0.714 * rng.normal(size=ACTIONS)
             mean, log_std = np_actor(w, o)
-            return np.tanh(mean + np.exp(log_std) * rng.normal(size=ACTIONS))
+            return np.tanh(mean + np.exp(log_std) * drift)
 
         ep, info = play(lib, act, foe, seed, **luck)
         info["who"] = "warm" if w is None else "practice"
@@ -178,7 +180,7 @@ def learner(n_obs, n_priv, width, lr, stay):
     def init(key):
         a, c1, c2 = jax.random.split(key, 3)
         actor = mlp(a, n_obs, 2 * ACTIONS, 0.01)
-        actor["out"][1] = actor["out"][1].at[ACTIONS:].set(-1.5)
+        actor["out"][1] = actor["out"][1].at[ACTIONS:].set(-1.9)
         n = n_obs + n_priv + ACTIONS
         critic = jax.vmap(lambda k: mlp(k, n, 1, 1.0))(jnp.stack([c1, c2]))
         s = {"actor": actor, "critic": critic, "target": critic, "log_alpha": jnp.log(0.02)}
@@ -352,17 +354,17 @@ def train(args):
                 mean, std = x.mean(0), x.std(0) + 1e-2
                 print(f"{memory.n:,} moments of the rules to start from, {(time.time() - start) / 60:.0f} min",
                       flush=True)
-            if began is None:
-                began = seen - (max(updates, args.settle) - args.settle) / args.reuse
             # The critics learn what the rules are worth before the actor may move.
             settle = updates < args.settle
+            if began is None and not settle:
+                began = seen - (updates - args.settle) / args.reuse
             if not settle and updates - args.settle > (seen - began) * args.reuse:
                 time.sleep(0.2)
                 continue
             key, k = jax.random.split(key)
             state, info = many(state, memory.draw(rng, 50, args.batch, mean, std), k, 0.0 if settle else 1.0)
             updates += 50
-            if not settle and updates % 1000 == 0:
+            if updates >= args.settle and updates % 1000 == 0:
                 w = to_numpy(plain(state)["actor"], mean, std, n_obs)
                 for q in inbox:
                     q.put(w)
@@ -540,10 +542,10 @@ def main():
     t.add_argument("--batch", type=int, default=256)
     t.add_argument("--width", type=int, default=256)
     t.add_argument("--lr", type=float, default=3e-4)
-    t.add_argument("--stay", type=float, default=0.01, help="cost of correcting the rules")
+    t.add_argument("--stay", type=float, default=0.001, help="cost of correcting the rules")
     t.add_argument("--focus", type=float, default=0.0,
                    help="1: practise mostly against the opponents it loses to. 0: all alike")
-    t.add_argument("--gamma", type=float, default=0.99)
+    t.add_argument("--gamma", type=float, default=0.995, help="0.995 looks about 20 s ahead")
     t.add_argument("--ahead", type=int, default=3, help="steps of real reward in each target")
     t.add_argument("--memory", type=int, default=3_000_000)
     t.add_argument("--warm", type=int, default=60_000, help="moments of the rules first")

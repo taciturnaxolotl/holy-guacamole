@@ -44,7 +44,9 @@ change from one to another when restarted, as they save the same files. The lear
 `python3 sim3d/learn/check_mlx.py`, which compares them.
 
 Start a new folder when the simulator changes. A network trained on old damage or judging
-rules has learned the wrong game.
+rules has learned the wrong game. The same goes for a change to what the
+network sees or controls in `env.c`, or to `SCALE`: test an older network with the
+commit it was trained on.
 
 ## Why it works this way
 
