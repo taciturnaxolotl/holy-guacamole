@@ -78,10 +78,13 @@ static void careful_steer(opponent_t *o, float tx, float ty, float tvx, float tv
     bool dangerous = fabsf(target_omega) > 230.0f;
     float speed;
 
-    if (o->weapon_type != WEAPON_NONE && o->weapon < 0.8f && dist < 0.8f) {
+    bool slow = o->weapon_type != WEAPON_NONE && o->weapon < 0.8f;
+    if (slow && dist < 0.8f) {
         float bx = o->x - 0.2f * cosf(o->heading), by = o->y - 0.2f * sinf(o->heading);
         bool room = fabsf(bx) < lim && fabsf(by) < lim;
         speed = room ? -o->top_speed : 0.0f;
+    } else if (slow && o->kind == OPP_BAR) {
+        speed = 0.0f;       /* its spin-up torque turns it, so it waits to aim */
     } else if (dangerous && dist < 0.8f && dist > 0.3f) {
         /* Creep, so that it cannot be sidestepped. */
         speed = 0.35f * o->top_speed * facing * facing;

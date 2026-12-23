@@ -40,6 +40,7 @@ page = fill("index.html", {
     "THREE": (sim3d.parents[1] / "cad/viewer/src/vendor/three.min.js").read_text(),
     "LIVE": live,
     "ROBOT": (parts / "robot.json").read_text(),
+    "SOUND": (here / "sound.js").read_text(),
     "GAME": (here / "game.js").read_text(),
 })
 out.write_text(page)

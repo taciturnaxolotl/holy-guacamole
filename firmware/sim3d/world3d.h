@@ -45,6 +45,9 @@ typedef struct {
     /* Energy lost in contacts between the robots since the last read, J, by who
      * was struck. */
     double hurt_melty, hurt_foe;
+    /* The share of that which landed on a part that can break. */
+    double hurt_motor[2], hurt_foe_wheel[2], hurt_weapon;
+    bool   motor_dead[2], foe_wheel_dead[2], weapon_dead;
     /* And lost by the melty scraping its body or teeth on the arena. */
     double lost_wall, lost_floor;
 } world3d_t;

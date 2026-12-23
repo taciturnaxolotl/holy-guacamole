@@ -132,7 +132,12 @@ void world3d_reset(world3d_t *w) {
     w->volts = BATTERY_V;
     w->led_error = w->shown_prev = 0.0f;
     w->power = w->motors = true;
-    w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = 0.0;
+    w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
+    w->weapon_dead = false;
+    for (int k = 0; k < 2; k++) {
+        w->hurt_motor[k] = w->hurt_foe_wheel[k] = 0.0;
+        w->motor_dead[k] = w->foe_wheel_dead[k] = false;
+    }
     world3d_drive_foe(w, 0.0, 0.0);
     w->never_flips = false;
 }
@@ -215,8 +220,13 @@ double world3d_foe_up(const world3d_t *w) {
 void world3d_drive_foe(world3d_t *w, double speed, double turn) {
     /* On its back the wheels push the other way and have changed sides. */
     double ahead = world3d_foe_up(w) < 0.0 ? -speed : speed, across = 0.5 * FOE_TRACK * turn;
-    w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, "foe_l")] = (ahead - across) / FOE_WHEEL_R;
-    w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, "foe_r")] = (ahead + across) / FOE_WHEEL_R;
+    static const char *const side[] = { "foe_l", "foe_r" };
+    for (int k = 0; k < 2; k++) {
+        double v = (ahead + (k ? across : -across)) / FOE_WHEEL_R;
+        /* A dead motor turns freely: ask for the speed it already has. */
+        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, side[k])] =
+            w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v;
+    }
 }
 
 double world3d_rpm(const world3d_t *w) {
@@ -249,7 +259,7 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
         float duty = want[i] < w->ceil[i] ? want[i] : w->ceil[i];
         w->duty[i] += (duty - w->duty[i]) * dt / (ESC_TAU_S + dt);
         float amps = 0.0f;
-        if (w->duty[i] >= 0.001f) {
+        if (w->duty[i] >= 0.001f && !w->motor_dead[i]) {
             amps = (w->duty[i] * w->volts - MOTOR_K * (float)w->d->qvel[w->wheel_v[i]]) / MOTOR_R;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
@@ -292,9 +302,26 @@ static void tyre_grip(world3d_t *w) {
     }
 }
 
-/* Energy lost where the robots touch. It counts against whichever was struck:
- * the melty if a weapon did it, the opponent if the melty hit its body, half
- * each for weapon on tooth. */
+/* Where a point is, seen from a body. */
+static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out) {
+    const mjtNum *R = d->xmat + 9 * body;
+    mjtNum from[3];
+    mju_sub3(from, point, d->xpos + 3 * body);
+    for (int k = 0; k < 3; k++) out[k] = R[k] * from[0] + R[3 + k] * from[1] + R[6 + k] * from[2];
+}
+
+/* How fast a body's surface moves at a point, just before this step. */
+static double speed_at(const mjModel *m, const mjData *d, int body, const mjtNum *point) {
+    const mjtNum *turn = d->cvel + 6 * body, *move = turn + 3;
+    const mjtNum *about = d->subtree_com + 3 * m->body_rootid[body];
+    double x = point[0] - about[0], y = point[1] - about[1], z = point[2] - about[2];
+    double vx = move[0] + turn[1] * z - turn[2] * y, vy = move[1] + turn[2] * x - turn[0] * z,
+           vz = move[2] + turn[0] * y - turn[1] * x;
+    return sqrt(vx * vx + vy * vy + vz * vz);
+}
+
+/* Energy lost where the robots touch. Each is hurt by the share that the other
+ * brought, going by how fast the two surfaces were moving. */
 static void count_damage(world3d_t *w) {
     const mjModel *m = w->m;
     const mjData *d = w->d;
@@ -319,12 +346,27 @@ static void count_damage(world3d_t *w) {
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
-        bool tooth = strncmp(m->names + m->name_geomadr[c->geom[us]], "tooth", 5) == 0;
         bool weapon = b[1 - us] != w->foe_body && w->has_weapon &&
                       strcmp(m->names + m->name_bodyadr[b[1 - us]], "weapon") == 0;
-        double ours = !weapon ? 0.0 : tooth ? 0.5 : 1.0;
+        double fast_us = speed_at(m, d, w->melty_body, c->pos);
+        double fast_foe = speed_at(m, d, b[1 - us], c->pos);
+        double ours = fast_foe / (fast_us + fast_foe + 1e-9);
         w->hurt_melty += ours * lost;
         w->hurt_foe += (1.0 - ours) * lost;
+
+        /* A hit near one end of the axle shakes the motor there. */
+        mjtNum at[3];
+        in_body(d, w->melty_body, c->pos, at);
+        double along = at[0] / (hypot(at[0], at[1]) + 1e-9);
+        if (fabs(along) > 0.7) w->hurt_motor[along > 0.0] += 0.5 * ours * lost;
+        /* Theirs: a wheel if that is what was struck, and the weapon takes
+         * what lands on it and half of what lands on the arms that hold it. */
+        int struck = b[1 - us], dof = m->body_dofadr[struck];
+        in_body(d, w->foe_body, c->pos, at);
+        if (dof == w->foe_wheel_v[0] || dof == w->foe_wheel_v[1])
+            w->hurt_foe_wheel[dof == w->foe_wheel_v[1]] += (1.0 - ours) * lost;
+        else if (weapon) w->hurt_weapon += (1.0 - ours) * lost;
+        else if (w->has_weapon && at[0] > 0.02) w->hurt_weapon += 0.5 * (1.0 - ours) * lost;
     }
 }
 
@@ -364,7 +406,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {
-        double short_by = w->weapon_target - d->qvel[w->weapon_v];
+        double short_by = (w->weapon_dead ? 0.0 : w->weapon_target) - d->qvel[w->weapon_v];
         d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
             w->power ? mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque) : 0.0;
     }

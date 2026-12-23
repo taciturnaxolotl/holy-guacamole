@@ -4,7 +4,7 @@
  *   fights3d run [fights] [setting=value ...]   results against one opponent
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
- * sim/pilot.c), seed, tough (J), mu, tread, camera (0 or 1), step (s),
+ * sim/pilot.c), seed, tough (J), part (J), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
  * default), amps (per motor),
  * steer (stop steering past this wheelspin, 0 = never), hold and hold_until (no
@@ -45,6 +45,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     if (IS("tactic") && x >= 0 && x < tactic_count) c->tactic = (int)x;
     else if (IS("seed") && x >= 0) c->seed = (unsigned)x;
     else if (IS("tough") && x > 0) c->tough_j = x;
+    else if (IS("part") && x >= 0) c->part_j = x;
     else if (IS("mu") && x > 0) c->tyre_mu = x;
     else if (IS("tread") && x > 0) c->tread = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
@@ -75,7 +76,7 @@ static bool set(match3d_config_t *c, const char *arg) {
 
 static int run(const match3d_config_t *c, const char *dir, int fights) {
     int won = 0, ends[END_VOID + 1] = {0}, hits_us = 0, hits_them = 0, flips_us = 0,
-        flips_them = 0, pins = 0;
+        flips_them = 0, pins = 0, broke[PART_COUNT] = {0};
     double t = 0, dealt = 0, taken = 0, rpm = 0, path = 0, air = 0, big_us = 0, big_them = 0,
            wall = 0, floor = 0;
     for (int i = 0; i < fights; i++) {
@@ -95,6 +96,7 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
         flips_us += m.flips_melty;
         flips_them += m.flips_foe;
         pins += m.pins;
+        for (int k = 0; k < PART_COUNT; k++) broke[k] += m.wear[k] >= 1.0;
         wall += m.w.lost_wall;
         floor += m.w.lost_floor;
         air = fmax(air, m.air_max);
@@ -111,7 +113,8 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
            (double)flips_them / fights, (double)pins / fights, wall / fights, floor / fights, air * 100);
     for (int e = END_WE_BROKE; e <= END_VOID; e++)
         if (ends[e]) printf(" %s %d", match3d_end_name((end_t)e), ends[e]);
-    printf("\n");
+    printf("; lost: our motors %d, their wheels %d, weapon %d\n", broke[0] + broke[1],
+           broke[2] + broke[3], broke[4]);
     return 0;
 }
 

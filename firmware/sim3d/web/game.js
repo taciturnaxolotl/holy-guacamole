@@ -5,7 +5,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
-  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2").split(" ");
+  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade").split(" ");
 const TICKS = 2000, STEP = 4, TOUGH = 150, MATCH_S = 120;
 const FOES = [
   { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true },
@@ -100,12 +100,12 @@ scene.add(sun);
   const glass = new THREE.MeshStandardMaterial({ color: "#f4ead2", transparent: true, opacity: .07, roughness: .15, metalness: 0, envMapIntensity: 1.6, depthWrite: false });
   for (let i = 0; i < 4; i++) {
     const side = new THREE.Group(); side.rotation.z = i * Math.PI / 2; scene.add(side);
-    add(side, box(2.5, .012, i === 2 ? .025 : .075), kick, 0, 1.226, i === 2 ? .012 : .037);
+    add(side, box(2.44, .012, i === 2 ? .025 : .075), kick, 0, 1.227, i === 2 ? .012 : .037);
     if (i === 2) continue;       // the camera looks through this side
     const g = new THREE.PlaneGeometry(2.44, 1.15); g.rotateX(Math.PI / 2);
     add(side, g, glass, 0, 1.23, .64).castShadow = false;
-    add(side, box(2.52, .04, .04), rail, 0, 1.25, 1.22).castShadow = false;
-    if (i === 0) for (const x of [-1.25, 0, 1.25]) add(side, box(.04, .04, 1.22), rail, x, 1.25, .61).castShadow = false;
+    add(side, box(2.46, .038, .038), rail, 0, 1.25, 1.221).castShadow = false;
+    for (const x of i === 0 ? [-1.25, 0, 1.25] : []) add(side, box(.04, .04, x ? 1.24 : 1.2), rail, x, 1.25, x ? .62 : .6).castShadow = false;
   }
   for (const [x, y, w] of [[-2.2, 2.9, 1.7], [0, 3.2, 1.7], [2.2, 2.9, 1.7]]) {     // lights over the crowd
     const o = add(scene, box(w, .07, .035), new THREE.MeshBasicMaterial({ color: "#fff3d6", fog: false }), x, y, 1.75); o.castShadow = false;
@@ -129,52 +129,68 @@ for (const [name, [v, f]] of Object.entries(ROBOT)) {
   add(body, flat, SKIN[name]);
 }
 
-{ // At speed the eye sees rings, not parts: photograph the top and average it round the circle.
-  const N = 256, R = .092, eye = new THREE.OrthographicCamera(-R, R, R, -R, .1, 1), shot = new THREE.WebGLRenderTarget(N, N);
-  const set = new THREE.Scene(), px = new Uint8Array(N * N * 4);
-  eye.position.z = .5; set.environment = scene.environment; set.add(new THREE.HemisphereLight("#fff", "#999", 1), body);
-  gl.setRenderTarget(shot); gl.setClearColor(0, 0); gl.clear(); gl.render(set, eye);
-  gl.readRenderTargetPixels(shot, 0, 0, N, N, px); gl.setRenderTarget(null); melty.add(body); shot.dispose();
-  const rings = Array.from({ length: N / 2 }, () => [0, 0, 0, 0, 0]);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const r = rings[Math.floor(Math.hypot(x - N / 2 + .5, y - N / 2 + .5))]; if (!r) continue;
-    const i = 4 * (y * N + x); r[4]++;
-    if (px[i + 3] > 128) { r[3]++; for (let k = 0; k < 3; k++) r[k] += px[i + k]; }
-  }
-  const spun = canvas(512, 512, g => {
-    for (let i = N / 2 - 1; i > 0; i--) {
-      const [a, b, c, n, all] = rings[i];
-      g.beginPath(); g.arc(256, 256, (i + 1) * 2, 0, 7); g.arc(256, 256, Math.max(0, i * 2 - .5), 0, 7, true);
-      if (n) { g.fillStyle = `rgba(${a / n},${b / n},${c / n},${n / all})`; g.fill(); }
-    }
-  });
-  const face = z => add(whirl, new THREE.PlaneGeometry(2 * R, 2 * R), new THREE.MeshStandardMaterial({ map: spun, transparent: true, roughness: .55, metalness: .2, side: THREE.DoubleSide, depthWrite: false }), 0, 0, z);
-  face(.0149).castShadow = false; face(-.0149).castShadow = false;
-  const wall = SKIN.frame.clone(), steel = SKIN.steel.clone();
-  add(whirl, new THREE.CylinderGeometry(.0745, .0745, .0285, 64, 1, true).rotateX(Math.PI / 2), wall);
-  add(whirl, cyl(.078, .0048, "z", .078, 72), steel);
-  const teeth = new THREE.RingGeometry(.078, .09, 72); 
-  add(whirl, teeth, new THREE.MeshStandardMaterial({ color: "#dfe3e6", transparent: true, opacity: .28, side: THREE.DoubleSide, roughness: .4, metalness: .6, depthWrite: false })).castShadow = false;
+// Motion blur. The robot turns up to a whole turn between two pictures, so it is drawn as a
+// flat photo of its top, smeared round by as far as it turned.
+const smear = { value: 0 };      // radians, trailing the way it turns
+{
+  const N = 1024, R = .092, flatLight = new THREE.Scene(), eye = new THREE.OrthographicCamera(-R, R, R, -R, .1, 1);
+  const lamp = new THREE.DirectionalLight("#fff", .6); lamp.position.set(.3, .4, 1);
+  flatLight.add(new THREE.HemisphereLight("#fff", "#777", 1.15), lamp);
+  const photo = under => {
+    const shot = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    flatLight.add(body); body.rotation.x = under ? Math.PI : 0; eye.position.z = .5;
+    gl.setRenderTarget(shot); gl.setClearColor(0, 0); gl.clear(); gl.render(flatLight, eye); gl.setRenderTarget(null);
+    body.rotation.x = 0; melty.add(body); return shot.texture;
+  };
+  const smeared = (map, turn, r0, r1, z, side) => {
+    const m = new THREE.MeshStandardMaterial({ map, roughness: .6, metalness: .1, envMapIntensity: .6, transparent: r1 > .076, depthWrite: r1 < .076, side });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.smear = smear;
+      sh.fragmentShader = "uniform float smear;\n" + sh.fragmentShader.replace("#include <map_fragment>", `
+        vec4 sum = vec4(0.);
+        vec2 at = vUv - .5;
+        float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        for (int i = 0; i < 40; i++) {
+          float a = ${turn.toFixed(1)} * smear * (float(i) + start) / 40.;
+          vec4 c = texture2D(map, .5 + mat2(cos(a), -sin(a), sin(a), cos(a)) * at);
+          sum += vec4(c.rgb * c.a, c.a);
+        }
+        diffuseColor = vec4(sum.rgb / max(sum.a, .001), min(1., sum.a / 40. ${r1 > .076 ? "* 1.6" : "* 40."}));`);
+    };
+    m.customProgramCacheKey = () => "smear" + turn + (r1 > .076);
+    const g = new THREE.RingGeometry(r0, r1, 96), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, .5 + p.getX(i) / (2 * R), .5 + turn * p.getY(i) / (2 * R));
+    const o = add(whirl, g, m, 0, 0, z); o.castShadow = false; return o;
+  };
+  const top = photo(false), below = photo(true);
+  smeared(top, 1, 0, .0745, .0149, THREE.FrontSide); smeared(below, -1, 0, .0745, -.0149, THREE.BackSide);
+  smeared(top, 1, .0779, R, .0005, THREE.DoubleSide);                       // the teeth
+  add(whirl, cyl(.0745, .0296, "z", .0745, 72), SKIN.frame);
+  add(whirl, cyl(.078, .0048, "z", .078, 72), SKIN.steel);
 }
 
-// The heading light is a flash once a turn, which the eye joins into an arc on the rim.
-const arc = new THREE.Group(); scene.add(arc);
+// The heading light: one flash a turn, which the eye joins into a steady patch on the rim.
+const FLASH = .7, arc = new THREE.Group(), pool = new THREE.Group(); scene.add(arc, pool);
 {
-  const glow = (r0, r1, wide, strength, z) => {
-    const n = 40, g = new THREE.RingGeometry(r0, r1, n, 4, Math.PI / 2 - wide / 2, wide), p = g.attributes.position, c = [];
+  const glow = (to, g, reach, z, shade) => {
+    const p = g.attributes.position, c = [];
     for (let i = 0; i < p.count; i++) {
-      const a = Math.abs(Math.atan2(p.getX(i), p.getY(i))) / (wide / 2), r = (Math.hypot(p.getX(i), p.getY(i)) - r0) / (r1 - r0);
-      const k = strength * Math.max(0, 1 - a * a) * (1 - Math.abs(2 * r - 1) ** 3);
-      c.push(k, k * .33, k * .03);
+      const x = p.getX(i), y = p.getY(i), a = Math.min(1, Math.abs(Math.atan2(x, y)) / (reach / 2));
+      const k = shade((1 - a * a) ** 2, Math.hypot(x, y), p.getZ(i));
+      c.push(k, k * .4, k * .06);
     }
     g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
     const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-    o.position.z = z; arc.add(o);
+    o.position.z = z; to.add(o);
   };
-  glow(.056, .077, .95, 1.5, .0165);
-  glow(.046, .092, 1.2, .35, .017);
+  const ring = (r0, r1, wide, rows) => new THREE.RingGeometry(r0, r1, 48, rows, Math.PI / 2 - wide / 2, wide);
+  glow(arc, ring(.0655, .0752, FLASH, 3), FLASH, .0153, k => 2.2 * k);          // the lens, over the edge
+  const side = new THREE.CylinderGeometry(.0752, .0752, .011, 48, 1, true, -FLASH / 2, FLASH); side.rotateX(Math.PI / 2); side.rotateZ(Math.PI);
+  glow(arc, side, FLASH, .0095, k => 2.6 * k);
+  glow(arc, ring(.04, .0655, 1.3, 6), 1.3, .0152, (k, r) => .3 * k * ((r - .04) / .0255) ** 2);   // spill on the lid
+  glow(pool, ring(.074, .17, 1.5, 10), 1.5, .0012, (k, r) => .17 * k * ((.17 - r) / .096) ** 2);    // and on the floor
 }
-// Where a person is pushing.
+// Where the stick points.
 const push = add(scene, plate([[0, .032], [-.022, 0], [0, .009], [.022, 0]], .002, .0003), new THREE.MeshBasicMaterial({ color: "#1d150d", transparent: true, opacity: .7 }));
 push.castShadow = false;
 
@@ -183,7 +199,11 @@ const foe = new THREE.Group(), weapon = new THREE.Group(), sweep = new THREE.Gro
 let wheels = [], flat = false, foeInfo = FOES[0];
 const bolts = (g, at, z, axis = "z") => { for (const [x, y] of at) add(g, cyl(.0024, .002, axis, .0024, 12), steel, x, y, z); };
 const both = f => { f(1); f(-1); };
-const disc = (r, h, axis) => add(sweep, cyl(r, h, axis), new THREE.MeshStandardMaterial({ color: "#e4e7ea", transparent: true, opacity: .3, roughness: .3, metalness: .7, depthWrite: false })).castShadow = false;
+// What a weapon looks like at speed: the part that is round anyway, and the haze its teeth leave.
+const disc = (core, r, h, axis) => {
+  add(sweep, cyl(core, h, axis), steel);
+  add(sweep, cyl(r, h * .8, axis), new THREE.MeshStandardMaterial({ color: "#dfe3e6", transparent: true, opacity: .38, roughness: .45, metalness: .5, depthWrite: false })).castShadow = false;
+};
 const DRESS = {      // to the sizes in ../foes/*.xml
   vertical(g, w, c) {
     add(g, plate([[-.055, -.05], [.03, -.05], [.035, -.045], [.035, .045], [.03, .05], [-.055, .05]], .026), c, 0, 0, .001);
@@ -198,7 +218,7 @@ const DRESS = {      // to the sizes in ../foes/*.xml
     const d = plate([...Array(40)].map((_, i) => { const a = i / 40 * 2 * Math.PI, t = i % 20; const r = t < 2 ? .04 : t < 4 ? .036 : .0305; return [r * Math.cos(a), r * Math.sin(a)]; }), .012);
     d.rotateX(Math.PI / 2); add(w, d, steel);
     for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; add(w, cyl(.0052, .0126, "y"), black, .019 * Math.cos(a), 0, .019 * Math.sin(a)); }
-    disc(.04, .012, "y"); return -.045;
+    disc(.0305, .04, .012, "y"); return -.045;
   },
   drum(g, w, c) {
     add(g, plate([[-.055, -.05], [.034, -.05], [.034, .05], [-.055, .05]], .028), c);
@@ -207,7 +227,7 @@ const DRESS = {      // to the sizes in ../foes/*.xml
     both(s => { const arm = plate([[.02, -.013], [.066, -.01], [.07, 0], [.064, .012], [.02, .014]], .01); arm.rotateX(Math.PI / 2); add(g, arm, c, 0, .044 * s, 0); add(g, cyl(.005, .003, "y"), steel, .058, .0505 * s, .001); });
     w.position.set(.058, 0, .001); add(w, cyl(.0155, .068, "y"), steel);
     both(s => add(w, box(.008, .026, .009), black, .0155 * s, .016 * s, 0));
-    disc(.0195, .068, "y"); return -.045;
+    disc(.0155, .0195, .068, "y"); return -.045;
   },
   bar(g, w, c) {
     add(g, plate([[-.06, -.044], [-.054, -.05], [.004, -.05], [.015, -.03], [.015, .03], [.004, .05], [-.054, .05], [-.06, .044]], .029), c);
@@ -215,7 +235,7 @@ const DRESS = {      // to the sizes in ../foes/*.xml
     bolts(g, [[-.05, -.036], [-.05, .036], [-.004, -.036], [-.004, .036]], .0155);
     w.position.set(.045, 0, 0);
     add(w, plate([[-.065, -.009], [-.05, -.009], [0, -.012], [.05, -.007], [.065, -.009], [.065, .009], [.05, .009], [0, .012], [-.05, .007], [-.065, .009]], .006), steel);
-    add(w, cyl(.011, .009, "z"), black); disc(.065, .006, "z"); return -.055;
+    add(w, cyl(.011, .009, "z"), black); disc(.012, .065, .006, "z"); return -.055;
   },
   wedge(g, w, c) {
     add(g, plate([[-.055, -.05], [.03, -.05], [.03, .05], [-.055, .05]], .029), c);
@@ -242,67 +262,111 @@ function dress(info) {
     for (let i = 0; i < 3; i++) add(w, box(.018, .016, .003), black).rotation.y = i * Math.PI / 3;
   });
   const css = document.documentElement.style; css.setProperty("--them", info.c);
-  $("foename").textContent = info.name; $("foeside").classList.toggle("light", !!info.dark);
+  trailThem.m.color.set(info.c).multiplyScalar(.6); $("foename").textContent = info.name; $("foeside").classList.toggle("light", !!info.dark); $("blade").hidden = !["vertical", "drum", "bar"].includes(info.id);
 }
 
-/* ---------------------------------------------------------------- sparks and shake */
+/* ---------------------------------------------------------------- effects */
 
-const SPARKS = 260, sparkAt = new Float32Array(SPARKS * 6), sparks = [];
-const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkAt, 3).setUsage(THREE.DynamicDrawUsage));
-const sparkLines = new THREE.LineSegments(sparkGeo, new THREE.LineBasicMaterial({ color: "#ffc35a", transparent: true, blending: THREE.AdditiveBlending, toneMapped: false }));
-sparkLines.frustumCulled = false; scene.add(sparkLines);
-let shake = 0;
-function burst(x, y, z, joules) {
-  for (let i = 0; i < Math.min(90, 6 + joules * 3); i++) {
-    const a = Math.random() * 6.283, v = .6 + Math.random() * 3;
-    if (sparks.length < SPARKS) sparks.push({ p: [x, y, z], v: [Math.cos(a) * v, Math.sin(a) * v, Math.random() * 2], t: .15 + Math.random() * .4 });
-  }
-}
-function moveSparks(dt) {
-  for (let i = sparks.length; i--;) {
-    const s = sparks[i]; s.t -= dt; if (s.t <= 0) { sparks.splice(i, 1); continue; }
-    s.v[2] -= 9.8 * dt; for (let k = 0; k < 3; k++) s.p[k] += s.v[k] * dt;
-    if (s.p[2] < .002) { s.p[2] = .002; s.v[2] *= -.4; }
-  }
-  sparks.forEach((s, i) => { for (let k = 0; k < 3; k++) { sparkAt[6 * i + k] = s.p[k]; sparkAt[6 * i + 3 + k] = s.p[k] - s.v[k] * .012; } });
-  sparkGeo.setDrawRange(0, sparks.length * 2); sparkGeo.attributes.position.needsUpdate = true;
-}
-
-/* ---------------------------------------------------------------- sound */
-
-let ear = null;
-const sound = {
-  start() {
-    if (ear) { ear.ctx.resume(); return; }
-    try {
-      const ctx = new AudioContext(), out = ctx.createGain(); out.connect(ctx.destination);
-      const hum = (type, cut) => { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; f.type = "lowpass"; f.frequency.value = cut; g.gain.value = 0; o.connect(f).connect(g).connect(out); o.start(); return { o, g }; };
-      const noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate), d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      ear = { ctx, out, noise, us: hum("sawtooth", 900), them: hum("triangle", 1600) };
-    } catch { }
-  },
-  hum(rpm, spin) {
-    if (!ear) return;
-    const t = ear.ctx.currentTime, on = $("sound").checked ? 1 : 0;
-    ear.out.gain.setTargetAtTime(on, t, .02);
-    ear.us.o.frequency.setTargetAtTime(20 + rpm / 60 * 5.5, t, .03); ear.us.g.gain.setTargetAtTime(.05 * Math.min(1, rpm / 2500), t, .05);
-    ear.them.o.frequency.setTargetAtTime(20 + spin * 260, t, .03); ear.them.g.gain.setTargetAtTime(.02 * Math.min(1, spin), t, .05);
-  },
-  hit(j) {
-    if (!ear) return;
-    const { ctx } = ear, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = ear.noise; f.type = "bandpass"; f.frequency.value = 2600 - 40 * Math.min(40, j); f.Q.value = 1.2;
-    g.gain.setValueAtTime(Math.min(.7, .08 + j * .02), t); g.gain.exponentialRampToValueAtTime(.001, t + .1 + Math.min(.35, j * .012));
-    s.connect(f).connect(g).connect(ear.out); s.start(t); s.stop(t + .5);
-  },
-  beep(freq, long = .12) {
-    if (!ear) return;
-    const { ctx } = ear, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = "square"; o.frequency.value = freq; g.gain.setValueAtTime(.07, t); g.gain.setValueAtTime(.07, t + long); g.gain.linearRampToValueAtTime(0, t + long + .03);
-    o.connect(g).connect(ear.out); o.start(t); o.stop(t + long + .05);
-  },
+const sound = makeSound(), light = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false };
+const SPARKS = 420, sparks = [];
+const strand = (n, mat) => {       // line pieces with a colour at each end
+  const g = new THREE.BufferGeometry(), at = new Float32Array(n * 6), c = new Float32Array(n * 6);
+  g.setAttribute("position", new THREE.BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute("color", new THREE.BufferAttribute(c, 3).setUsage(THREE.DynamicDrawUsage));
+  const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, ...mat })); o.frustumCulled = false; scene.add(o); return { g, at, c };
 };
+const sparkle = strand(SPARKS, light);
+let shake = 0, stop = 0;          // `stop` holds the action for a moment on a big hit
+const flash = new THREE.PointLight("#ffd9a0", 0, 1.1, 2); scene.add(flash);
+const soft = canvas(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "#fff"); r.addColorStop(.35, "#ffffff88"); r.addColorStop(1, "#fff0"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: new THREE.Color(1.5, 1.05, .55), ...light, depthTest: false })); flare.visible = false; scene.add(flare);
+const dust = Array.from({ length: 14 }, () => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: "#cdb48a", transparent: true, depthWrite: false, depthTest: false })); o.visible = false; o.t = 9; scene.add(o); return o; });
+
+// Sparks leave along the way the teeth were going, given by (ax, ay).
+function burst(x, y, z, joules, ax = 0, ay = 0) {
+  const n = Math.min(150, 8 + joules * 5), way = Math.atan2(ay, ax), aimed = Math.hypot(ax, ay) > 0;
+  for (let i = 0; i < n && sparks.length < SPARKS; i++) {
+    const a = aimed && Math.random() < .7 ? way + (Math.random() - .5) * 1.1 : Math.random() * 6.283, v = (1 + 6 * Math.random() ** 2) * (.6 + Math.min(1, joules / 25));
+    sparks.push({ p: [x, y, z], v: [Math.cos(a) * v, Math.sin(a) * v, Math.random() * 2.6], t: 0, last: .12 + Math.random() * .5 });
+  }
+  if (joules < 4) return;
+  flash.position.set(x, y, z + .06); flash.intensity = Math.min(5, .8 + joules * .14);
+  flare.position.set(x, y, z + .02); flare.t = 0; flare.size = .06 + Math.min(.14, joules * .004); flare.visible = true;
+  dust.slice(0, Math.min(14, 3 + joules / 3)).forEach(o => { const a = Math.random() * 6.283, v = .15 + Math.random() * .5; o.position.set(x, y, .012); o.v = [Math.cos(a) * v, Math.sin(a) * v]; o.t = 0; o.visible = true; });
+}
+function effects(dt) {
+  tumble(dt);
+  for (let i = sparks.length; i--;) {
+    const q = sparks[i]; q.t += dt; if (q.t > q.last) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); continue; }
+    q.v[2] -= 9.8 * dt; for (let k = 0; k < 3; k++) { q.v[k] *= 1 - 1.4 * dt; q.p[k] += q.v[k] * dt; }
+    if (q.p[2] < .002) { q.p[2] = .002; q.v[2] *= -.45; q.v[0] *= .8; q.v[1] *= .8; }
+    for (let k = 0; k < 2; k++) if (Math.abs(q.p[k]) > 1.21) { q.p[k] = Math.sign(q.p[k]) * 1.21; q.v[k] *= -.4; }
+  }
+  sparks.forEach((q, i) => {       // white, then orange, then red, and as long as they move in a picture and a bit
+    const h = 1 - q.t / q.last, c = [2.6 * Math.min(1, h * 2), 2 * h * h + .25 * h, 1.4 * h ** 4];
+    for (let k = 0; k < 3; k++) { sparkle.at[6 * i + k] = q.p[k]; sparkle.at[6 * i + 3 + k] = q.p[k] - q.v[k] * .022; sparkle.c[6 * i + k] = c[k]; sparkle.c[6 * i + 3 + k] = 0; }
+  });
+  sparkle.g.setDrawRange(0, sparks.length * 2); sparkle.g.attributes.position.needsUpdate = sparkle.g.attributes.color.needsUpdate = true;
+  flash.intensity *= Math.exp(-dt / .05);
+  if (flare.visible) { flare.t += dt; const k = 1 - flare.t / .11; flare.visible = k > 0; flare.scale.setScalar(flare.size * (1.5 - .5 * k)); flare.material.opacity = Math.max(0, k); }
+  for (const o of dust) if (o.visible) {
+    o.t += dt; o.visible = o.t < .8; o.position.x += o.v[0] * dt; o.position.y += o.v[1] * dt; o.position.z += .07 * dt;
+    for (let k = 0; k < 2; k++) o.v[k] *= 1 - 3 * dt;
+    o.scale.setScalar(.05 + .2 * o.t); o.material.opacity = .1 * (1 - o.t / .8);
+  }
+}
+
+// A wheel that has come off, bouncing away.
+const bits = [0, 1].map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
+function loose(k) {
+  const o = bits[k], w = wheels[k]; if (!w) return;
+  o.clear(); for (const c of w.children) o.add(c.clone()); w.getWorldPosition(o.position); w.getWorldQuaternion(o.quaternion);
+  const a = Math.random() * 6.283, v = 1 + Math.random() * 1.5; o.v = [Math.cos(a) * v, Math.sin(a) * v, 1.5 + Math.random()]; o.w = 25; o.visible = true;
+}
+function tumble(dt) {
+  for (const o of bits) if (o.visible && o.v) {
+    o.v[2] -= 9.8 * dt; o.position.x += o.v[0] * dt; o.position.y += o.v[1] * dt; o.position.z += o.v[2] * dt; o.rotateX(o.w * dt); o.rotateY(.6 * o.w * dt);
+    if (o.position.z < .009) { o.position.z = .009; o.v[2] *= -.45; o.v[0] *= .75; o.v[1] *= .75; o.w *= .6; if (Math.abs(o.v[2]) < .25) { o.v = null; o.rotation.set(Math.PI / 2, 0, 0); } }
+    if (o.v) for (const [n, i] of [["x", 0], ["y", 1]]) if (Math.abs(o.position[n]) > 1.2) { o.position[n] = Math.sign(o.position[n]) * 1.2; o.v[i] *= -.5; }
+  }
+}
+
+// Marks that a match leaves on the floor.
+const MARKS = 1024, marks = canvas(MARKS, MARKS, () => { }), ink = marks.image.getContext("2d"); let wet = 0;
+add(scene, new THREE.PlaneGeometry(2.44, 2.44), new THREE.MeshStandardMaterial({ map: marks, transparent: true, roughness: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 0, 0, .0006).castShadow = false;
+const onFloor = v => (v / 2.44 + .5) * MARKS;
+function mark(x0, y0, x1, y1, wide, strength, color = "26,18,12", ends = "round") {
+  ink.strokeStyle = `rgba(${color},${strength})`; ink.lineWidth = wide / 2.44 * MARKS; ink.lineCap = ends;
+  ink.beginPath(); ink.moveTo(onFloor(x0), MARKS - onFloor(y0)); ink.lineTo(onFloor(x1), MARKS - onFloor(y1)); ink.stroke(); wet++;
+}
+function wipe() { ink.clearRect(0, 0, MARKS, MARKS); marks.needsUpdate = true; }
+
+// A smear behind anything thrown across the arena.
+const smudge = color => {
+  const N = 12, g = new THREE.BufferGeometry(), at = new Float32Array(N * 6), c = new Float32Array(N * 8), idx = [];
+  for (let i = 0; i < N - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  g.setIndex(idx); g.setAttribute("position", new THREE.BufferAttribute(at, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 4));
+  const m = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), o = new THREE.Mesh(g, m); o.frustumCulled = false; scene.add(o);
+  const been = [];
+  return {
+    m, clear() { been.length = 0; o.visible = false; },
+    step(x, y, z, t, half) {
+      if (been.length && t < been[0][3]) been.length = 0;
+      if (!been.length || t > been[0][3]) been.unshift([x, y, z, t]);
+      while (been.length > 60 || (been.length && t - been[been.length - 1][3] > .1)) been.pop();
+      const fast = been.length > 2 ? Math.hypot(x - been[been.length - 1][0], y - been[been.length - 1][1]) / (t - been[been.length - 1][3]) : 0;
+      o.visible = fast > .9; if (!o.visible) return;
+      for (let i = 0; i < N; i++) {
+        const f = i / (N - 1) * (been.length - 1), a = been[Math.floor(f)], b = been[Math.ceil(f)], k = f % 1, near = been[Math.max(0, Math.floor(f) - 1)], far = been[Math.min(been.length - 1, Math.floor(f) + 1)];
+        let dx = near[0] - far[0], dy = near[1] - far[1]; const n = Math.hypot(dx, dy) || 1, wide = half * (1 - .45 * i / N); dx /= n; dy /= n;
+        const px = a[0] + (b[0] - a[0]) * k, py = a[1] + (b[1] - a[1]) * k, pz = a[2] + (b[2] - a[2]) * k;
+        at.set([px - dy * wide, py + dx * wide, pz, px + dy * wide, py - dx * wide, pz], 6 * i);
+        const alpha = .22 * clamp((fast - .9) / 2.5, 0, 1) * (1 - i / (N - 1)) ** 1.4; c.set([1, 1, 1, alpha, 1, 1, 1, alpha], 8 * i);
+      }
+      g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+    },
+  };
+};
+const trailUs = smudge("#2c2622"), trailThem = smudge("#888");
 
 /* ---------------------------------------------------------------- the match */
 
@@ -311,8 +375,12 @@ let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, aut
 let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false;
 
-const START = { x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
-const read = view => { FIELDS.forEach((k, i) => s[k] = view[i]); return s; };
+const START = { motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
+const read = view => {
+  const was = s.weapon; FIELDS.forEach((k, i) => s[k] = view[i]);
+  s.spin = turnRate(was, s.weapon); return s;
+};
+const turnRate = (a, b, t = STEP / TICKS) => wrap(b - a) / t;
 
 function tally(id, won) {
   let book = {};
@@ -335,17 +403,17 @@ function begin() {
   sound.start(); document.activeElement?.blur();
   sim.start(foeInfo.id, foeInfo.kind, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, ++seed);
   read(sim.run(1, 0, 0, 0, 0));
-  phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; called = "";
+  phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
 }
-function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; if (ear) p ? ear.ctx.suspend() : ear.ctx.resume(); }
+function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
 function call(text, small = "", beep = 0) {
   const now = small + "|" + text; if (now === called) return; called = now;
   const c = $("call"); c.textContent = text;
   if (small) { const e = document.createElement("small"); e.textContent = small; c.prepend(e); }
   c.classList.remove("pop"); if (text) { void c.offsetWidth; c.classList.add("pop"); }
-  if (beep) sound.beep(beep, text === "Fight" ? .5 : .12);
+  if (beep) beep > 800 ? sound.horn(.7) : sound.tick(text === "10");
 }
 const point = new THREE.Vector3();
 function shout(x, y, z, text, color) {
@@ -390,9 +458,35 @@ function run(dt) {
   if (film.length > 6000) film.splice(0, 2000);
   if (asked) pace = mix(pace, done / asked, .05);
 }
+// Knocks: a sudden change of speed that did no damage. Speeds are over 4 ms.
+const been = { us: null, them: null };
+function knocks(who, x, y, z, half) {
+  const w = been[who] ||= { x, y, z, vx: 0, vy: 0, vz: 0, wait: 0, n: 0 };
+  if (++w.n % 2) return;
+  const t = 2 * STEP / TICKS, vx = (x - w.x) / t, vy = (y - w.y) / t, vz = (z - w.z) / t, dv = Math.hypot(vx - w.vx, vy - w.vy), drop = vz - w.vz;
+  const fast = Math.hypot(vx, vy);
+  if (z < half + .008 && fast > .7 && Math.hypot(x - w.x, y - w.y) < .1)
+    if (who === "us") mark(w.x, w.y, x, y, .1, Math.min(.018, .006 * fast), "26,18,12", "butt"); else for (const k of [-1, 1]) mark(w.x - k * vy / fast * .06, w.y + k * vx / fast * .06, x - k * vy / fast * .06, y + k * vx / fast * .06, .012, Math.min(.2, .04 * fast));
+  Object.assign(w, { x, y, z, vx, vy, vz }); w.wait -= t;
+  if (w.wait > 0 || s.time < .1) return;
+  const wall = Math.max(Math.abs(x), Math.abs(y)) > 1.08, close = Math.hypot(s.x - s.fx, s.y - s.fy) < .24;
+  if (wall && dv > .8) { sound.knock("wall", dv, x); w.wait = .09; if (dv > 2) { shake = Math.max(shake, Math.min(.6, dv / 10)); burst(x * 1.05, y * 1.05, .02, Math.min(3, dv)); } }
+  else if (close && dv > .5 && !open) { sound.knock("body", dv, x); w.wait = .12; }
+  else if (drop > .7 && z < half + .02) { sound.knock("floor", drop * 2, x); w.wait = .1; }
+}
+// Parts that have just broken: say so, and throw the bits.
+const PARTS = [["motorA", "Motor out", 1], ["motorB", "Motor out", 1], ["wheelL", "Wheel off", 0], ["wheelR", "Wheel off", 0], ["blade", "Weapon dead", 0]];
+let lost = new Set();
+function broken() {
+  for (const [k, text, us] of PARTS) if (s[k] >= 1 && !lost.has(k)) {
+    lost.add(k); shout(us ? s.x : s.fx, us ? s.y : s.fy, .12, text, us ? "#ff8d7c" : "#f7f0df"); sound.hit(12, s.fx);
+    if (k.startsWith("wheel")) loose(k === "wheelL" ? 0 : 1);
+  }
+}
 // Hits, as the damage totals move.
 let open = null;
 function notice() {
+  knocks("us", s.x, s.y, s.z, .021); knocks("them", s.fx, s.fy, s.fz, .02);
   const them = s.hurtThem - seen.them, us = s.hurtUs - seen.us;
   if (them > .05 || us > .05) {
     open ||= { them: 0, us: 0 }; open.them += them; open.us += us; open.t = s.time; seen.them = s.hurtThem; seen.us = s.hurtUs;
@@ -400,12 +494,18 @@ function notice() {
   if (open && s.time - open.t > .04) {
     const { them, us, t } = open, j = Math.max(them, us), x = (s.x + s.fx) / 2, y = (s.y + s.fy) / 2; open = null;
     if (j >= 1) {
-      burst(x, y, .03, j); sound.hit(j); shake = Math.max(shake, Math.min(1, j / 30));
+      { // the teeth go counter-clockwise from above, so sparks leave square to the line between the robots
+        const ax = s.fx - s.x, ay = s.fy - s.y; burst(x, y, .03, j, -ay, ax);
+      }
+      sound.hit(j, x); if (j >= 10 && !calm) stop = Math.min(.12, .03 + j * .003);
+      for (let i = 0; i < Math.min(5, j / 5); i++) { const a = Math.random() * 6.28, l = .01 + Math.random() * .03; mark(x + .02 * Math.cos(a), y + .02 * Math.sin(a), x + l * Math.cos(a), y + l * Math.sin(a), .003, .5, "214,186,140"); }
+      shake = Math.max(shake, Math.min(1, j / 30));
       if (them >= 4) shout(x, y, .06, `${Math.round(them)} J`, "#dff07a");
       if (us >= 4) shout(s.x, s.y, .06, `${Math.round(us)} J`, "#ff8d7c");
       if (j >= 4) bigAt = t;
     }
   }
+  broken();
   best.rpm = Math.max(best.rpm, Math.abs(s.rpm));
   const up = 1 - 2 * (s.fqx ** 2 + s.fqy ** 2);
   if (foeUp ? up < -.7 : up > .7) { foeUp = !foeUp; if (!foeUp && s.time - flipAt > 1.5) { flipAt = s.time; shout(s.fx, s.fy, .1, "Flipped", "#f7f0df"); } }
@@ -417,7 +517,7 @@ function finish() {
   phase = "after"; since = 0; endedAt = s.time;
   const [how] = HOW[s.end], judged = s.end === 5 || s.end === 6;
   best = { ...best, end: s.end, dealt: s.hurtThem, taken: s.hurtUs, hit: s.bestHit, cards: [0, 1, 2].map(i => [s["d" + i], s["c" + i], s["a" + i]]) };
-  call(judged ? "Time" : how); sound.beep(judged ? 330 : 520, .7);
+  call(judged ? "Time" : how); sound.horn(1.2);
 }
 function result() {
   phase = "result"; since = 0; reel = 0; call(""); document.querySelectorAll(".hit").forEach(e => e.remove());
@@ -434,34 +534,39 @@ function result() {
 
 /* ---------------------------------------------------------------- drawing */
 
-const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), up = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), up = new THREE.Vector3(), side = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
 const look = new THREE.Vector3(0, 0, 0), eye = new THREE.Vector3(0, -2, 1.5), want = new THREE.Vector3(), wantEye = new THREE.Vector3();
 let roll = 0, last = { x: 0, y: 0 }, lit = 0;
-function fade(blur) {
-  const on = blur > .02;
-  whirl.visible = on; body.visible = blur < .98;
-  for (const m of Object.values(SKIN)) { m.transparent = on; m.opacity = 1 - blur; m.depthWrite = !on || blur < .5; }
-}
+const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 // `slow` is how fast it is being shown, which decides how much blurs.
 function pose(p, slow, dt) {
   melty.position.set(p.x, p.y, p.z); melty.quaternion.set(p.qx, p.qy, p.qz, p.qw).normalize();
   foe.position.set(p.fx, p.fy, p.fz); foe.quaternion.set(p.fqx, p.fqy, p.fqz, p.fqw).normalize();
   weapon.rotation[flat ? "z" : "y"] = flat ? p.weapon : -p.weapon;
-  fade(clamp((Math.abs(p.rpm) * slow - 350) / 700, 0, 1));
+  up.set(0, 0, 1).applyQuaternion(melty.quaternion); const over = up.z < 0; if (over) up.negate();
 
-  up.set(0, 0, 1).applyQuaternion(melty.quaternion); if (up.z < 0) up.negate();
+  // A little more than one picture's worth, so that pictures overlap as they do in the eye.
+  const rate = p.rpm / 9.549 * slow, turned = Math.abs(rate) * 1.25 / 60;
+  whirl.visible = turned > .25; body.visible = !whirl.visible;
+  smear.value = Math.sign(rate) * (over ? -1 : 1) * Math.min(turned, 2 * Math.PI);
+  const fast = Math.abs(p.spin || 0) * slow / 60 > 1.6;
+  weapon.visible = !fast; sweep.visible = fast;
+
+  // It is lit while the light, on the robot's y axis, passes the way it calls forward.
+  side.set(0, 1, 0).applyQuaternion(melty.quaternion);
+  const yaw = wrap(Math.atan2(side.y, side.x) - Math.PI / 2 - p.led), swept = paused ? 0 : Math.abs(rate) * dt;
+  const on = Math.abs(p.rpm) > 250 && phase !== "after" && (swept > 2 || Math.abs(yaw) < FLASH / 2 + swept / 2);
+  lit = on ? 1 : lit * Math.exp(-dt / .07); arc.visible = pool.visible = lit > .02;
   arc.position.copy(melty.position); arc.quaternion.setFromUnitVectors(Z, up).multiply(qa.setFromAxisAngle(Z, p.led));
-  lit = mix(lit, Math.abs(p.rpm) > 250 && phase !== "after" ? 1 : 0, Math.min(1, dt * 8)); arc.visible = lit > .02;
+  pool.position.set(p.x, p.y, 0); pool.rotation.z = p.led;
+  for (const k of [0, 1]) wheels[k] && (wheels[k].visible = !(k ? s.wheelR : s.wheelL) || (k ? s.wheelR : s.wheelL) < 1);
+  const near = clamp(1.2 - p.z / .15, 0, 1);
   for (const o of arc.children) o.material.opacity = lit;
+  pool.children[0].material.opacity = lit * near;
 
-  const h = 2 * Math.atan2(p.fqz, p.fqw), dx = p.fx - last.x, dy = p.fy - last.y; last = { x: p.fx, y: p.fy };
+  const h = 2 * Math.atan2(p.fqz, p.fqw), dx = p.fx - last.x, dy = p.fy - last.y; last = { x: p.fx, y: p.fy }; foeRate = mix(foeRate, dt > 0 ? Math.min(3, Math.hypot(dx, dy) / dt / slow) : 0, .3);
   if (Math.hypot(dx, dy) < .2) roll += (dx * Math.cos(h) + dy * Math.sin(h)) / .02;
   for (const w of wheels) w.rotation.y = roll;
-}
-let spinSeen = 0, wasWeapon = 0;
-function weaponBlur(p, dt) {       // the angle wraps, so take the speed from the phase
-  const turning = phase === "count" || phase === "menu" ? 0 : phase === "after" || s.dead === 2 ? 0 : p.count > 0 && !foeUp ? 0 : 1;
-  spinSeen = mix(spinSeen, turning, Math.min(1, dt * (turning ? .9 : 1.6)));
 }
 // How far the picture's middle is moved, as a share of the screen, to clear the panel.
 const aside = { x: 0, y: 0 }; let settled = false;
@@ -499,6 +604,7 @@ const blend = (a, b, k) => {
   qa.set(a[4], a[5], a[6], a[3]).slerp(qb.set(b[4], b[5], b[6], b[3]), k); [o.qx, o.qy, o.qz, o.qw] = qa.toArray();
   qa.set(a[11], a[12], a[13], a[10]).slerp(qb.set(b[11], b[12], b[13], b[10]), k); [o.fqx, o.fqy, o.fqz, o.fqw] = qa.toArray();
   if (Math.abs(a[14] - b[14]) > 3.2) o.weapon = b[14];
+  o.spin = turnRate(a[14], b[14], b[17] - a[17] || 1);
   return o;
 };
 // The last big hit, round and round at a twelfth of the speed.
@@ -511,7 +617,7 @@ function replay(dt) {
   return blend(a, b, clamp((at - a[17]) / (b[17] - a[17] || 1), 0, 1));
 }
 
-let then = 0;
+let then = 0, inked = 0, foeRate = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - then) / 1000 || 0); then = now;
@@ -525,7 +631,7 @@ function frame(now) {
     if (n < 3) call(String(3 - n), "", 440);
     else { phase = "fight"; since = 0; call("Fight", "", 880); }
   } else if ((phase === "fight" || phase === "after") && !paused) {
-    slow = +$("rate").value;
+    slow = +$("rate").value; if (stop > 0) { stop -= dt; slow *= .08; }
     run(dt * slow);
     if (phase === "fight") {
       const n = Math.abs(s.count), whole = Math.floor(n) + (s.dead ? 1 : 0);
@@ -535,18 +641,20 @@ function frame(now) {
     } else if (since > 1.9) result();
   } else if (phase === "result" && film.length > 2) { p = replay(dt); slow = REEL; }
 
-  pose(p, slow, dt); weaponBlur(p, dt);
-  sweep.visible = weapon.children.length > 0 && spinSeen * slow > .3; if (sweep.visible) sweep.children[0].material.opacity = .32 * spinSeen;
-  const hand = phase === "fight" && !auto, m = Math.hypot(u.x, u.y);
-  push.visible = hand && m > .1 && !s.dead;
-  if (push.visible) { const a = Math.atan2(u.y, u.x); push.position.set(p.x + .125 * Math.cos(a), p.y + .125 * Math.sin(a), .004); push.rotation.z = a - Math.PI / 2; push.material.opacity = .35 + .45 * m; }
-  shoot(dt, p); if (!paused) moveSparks(dt * (phase === "fight" ? slow : 1));
-  sound.hum(phase === "fight" || phase === "after" ? Math.abs(s.rpm) * slow : 0, phase === "fight" || phase === "after" ? spinSeen * (weapon.children.length ? 1 : 0) : 0);
+  pose(p, slow, dt);
+  const go = auto ? { x: s.stickX, y: s.stickY } : u, m = Math.hypot(go.x, go.y);
+  push.visible = phase === "fight" && m > .1 && !s.dead;
+  if (push.visible) { const a = Math.atan2(go.y, go.x); push.position.set(p.x + .125 * Math.cos(a), p.y + .125 * Math.sin(a), .004); push.rotation.z = a - Math.PI / 2; push.material.opacity = .35 + .45 * m; }
+  shoot(dt, p); if (!paused) effects(dt * (phase === "fight" ? slow : 1));
+  if (phase === "fight" || phase === "after") { trailUs.step(p.x, p.y, p.z, s.time, .075); trailThem.step(p.fx, p.fy, p.fz, s.time, .055); } else { trailUs.clear(); trailThem.clear(); }
+  if (wet && ++inked % 4 === 0) { marks.needsUpdate = true; wet = 0; }
+  sound.run(phase === "fight" || phase === "after" ? { rpm: Math.abs(s.rpm), spin: Math.abs(s.spin || 0), foe: foeRate, z: s.z, x: s.x, fx: s.fx, kind: foeInfo.id, slow } : null);
 
   if (phase !== "menu") {
     const t = phase === "fight" || phase === "count" ? s.time : endedAt, left = Math.max(0, MATCH_S - t);
     $("clock").textContent = clock(Math.ceil(left)); $("clock").classList.toggle("late", left <= 15);
     $("hpu").style.width = 100 * clamp(1 - s.hurtUs / TOUGH, 0, 1) + "%"; $("hpt").style.width = 100 * clamp(1 - s.hurtThem / TOUGH, 0, 1) + "%";
+    for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
     $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
   }
   gl.render(scene, cam);
@@ -556,7 +664,7 @@ function frame(now) {
 
 $("foes").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; dress(FOES.find(f => f.id === b.dataset.v)); for (const o of $("foes").children) o.setAttribute("aria-pressed", o === b); });
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) driver(b.dataset.v === "auto"); });
-$("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("other").addEventListener("click", menu);
+$("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("sound").addEventListener("change", e => sound.on = e.target.checked); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
 let held = false;

@@ -33,6 +33,8 @@ typedef struct {
     opponent_kind_t opponent;
     int   tactic;             /* index into tactics[] */
     double tough_j;           /* damage either robot takes before it breaks */
+    double part_j;            /* and one wheel or motor; a weapon takes twice that.
+                               * 0 = parts never break */
     double tyre_mu;
     double tread;             /* vertical tread stiffness, times the default */
     double head_start_s;      /* the opponent waits while we spin up in place */
@@ -59,6 +61,10 @@ void match3d_config_default(match3d_config_t *c);
 #define JUDGE_POINTS 17
 typedef struct { int aggression, control, damage; } card_t;
 
+/* The parts that can break on their own: our two motors, their left and right
+ * wheel, and their weapon. */
+enum { PART_MOTOR_A, PART_MOTOR_B, PART_FOE_L, PART_FOE_R, PART_WEAPON, PART_COUNT };
+
 typedef struct {
     world3d_t w;
     match3d_config_t cfg;
@@ -69,9 +75,12 @@ typedef struct {
 
     double hurt_melty, hurt_foe;        /* J, from hits of BIG_HIT3D_J or more */
     double hit_melty, hit_foe, since_contact;
+    double wear[PART_COUNT];            /* 1 = broken */
     double biggest_melty, biggest_foe;
     int    hits_melty, hits_foe;
     double foe_down_s;                  /* lying on its back */
+    double foe_tilt_s;                  /* propped up on an edge */
+    bool   foe_settling;                /* weapon off until it lies flat */
     double melty_slow_s, foe_mark_x, foe_mark_y, foe_mark_t, foe_wants_s;
     double stunned_until;
     double pinned_s;

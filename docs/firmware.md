@@ -354,7 +354,8 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 down, and for whole matches with the flat sim's drivers. `sim3d/web/` runs those
 matches live in a browser: MuJoCo's own WebAssembly build steps the physics, and
 the C code, compiled separately, shares its memory. `game.js` is the page: the
-scene, the controls and what the referee calls. `robot.py` packs the CAD.
+scene, the controls and what the referee calls. `sound.js` makes every sound, and
+`robot.py` packs the CAD.
 
 What the simulators say about driving is in [driving.md](driving.md).
 

@@ -38,7 +38,7 @@ bool match3d_won(end_t e) {
 }
 
 void match3d_config_default(match3d_config_t *c) {
-    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0,
+    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0, .part_j = 30.0,
                              .tyre_mu = 1.0, .tread = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .wheel_inertia = 1.0,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
@@ -119,8 +119,14 @@ static void drivers(match3d_t *m) {
      * Some real ones use that to get up again; this one does not. */
     bool down = world3d_foe_up(w) < 0.0 && f[2] < 0.08;
     m->foe_down_s = down ? m->foe_down_s + (double)PILOT_PERIOD_S : 0.0;
-    if (foes[m->cfg.opponent].stuck_over)
-        w->weapon_target = m->foe_down_s > 0.3 ? 0.0 : w->weapon_full;
+    /* A spinning weapon is a gyroscope: it can hold the robot up on an edge,
+     * where it cannot steer. Drivers let the weapon slow down to drop flat. */
+    double flat = fabs(world3d_foe_up(w));
+    m->foe_tilt_s = flat < 0.9 && f[2] < 0.1 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
+    if (m->foe_tilt_s > 0.25) m->foe_settling = true;
+    else if (flat > 0.97) m->foe_settling = false;
+    bool off = m->foe_settling || (foes[m->cfg.opponent].stuck_over && m->foe_down_s > 0.3);
+    w->weapon_target = off ? 0.0 : w->weapon_full;
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
@@ -135,10 +141,31 @@ static void drivers(match3d_t *m) {
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
 }
 
+/* Hits also wear out the part they land on. */
+static void wear_parts(match3d_t *m) {
+    world3d_t *w = &m->w;
+    double *const hurt[PART_COUNT] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
+                                       &w->hurt_foe_wheel[1], &w->hurt_weapon };
+    for (int k = 0; k < PART_COUNT; k++) {
+        /* No two parts are equally strong: 0.75 to 1.25 times as given. */
+        double strength = m->cfg.part_j * (0.75 + 0.5 * fmod((m->cfg.seed + 3) * 0.618 * (k + 1), 1.0));
+        if (k == PART_WEAPON) strength *= 2.0;
+        if (strength > 0.0) m->wear[k] = fmin(1.0, m->wear[k] + *hurt[k] / strength);
+        *hurt[k] = 0.0;
+    }
+    for (int k = 0; k < 2; k++) {
+        w->motor_dead[k] = m->wear[PART_MOTOR_A + k] >= 1.0;
+        w->foe_wheel_dead[k] = m->wear[PART_FOE_L + k] >= 1.0;
+    }
+    w->weapon_dead = m->wear[PART_WEAPON] >= 1.0;
+    if (w->weapon_dead) m->opp.weapon_type = WEAPON_NONE;     /* it rams instead */
+}
+
 static void score_hits(match3d_t *m) {
     world3d_t *w = &m->w;
     if (w->hurt_melty > 1e-3 || w->hurt_foe > 1e-3) m->since_contact = 0.0;
     else m->since_contact += TICK_S;
+    wear_parts(m);
     m->hit_melty += w->hurt_melty;
     m->hit_foe += w->hurt_foe;
     w->hurt_melty = w->hurt_foe = 0.0;
@@ -213,6 +240,9 @@ static void referee(match3d_t *m) {
     m->pinned_s = pinned ? m->pinned_s + TICK_S : 0.0;
     if (m->pinned_s > PIN3D_S) part(m);
 
+    /* Beaten up all over, or left with nothing to drive with. */
+    bool we_broke = m->hurt_melty >= m->cfg.tough_j || (w->motor_dead[0] && w->motor_dead[1]);
+    bool they_broke = m->hurt_foe >= m->cfg.tough_j || (w->foe_wheel_dead[0] && w->foe_wheel_dead[1]);
     const mjWarningStat *bad = w->d->warning;
     if (bad[mjWARN_BADQPOS].number || bad[mjWARN_BADQVEL].number || bad[mjWARN_BADQACC].number)
         m->end = END_VOID;
@@ -220,13 +250,13 @@ static void referee(match3d_t *m) {
         double out = t - m->dead_at;
         if (out >= COUNT_OUT_S) m->end = m->dead == 1 ? END_WE_STOPPED : END_THEY_STOPPED;
         else if (out >= m->tap_after) m->end = m->dead == 1 ? END_WE_TAPPED : END_THEY_TAPPED;
-    } else if (m->cfg.play_out && (m->hurt_melty >= m->cfg.tough_j || m->hurt_foe >= m->cfg.tough_j)) {
-        m->dead = m->hurt_melty >= m->cfg.tough_j ? 1 : 2;
+    } else if (m->cfg.play_out && (we_broke || they_broke)) {
+        m->dead = we_broke ? 1 : 2;
         m->dead_at = t;
         /* A third of drivers sit out the whole count. */
         m->tap_after = 3.0 + 10.5 * fmod(m->cfg.seed * 0.414, 1.0);
-    } else if (m->hurt_melty >= m->cfg.tough_j) m->end = END_WE_BROKE;
-    else if (m->hurt_foe >= m->cfg.tough_j) m->end = END_THEY_BROKE;
+    } else if (we_broke) m->end = END_WE_BROKE;
+    else if (they_broke) m->end = END_THEY_BROKE;
     else if (m->melty_slow_s > COUNT_OUT_S) m->end = END_WE_STOPPED;
     /* Stuck, not waiting: it has been trying to drive. */
     else if (t - m->foe_mark_t > COUNT_OUT_S && m->foe_wants_s > 0.8 * COUNT_OUT_S)

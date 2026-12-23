@@ -121,7 +121,7 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[40];
+static float view[45];
 
 /* Must match FIELDS in index.html. */
 static const float *look(void) {
@@ -152,6 +152,7 @@ static const float *look(void) {
         view[n++] = (float)m.cards[i].control;
         view[n++] = (float)m.cards[i].damage;
     }
+    for (int k = 0; k < PART_COUNT; k++) view[n++] = (float)m.wear[k];
     return view;
 }
 
