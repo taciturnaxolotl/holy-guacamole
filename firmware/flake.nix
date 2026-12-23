@@ -43,6 +43,16 @@
               echo "sim:       cmake -B build-sim -S sim && cmake --build build-sim && ./build-sim/drive"
             '';
           };
+
+          # sim/web/build.sh: the wrapped clang rejects the wasm32 target, and
+          # the unwrapped one breaks the pico-sdk host tools in the shell above.
+          web = pkgs.mkShellNoCC {
+            packages = [
+              pkgs.llvmPackages.clang-unwrapped
+              pkgs.llvmPackages.lld
+              pkgs.python3
+            ];
+          };
         }
       );
     };

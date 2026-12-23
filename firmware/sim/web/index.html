@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melty driving sim</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1f2b17;--panel:#2b3a1f;--line:#4a6035;--ink:#f3f6df;--soft:#c3d0a4;--flesh:#dbe59b;--hot:#ff8a2b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:20px max(16px,3vw) 48px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 14px;font-weight:700}
+h2{font-size:24px;line-height:1.15;margin:0 0 8px}
+p{max-width:68ch;margin:0 0 12px}
+.game{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:820px){.game{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+.pit{position:relative;touch-action:none}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px;touch-action:none}
+#msg{position:absolute;inset:auto 0 12% 0;text-align:center;font-size:clamp(20px,3.4vw,30px);font-weight:700;color:#1f2b17;pointer-events:none}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:3px;font-size:14px;color:var(--soft)}
+select,button{font:500 16px Rubik,system-ui,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px;width:100%}
+button{cursor:pointer;align-self:end}
+button.go{background:var(--flesh);color:#1f2b17;border-color:var(--flesh);font-weight:700}
+#fire.on{background:var(--hot);border-color:var(--hot);color:#1f2b17}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.big{display:flex;align-items:baseline;gap:8px;margin:14px 0 2px}
+.big b{font-size:52px;line-height:1;font-variant-numeric:tabular-nums}
+#move{margin-left:auto;color:var(--flesh);font-weight:500}
+.bar{height:12px;border-radius:6px;background:var(--panel);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--flesh);width:0}
+.bar.hot i{background:var(--hot)}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px;margin:14px 0;font-variant-numeric:tabular-nums}
+dt{font-size:14px;color:var(--soft)}dd{margin:0;font-size:19px;font-weight:500}
+dl div{display:grid}
+.meters{display:grid;gap:8px;font-size:14px;color:var(--soft)}
+#log{list-style:none;margin:12px 0 0;padding:0;font-size:15px;min-height:7.5em;font-variant-numeric:tabular-nums}
+#log b{color:var(--hot)}
+.keys{font-size:14px;color:var(--soft);margin:10px 0 0}
+section{margin-top:44px}
+.cmp{display:grid;grid-template-columns:minmax(7.5em,13em) minmax(0,1fr);gap:8px 14px;align-items:center;margin:16px 0}
+.cmp span{font-size:15px}
+.cmp div{background:var(--flesh);color:#1f2b17;font-weight:700;padding:6px 10px;border-radius:0 6px 6px 0;font-size:15px;white-space:nowrap;min-width:max-content}
+.cmp div.w{background:var(--hot)}
+.cmp div em{font-style:normal;font-weight:400}
+ul{max-width:68ch;padding-left:20px;margin:0}li{margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Drive the melty</h1>
+<div class="game">
+  <div class="pit"><canvas id="c" aria-label="Top view of the arena"></canvas><div id="msg" role="status"></div></div>
+  <div>
+    <form id="f">
+      <label for="who">Driver<select id="who"></select></label>
+      <label for="opp">Opponent<select id="opp"><option value="6" selected>Drum, careful driver</option><option value="5">Horizontal bar</option><option value="4">Wedge</option><option value="1">Vertical spinner, charges</option><option value="0">Rammer</option><option value="2">Waits for you to slow</option><option value="3">Parked</option></select></label>
+      <label for="mu">Tyre grip<select id="mu"><option value="0.6">0.6, slick floor</option><option value="0.8">0.8, my guess for now</option><option value="1">1.0</option><option value="1.2" selected>1.2, sticky tyres</option></select></label>
+      <label for="grip">Grip control<select id="grip"><option value="1" selected>On</option><option value="0">Off (robot today)</option></select></label>
+      <label for="rate">Playback<select id="rate"><option value="1" selected>Real time</option><option value="0.25">Quarter speed</option><option value="0.02">1/50, see the teeth</option><option value="4">4x</option></select></label>
+      <label for="begin">Start<select id="begin"><option value="3" selected>You are spun up</option><option value="0">Both from rest</option></select></label>
+      <button type="button" class="go" id="new">New fight</button>
+      <button type="button" id="pause">Pause</button>
+      <button type="button" id="fire">Attack: off</button>
+      <button type="button" id="you">Take the sticks</button>
+    </form>
+    <div class="big"><b id="rpm">0</b><span>rpm</span><span id="move"></span></div>
+    <div class="bar"><i id="rpmb"></i></div>
+    <dl>
+      <div><dt>Energy stored</dt><dd id="ke"></dd></div>
+      <div><dt>Moving at</dt><dd id="v"></dd></div>
+      <div><dt>Heading off by</dt><dd id="led"></dd></div>
+      <div><dt>Clock</dt><dd id="t"></dd></div>
+      <div><dt>Battery used</dt><dd id="mah"></dd></div>
+      <div><dt>Pins broken up</dt><dd id="pins"></dd></div>
+    </dl>
+    <div class="meters">
+      <div>Damage to them<div class="bar"><i id="them"></i></div></div>
+      <div>Damage to you<div class="bar hot"><i id="us"></i></div></div>
+    </div>
+    <ul id="log" aria-label="Recent hits"></ul>
+    <p class="keys">WASD or arrows to drive, hold Shift for a light stick, Space toggles attack, Q and E trim the heading. A gamepad's right stick, right trigger and left stick work too. On a phone, drag on the arena. The orange dot is the heading LED: where the robot thinks “forward” (up the screen) is.</p>
+  </div>
+</div>
+
+<section>
+  <h2>Tyre grip decides the fight</h2>
+  <p>How often the all-in-one driver won, by tyre grip, averaged over a rammer, a wedge and three kinds of spinner, 150 fights per bar. Driving straight in on a light stick came out a little lower: 29, 75 and 90%.</p>
+  <div class="cmp" id="wins"></div>
+  <p>Grip sets how quickly the robot spins back up after a hit, and it spends most of a fight doing that. The real grip hasn't been measured.</p>
+</section>
+
+<section>
+  <h2>Sidestep the vertical spinner</h2>
+  <p>A melty can move any way without turning, so it need not meet a charge head on. This is how often the spinner's weapon hit you on the first pass from full spin, attack held, light stick, 80 varied starts per bar. All of these still landed a hit over 20 J in at least 8 of 10 passes.</p>
+  <div class="cmp" id="pass"></div>
+  <p>The advantage lasts one pass. After the first hit you are slow and they come back before you spin up. It does nothing against a horizontal bar.</p>
+</section>
+
+<section>
+  <h2>Grip control finishes fights sooner</h2>
+  <p>After a hard hit the robot is slow and sliding, and full throttle just spins the wheels, so the tyres barely slow it. Grip control holds the throttle back until the tyres bite. Average time to finish the opponent, attack held and light stick, 24 simulated fights per bar.</p>
+  <div class="cmp" id="cmp"></div>
+  <p>It is a new firmware setting, off by default and not yet tried on the robot. On a slippery floor it hurt against moving opponents.</p>
+</section>
+
+<section>
+  <h2>What is real here and what is a guess</h2>
+  <ul>
+    <li>The heading filter and drive control are the robot's own firmware, compiled for the browser.</li>
+    <li>Size, mass, spin inertia and gearing come from the design. Motor resistance, tyre grip and battery sag are estimates until the robot spins on a bench.</li>
+    <li>The view is flat. Real hits also lift and flip robots, which this leaves out.</li>
+    <li>The damage bars are for comparing tactics. They don't predict who wins a real fight.</li>
+  </ul>
+</section>
+</main>
+<script>
+{
+const WASM = "@@WASM@@";
+const FIELDS = "x y vx vy heading rpm led ox oy oh weapon stun ta tb volts mah slip t result dealt taken hits pins psx psy patk back move".split(" ");
+const TACTICS = ["Chase at cruise speed", "Pounce: attack inside 0.8 m", "Attack held, full stick", "Attack held, light stick", "Hold the middle", "Reset after hits, run at full stick", "Reset after hits, light stick", "Reset after hits, no stick", "Fast in, light strike", "Flank it", "Spiral in", "Zigzag in", "Sidestep the charge", "Fighter: picks its move"],
+  MOVES = ["", "Recovering", "Striking", "Slipping aside", "Waiting in the middle", "Circling in"];
+const HALF = 1.22, TIP = .09, RING = .078, OL = .075, OW = .07, INERTIA = 1.39e-3, TOUGH = 150;
+const $ = id => document.getElementById(id);
+const cv = $("c"), g = cv.getContext("2d");
+
+$("who").innerHTML = '<option value="-1">You</option>' + TACTICS.map((t, i) => `<option value="${i}"${i === 13 ? " selected" : ""}>${t}</option>`).join("");
+$("wins").innerHTML = [["Grip 0.8", 31], ["Grip 1.0", 82], ["Grip 1.2", 96, 1]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
+$("pass").innerHTML = [["Straight in", 97], ["Flank", 81], ["Spiral", 52], ["Sidestep", 26, 1]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j}%">${j}%</div>`).join("");
+$("cmp").innerHTML = [["Rammer, grip on", 24, 1], ["Rammer, grip off", 51], ["Waits for you, grip on", 27, 1], ["Waits for you, grip off", 49], ["Parked, grip on", 25, 1], ["Parked, grip off", 36]]
+  .map(([n, j, w]) => `<span>${n}</span><div class="${w ? "w" : ""}" style="width:${j / 51 * 100}%">${j} s</div>`).join("");
+
+let sim, mem, s = {}, paused = false, attack = false, debt = 0, last = 0, seen = 0, sparks = [], trail = [], drag = null, seed = 1 + Math.floor(Math.random() * 1e6);
+const keys = new Set();
+
+function read(ptr) {
+  const v = new Float32Array(mem.buffer, ptr, FIELDS.length);
+  FIELDS.forEach((k, i) => s[k] = v[i]);
+}
+function fresh() {
+  const w = +$("who").value;
+  sim.start(+$("opp").value, w < 0 ? 0 : w, +$("grip").value, +$("begin").value, +$("mu").value, HALF, ++seed);
+  // Skip the wait while the melty spins up.
+  read(sim.run(+$("begin").value * 2000, w < 0 ? 2 : 0, 0, 0, 0, 1));
+  seen = 0; sparks = []; trail = []; debt = 0;
+  $("log").innerHTML = ""; $("msg").textContent = "";
+  setPause(false); setAttack(true);
+}
+function setPause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; }
+function setAttack(a) { attack = a; $("fire").textContent = "Attack: " + (a ? "on" : "off"); $("fire").classList.toggle("on", a); }
+function takeOver() { if (+$("who").value >= 0) $("who").value = "-1"; }
+
+function controls() {
+  let x = 0, y = 0, trim = 0, a = attack;
+  const k = (...n) => n.some(q => keys.has(q));
+  if (k("d", "arrowright")) x++;
+  if (k("a", "arrowleft")) x--;
+  if (k("w", "arrowup")) y++;
+  if (k("s", "arrowdown")) y--;
+  const n = Math.hypot(x, y) || 1, gain = keys.has("shift") ? .4 : 1;
+  x *= gain / n; y *= gain / n;
+  if (k("e")) trim = .6;
+  if (k("q")) trim = -.6;
+  if (drag) { x = drag.x; y = drag.y; }
+  let pad = null;
+  try { pad = [...navigator.getGamepads()].find(p => p?.mapping === "standard"); } catch { }
+  if (pad) {
+    const [lx, , rx, ry] = pad.axes;
+    if (Math.hypot(rx, ry) > .12) { x = rx; y = -ry; takeOver(); }
+    if (Math.abs(lx) > .15) trim = lx;
+    if (pad.buttons[7]?.pressed) a = true;
+  }
+  return { x, y, trim, a };
+}
+
+function logHits() {
+  while (seen < s.hits) {
+    const [t, before, after, dealt, taken] = new Float32Array(mem.buffer, sim.hit(seen++), 5);
+    if (dealt < 2 && taken < 1) continue;
+    const li = document.createElement("li");
+    li.innerHTML = `${t.toFixed(1)} s: ${dealt >= 1 ? `hit them for <b>${dealt.toFixed(0)} J</b>` : "contact"}${taken >= 1 ? `, took ${taken.toFixed(0)} J` : ""}, ${before.toFixed(0)} to ${after.toFixed(0)} rpm`;
+    $("log").prepend(li);
+    while ($("log").children.length > 5) $("log").lastChild.remove();
+    for (let i = 0; i < Math.min(30, dealt); i++) {
+      const a = Math.random() * 7, v = .4 + Math.random() * 1.6;
+      sparks.push({ x: (s.x + s.ox) / 2, y: (s.y + s.oy) / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .5 });
+    }
+  }
+}
+
+function draw(dt) {
+  const px = cv.width, k = px / (2 * HALF + .16), X = x => px / 2 + x * k, Y = y => px / 2 - y * k;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = "#121a0c"; g.fillRect(0, 0, px, px);
+  g.fillStyle = "#dbe59b"; g.fillRect(X(-HALF), Y(HALF), 2 * HALF * k, 2 * HALF * k);
+  g.fillStyle = "#cfdb88";
+  for (let i = 0; i < 8; i += 2) g.fillRect(X(-HALF + i * HALF / 4), Y(HALF), HALF / 4 * k, 2 * HALF * k);
+  g.lineWidth = .004 * k; g.strokeStyle = "#9aa95a"; g.beginPath(); g.arc(X(0), Y(0), .3 * k, 0, 7); g.stroke();
+
+  g.lineWidth = .012 * k; g.lineCap = "round"; g.strokeStyle = "#7f9340"; g.beginPath();
+  trail.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke();
+
+  // opponent
+  g.save(); g.translate(X(s.ox) + .012 * k, Y(s.oy) + .016 * k); g.rotate(-s.oh);
+  g.fillStyle = "#0003"; g.fillRect(-OL * k, -OW * k, 2 * OL * k, 2 * OW * k); g.restore();
+  g.save(); g.translate(X(s.ox), Y(s.oy)); g.rotate(-s.oh);
+  g.fillStyle = "#22252b";
+  for (const q of [-1, 1]) g.fillRect(-.055 * k, (q * .062 - .012) * k, .07 * k, .024 * k);
+  g.fillStyle = s.stun ? "#8d6a6a" : "#b8322f"; g.fillRect(-OL * k, -.05 * k, 2 * OL * k, .1 * k);
+  g.fillStyle = "#e8605a"; g.fillRect(-OL * k, -.05 * k, 2 * OL * k, .018 * k);
+  const kind = $("opp").value, hot = `rgba(255,138,43,${s.weapon * .7})`;
+  if (kind === "1" || kind === "6") {
+    const w = kind === "6" ? .045 : .016;
+    g.fillStyle = "#d9dde2"; g.fillRect(.02 * k, -w * k, .055 * k, 2 * w * k);
+    g.fillStyle = hot; g.fillRect(.055 * k, -(w + .004) * k, .024 * k, 2 * (w + .004) * k);
+  } else if (kind === "5") {
+    g.fillStyle = hot; g.beginPath(); g.arc(.03 * k, 0, .07 * k, 0, 7); g.fill();
+    g.save(); g.translate(.03 * k, 0); g.rotate(-s.t * 40 * s.weapon); g.fillStyle = "#d9dde2"; g.fillRect(-.068 * k, -.01 * k, .136 * k, .02 * k); g.restore();
+  } else if (kind === "4") {
+    g.fillStyle = "#d9dde2"; g.beginPath(); g.moveTo(.03 * k, -.06 * k); g.lineTo(OL * k, -OW * k); g.lineTo(OL * k, OW * k); g.lineTo(.03 * k, .06 * k); g.fill();
+  } else { g.fillStyle = "#7c1f1d"; g.fillRect(.05 * k, -OW * k, .025 * k, 2 * OW * k); }
+  g.restore();
+
+  // melty: blurred at speed, sharp when slowed down
+  const step = Math.abs(s.rpm) / 60 * 6.283 * dt, blur = Math.min(1, step / 1.2);
+  g.fillStyle = "#0003"; g.beginPath(); g.arc(X(s.x) + .014 * k, Y(s.y) + .018 * k, RING * k, 0, 7); g.fill();
+  g.fillStyle = `rgba(20,22,18,${.28 * blur})`; g.beginPath(); g.arc(X(s.x), Y(s.y), TIP * k, 0, 7); g.fill();
+  g.save(); g.translate(X(s.x), Y(s.y)); g.rotate(-s.heading);
+  g.fillStyle = "#8b9096"; g.beginPath(); g.arc(0, 0, RING * k, 0, 7); g.fill();
+  g.globalAlpha = 1 - blur * .85;
+  for (const q of [0, Math.PI]) { g.save(); g.rotate(q); g.beginPath(); g.moveTo(.072 * k, -.02 * k); g.lineTo(TIP * k, -.004 * k); g.lineTo(TIP * k, .004 * k); g.lineTo(.076 * k, .012 * k); g.fill(); g.restore(); }
+  g.globalAlpha = 1;
+  g.fillStyle = "#5fae3c"; g.beginPath(); g.arc(0, 0, .0725 * k, 0, 7); g.fill();
+  g.fillStyle = "#1b1d19"; g.beginPath(); g.arc(0, 0, .069 * k, 0, 7); g.fill();
+  g.globalAlpha = 1 - blur * .7; g.fillStyle = "#ff8a2b";
+  for (const q of [-1, 1]) g.fillRect((q * .0575 - .006) * k, -.021 * k, .012 * k, .042 * k);
+  g.fillStyle = "#6a4a2a"; g.beginPath(); g.ellipse(0, 0, .026 * k, .032 * k, 0, 0, 7); g.fill();
+  g.restore(); g.globalAlpha = 1;
+  const f = Math.PI / 2 + s.led;
+  g.fillStyle = "#ff8a2b"; g.strokeStyle = "#1f2b17"; g.lineWidth = .004 * k;
+  g.beginPath(); g.arc(X(s.x + Math.cos(f) * .118), Y(s.y + Math.sin(f) * .118), .012 * k, 0, 7); g.fill(); g.stroke();
+
+  // stick
+  const c = +$("who").value < 0 ? stick : { x: s.psx, y: s.psy };
+  if (Math.hypot(c.x, c.y) > .05) {
+    g.strokeStyle = "#1f2b17"; g.lineWidth = .009 * k; g.beginPath(); g.moveTo(X(s.x + c.x * .13), Y(s.y + c.y * .13));
+    g.lineTo(X(s.x + c.x * .28), Y(s.y + c.y * .28)); g.stroke();
+  }
+  g.fillStyle = "#ff5a1f";
+  sparks = sparks.filter(p => (p.life -= dt) > 0);
+  for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = p.life * 2; g.fillRect(X(p.x), Y(p.y), .012 * k, .012 * k); }
+  g.globalAlpha = 1;
+}
+let stick = { x: 0, y: 0 };
+
+function readouts() {
+  const w = s.rpm * Math.PI / 30;
+  $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
+  $("rpmb").style.width = Math.min(100, Math.abs(s.rpm) / 40) + "%";
+  $("move").textContent = +$("who").value === 13 ? MOVES[s.move] : "";
+  $("ke").textContent = (.5 * INERTIA * w * w).toFixed(0) + " J";
+  $("v").textContent = Math.hypot(s.vx, s.vy).toFixed(1) + " m/s";
+  $("led").textContent = Math.abs(s.led * 57.3).toFixed(0) + "°";
+  $("t").textContent = `${Math.floor(s.t / 60)}:${String(Math.floor(s.t % 60)).padStart(2, "0")}`;
+  $("mah").textContent = s.mah.toFixed(0) + " mAh";
+  $("pins").textContent = s.pins;
+  $("them").style.width = Math.min(100, s.dealt / TOUGH * 100) + "%";
+  $("us").style.width = Math.min(100, s.taken / TOUGH * 100) + "%";
+  $("msg").textContent = s.result === 1 ? "They stop moving. You win." : s.result === 2 ? "You stop moving." : s.t >= 120 ? "Time. Two minutes are up." : "";
+}
+
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || 0) * +$("rate").value;
+  last = now;
+  if (!paused && s.result === 0 && s.t < 120) {
+    const u = controls(); stick = u;
+    debt += dt * 2000;
+    const n = Math.floor(debt); debt -= n;
+    // A person who is not trimming gets help, so keyboards stay playable.
+    const mode = +$("who").value >= 0 ? 0 : u.trim ? 1 : 2;
+    read(sim.run(n, mode, u.x, u.y, u.trim, u.a ? 1 : 0));
+    logHits();
+    trail.push([s.x, s.y]); if (trail.length > 90) trail.shift();
+  }
+  draw(dt); readouts();
+  requestAnimationFrame(frame);
+}
+
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/SELECT|BUTTON/.test(e.target.tagName) && e.key !== "Shift") return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); if (!e.repeat) { takeOver(); setAttack(!attack); } return; }
+  if (/^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); takeOver(); }
+  keys.add(k);
+});
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+addEventListener("blur", () => keys.clear());
+let from = null;
+cv.addEventListener("pointerdown", e => { from = [e.clientX, e.clientY]; try { cv.setPointerCapture(e.pointerId); } catch { } drag = { x: 0, y: 0 }; takeOver(); document.activeElement?.blur(); });
+cv.addEventListener("pointermove", e => {
+  if (!from) return;
+  const r = cv.clientWidth * .2; let x = (e.clientX - from[0]) / r, y = (from[1] - e.clientY) / r;
+  const n = Math.max(1, Math.hypot(x, y)); drag = { x: x / n, y: y / n };
+});
+for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, () => { from = drag = null; });
+$("f").addEventListener("submit", e => e.preventDefault());
+// Keep the focus off the buttons, or the keyboard stops driving.
+for (const id of ["new", "pause", "fire", "you"]) $(id).addEventListener("click", e => e.currentTarget.blur());
+$("new").addEventListener("click", fresh);
+$("pause").addEventListener("click", () => setPause(!paused));
+$("fire").addEventListener("click", () => { takeOver(); setAttack(!attack); });
+$("you").addEventListener("click", takeOver);
+for (const id of ["opp", "grip", "who", "begin", "mu"]) $(id).addEventListener("change", e => { fresh(); e.target.blur(); });
+$("rate").addEventListener("change", e => e.target.blur());
+const ro = new ResizeObserver(() => { cv.width = cv.height = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); });
+ro.observe(cv);
+
+const env = { sinf: Math.sin, cosf: Math.cos, atanf: Math.atan, atan2f: Math.atan2, logf: Math.log, fmodf: (a, b) => a % b, fmod: (a, b) => a % b };
+WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), { env }).then(({ instance }) => {
+  sim = instance.exports; mem = sim.memory;
+  fresh(); requestAnimationFrame(frame);
+}).catch(e => { $("msg").textContent = "The simulator could not start: " + e.message; });
+}
+</script>
+</body>
+</html>
