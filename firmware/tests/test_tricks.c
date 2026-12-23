@@ -99,6 +99,7 @@ static void test_switch_left_on_does_nothing_until_moved(void) {
 
 static void test_car_there_and_back(void) {
     rig_t r = rig(true);
+    r.cmd.stick_y = 1.0f;
     run(&r, 0.5f);
     r.cmd.trick = TRICK_CAR;
     ASSERT_TRUE(reach(&r, CAR_DRIVE, 3.0f));
@@ -133,6 +134,33 @@ static void test_car_picks_the_nearer_end(void) {
         float stick = r.state.upside_down ? -r.cmd.stick_y : r.cmd.stick_y;
         ASSERT_TRUE(forwards * cosf(r.est.heading) * stick > 0.0f);
     }
+}
+
+/* Stick the other way: it stops, turns both motors round and backs up, without turning. */
+static void test_car_backs_up(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.cmd.trick = TRICK_CAR;
+    run(&r, 4.0f);
+    ASSERT_TRUE(r.t.phase == CAR_STOP && r.t.reversed == 0);   /* no stick yet */
+    /* Straight ahead of whichever end that is. */
+    float ahead = r.est.heading - r.state.heading_trim + 0.5f * (float)M_PI;
+    r.cmd.stick_x = cosf(ahead);
+    r.cmd.stick_y = sinf(ahead);
+    ASSERT_TRUE(reach(&r, CAR_DRIVE, 0.2f));
+    int first = r.t.reversed;
+    float was = r.est.heading;
+    run(&r, 0.5f);
+    r.cmd.stick_x = -r.cmd.stick_x;
+    r.cmd.stick_y = -r.cmd.stick_y;
+    ASSERT_TRUE(reach(&r, CAR_BRAKE, 0.01f));
+    ASSERT_TRUE(reach(&r, CAR_DRIVE, 1.0f));
+    ASSERT_TRUE(r.t.reversed == 3 - first);
+    ASSERT_TRUE(r.way[first - 1] == 1 && r.way[2 - first] == -1);
+    run(&r, 0.5f);
+    ASSERT_TRUE(r.t.phase == CAR_DRIVE && r.t.speed > 1.0f);
+    ASSERT_NEAR(r.est.heading, was, 0.2f);
+    ASSERT_TRUE(r.told_turning == 0);
 }
 
 /* Disarmed halfway: the motor goes back before the robot can spin up again. */
@@ -181,6 +209,7 @@ static void test_motor_that_will_not_go_back(void) {
     rig_t r = rig(true);
     run(&r, 0.5f);
     r.cmd.trick = TRICK_CAR;
+    r.cmd.stick_y = 1.0f;
     ASSERT_TRUE(reach(&r, CAR_DRIVE, 3.0f));
     r.deaf = true;
     r.cmd.trick = TRICK_NONE;
@@ -220,6 +249,7 @@ int main(void) {
     RUN_TEST(test_switch_left_on_does_nothing_until_moved);
     RUN_TEST(test_car_there_and_back);
     RUN_TEST(test_car_picks_the_nearer_end);
+    RUN_TEST(test_car_backs_up);
     RUN_TEST(test_disarm_mid_drive_restores);
     RUN_TEST(test_esc_that_will_not_reverse);
     RUN_TEST(test_motor_that_will_not_go_back);

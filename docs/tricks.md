@@ -14,6 +14,12 @@ Every number here is from that simulator.
 Stopping from full speed takes about 2.5 s before car mode can start. The weapon does
 not spin in car mode.
 
+It waits for the stick before it picks which end goes first. A motor can only be turned
+round while it is stopped, so pulling the stick the other way makes it brake, turn both
+motors round and back up in a straight line. That takes about 0.6 s, plus the time to pick
+up speed again. In the simulator it went where the stick pointed, within 4 degrees, on all
+96 legs of 24 back-and-forth runs: upright, upside down, with low grip and with soft tread.
+
 The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
 ## Trying them in the simulator

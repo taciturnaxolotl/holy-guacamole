@@ -31,6 +31,11 @@
 #define CAR_SLOW_RADS  4.0f     /* let go of the motors below this spin */
 #define CAR_RUNAWAY    20.0f    /* rad/s: this is spinning, not driving */
 #define CAR_RUNAWAY_S  0.1f
+#define CAR_BEHIND     1.75f    /* rad: a stick this far off the front means backwards */
+#define CAR_BRAKE_MAX_S 1.5f
+/* The slowest an ESC can report is still 0.4 m/s, and with the motors off it would roll on
+ * at that. So keep braking for this long after they read as stopped. */
+#define CAR_BRAKE_HOLD_S 0.25f
 #define CAR_CHECK_S    0.6f
 #define CAR_CHECK_RADS 25.0f
 
@@ -110,25 +115,32 @@ static app_motors_t coin_stand(const app_config_t *cfg, const heading_estimate_t
     return app_control_tick(&c, &go, est, state, dt);
 }
 
+/* Which way the robot's +y points, in the frame of the heading. */
+static float y_way(const heading_estimate_t *est, const app_state_t *state) {
+    return est->heading - state->heading_trim + 0.5f * (float)M_PI;
+}
+
+/* The way its front points: +y or -y. */
+static float front(const tricks_t *t, const heading_estimate_t *est, const app_state_t *state) {
+    return y_way(est, state) + (t->ahead < 0.0f ? (float)M_PI : 0.0f);
+}
+
 /* Reversing motor A or B gives two opposite ways to be going forwards. Take the one
  * nearer to the stick, so that it never has to turn more than a quarter. */
 static int which_to_reverse(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                             const heading_estimate_t *est, const app_state_t *state) {
-    float across = est->heading - state->heading_trim + 0.5f * (float)M_PI;   /* +y */
-    float aim = across;
-    stick_aim(cmd, state, &aim);
-    t->ahead = cosf(aim - across) >= 0.0f ? 1.0f : -1.0f;
-    t->aim = across + (t->ahead < 0.0f ? (float)M_PI : 0.0f);
+    t->aim = y_way(est, state);
+    stick_aim(cmd, state, &t->aim);
+    t->ahead = cosf(t->aim - y_way(est, state)) >= 0.0f ? 1.0f : -1.0f;
     return t->ahead == usual_turn(cfg, state) ? 1 : 2;
 }
 
 static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, const app_state_t *state,
                               float gyro_z, float dt) {
-    float across = est->heading - state->heading_trim + 0.5f * (float)M_PI;
     float want = 0.0f, r = hypotf(cmd->stick_x, cmd->stick_y);
     if (t->phase == CAR_DRIVE && stick_aim(cmd, state, &t->aim)) want = CAR_SPEED * (r > 1.0f ? 1.0f : r);
-    float off = wrap_pi(t->aim - across - (t->ahead < 0.0f ? (float)M_PI : 0.0f));
+    float off = wrap_pi(t->aim - front(t, est, state));
     /* Face the right way before going fast. */
     float facing = cosf(off);
     want *= facing > 0.0f ? facing * facing : 0.0f;
@@ -136,7 +148,7 @@ static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_co
     float was = t->speed, most = CAR_ACCEL * dt;
     t->speed += clamp(want - t->speed, -most, most);
     /* Let go once it stands and faces the right way: a motor cannot hold still. */
-    if (t->speed < 0.02f && fabsf(off) < 0.15f) return (app_motors_t){ 0 };
+    if (t->phase == CAR_DRIVE && t->speed < 0.02f && fabsf(off) < 0.15f) return (app_motors_t){ 0 };
 
     /* The throttle that holds this speed, and what it takes to change it. */
     float rolling = t->speed / (cfg->omega_free * WHEEL_OUT_M);
@@ -149,12 +161,12 @@ static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_co
                            .throttle_b = clamp(rolling + push - a, BRAKE, 1.0f) };
 }
 
-/* Tell the reversed motor, or both if `both`, which way to turn from now on. True once
+/* Tell each motor which way to turn from now on: `reversed` as in tricks_t. True once
  * it has been said often enough. */
-static bool tell(tricks_t *t, trick_out_t *out, uint8_t command, bool both) {
+static bool tell(tricks_t *t, trick_out_t *out, int reversed) {
     out->motors = (app_motors_t){ 0 };
-    if (both || t->reversed == 1) out->esc_a = command;
-    if (both || t->reversed == 2) out->esc_b = command;
+    out->esc_a = reversed == 1 ? ESC_CMD_REVERSED : ESC_CMD_NORMAL;
+    out->esc_b = reversed == 2 ? ESC_CMD_REVERSED : ESC_CMD_NORMAL;
     return ++t->frames >= ESC_FRAMES;
 }
 
@@ -168,7 +180,7 @@ static trick_out_t at_rest(tricks_t *t, const heading_estimate_t *est,
     t->idle_s += dt;
     if (!stopped(t, est, sense, dt)) {
         t->frames = 0;
-    } else if (t->idle_s >= ESC_REMIND_S && tell(t, &out, ESC_CMD_NORMAL, true)) {
+    } else if (t->idle_s >= ESC_REMIND_S && tell(t, &out, 0)) {
         t->reversed = 0;
         t->frames = 0;
         t->idle_s = 0.0f;
@@ -190,7 +202,7 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     t->phase_s += dt;
     if (cmd->trick == TRICK_NONE) t->seen_off = true;
     trick_t want = t->seen_off ? cmd->trick : TRICK_NONE;
-    float rpm = fabsf(est->omega) * RAD_S_TO_RPM;
+    float rpm = fabsf(est->omega) * RAD_S_TO_RPM, aim;
 
     switch (t->phase) {
     case TRICKS_IDLE:
@@ -222,19 +234,31 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
         else if (t->phase_s > STOPPING_MAX_S) enter(t, TRICKS_DONE);
         break;
     case CAR_STOP:
-        if (want != TRICK_CAR) enter(t, TRICKS_IDLE);
+        /* Which end goes first is up to the stick, so wait for it. */
+        if (want != TRICK_CAR) enter(t, t->reversed ? CAR_PARK : TRICKS_IDLE);
         else if (stopped(t, est, sense, dt)) {
+            t->phase_s = 0.0f;
+            if (!stick_aim(cmd, state, &aim)) break;
             enter(t, CAR_REVERSE);
             t->tries = 0;
             t->reversed = which_to_reverse(t, cfg, cmd, est, state);
             t->speed = 0.0f;
-        } else if (t->phase_s > STOPPING_MAX_S) enter(t, TRICKS_DONE);
+        } else if (t->phase_s > STOPPING_MAX_S) enter(t, t->reversed ? CAR_PARK : TRICKS_DONE);
         break;
     case CAR_DRIVE:
-        if (want != TRICK_CAR) enter(t, CAR_BRAKE);
+        /* To go backwards it has to stop first and turn both motors round. */
+        if (want != TRICK_CAR || (stick_aim(cmd, state, &aim) &&
+                                  fabsf(wrap_pi(aim - front(t, est, state))) > CAR_BEHIND)) {
+            enter(t, CAR_BRAKE);
+            t->aim = front(t, est, state);
+        }
         break;
     case CAR_BRAKE:
-        if (t->speed < 0.05f || t->phase_s > STOPPING_MAX_S) enter(t, CAR_PARK);
+        stopped(t, est, sense, dt);
+        if (t->still_s >= CAR_BRAKE_HOLD_S || t->phase_s > CAR_BRAKE_MAX_S) {
+            t->speed = 0.0f;
+            enter(t, want == TRICK_CAR ? CAR_STOP : CAR_PARK);
+        }
         break;
     case CAR_PARK:
         if (stopped(t, est, sense, dt)) enter(t, CAR_RESTORE);
@@ -256,10 +280,10 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
 
     switch (t->phase) {
     case CAR_REVERSE:
-        if (tell(t, &out, ESC_CMD_REVERSED, false)) enter(t, CAR_DRIVE);
+        if (tell(t, &out, t->reversed)) enter(t, CAR_DRIVE);
         return out;
     case CAR_RESTORE:
-        if (tell(t, &out, ESC_CMD_NORMAL, true)) {
+        if (tell(t, &out, 0)) {
             enter(t, CAR_CHECK);
         }
         return out;

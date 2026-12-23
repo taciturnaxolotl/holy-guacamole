@@ -28,10 +28,10 @@ typedef enum {
     COIN_ROCK,          /* throwing itself over */
     COIN_STAND,         /* up on the rim, until it lies down again */
     CAR_SLOW,           /* braking out of the spin */
-    CAR_STOP,           /* waiting for the wheels to stop */
-    CAR_REVERSE,        /* telling one ESC to turn the other way */
+    CAR_STOP,           /* waiting for the wheels to stop, and for the stick */
+    CAR_REVERSE,        /* telling one ESC to turn the other way, and the other not to */
     CAR_DRIVE,
-    CAR_BRAKE,          /* asked to stop: slowing in a straight line */
+    CAR_BRAKE,          /* slowing in a straight line, to stop or to go backwards */
     CAR_PARK,           /* waiting for the wheels to stop again */
     CAR_RESTORE,        /* and telling that ESC to go back */
     CAR_CHECK,          /* spinning up: is it really turning? */
