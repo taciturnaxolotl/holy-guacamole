@@ -79,4 +79,4 @@ over, so check the signs first:
    Then lower the right-hand wheel. y must go positive.
 3. Spin up with `rock_damp` at 0.002, weapon off and behind a screen, and film it from the
    side while you nudge the stick. The rocking should die sooner than with it off. Then go
-   to 0.005 and 0.01.
+   to 0.005, and lower `steer_flat_rpm` from 4000 to 3000.

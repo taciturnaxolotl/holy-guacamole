@@ -108,8 +108,8 @@ typedef struct {
     /* Or settle it with the wheels while it carries on. Speeding a wheel up twists
      * the robot the other way about the axle, some ten times harder than the push
      * on the floor does, so rock_damp drives the wheels against each other to
-     * oppose the rocking the gyro feels. Throttle per rad/s; 0.01 does well in the
-     * simulator. 0 turns it off. With the gyro's axes or the two motors the wrong
+     * oppose the rocking the gyro feels. Throttle per rad/s; 0.005 with
+     * steer_flat_rpm 3000 does well in the simulator. 0 turns it off. With the gyro's axes or the two motors the wrong
      * way round it tips the robot over instead: docs/calibration.md has a check. */
     float rock_damp;
 
