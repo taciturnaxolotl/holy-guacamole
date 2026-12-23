@@ -252,6 +252,9 @@ than the flat sim, so use it for those questions and the flat sim for tuning.
 
 ![A match against a drum, and one against a horizontal bar](match3d.png)
 
+Match results in this section from before "What would make a better robot" were run
+before the tyre, part strength, judging and wedge fixes. Take them as history.
+
 **Whole matches.** `fights3d` puts the all-in-one driver and the opponents'
 drivers in the 3D arena for two minutes. A robot loses when its frame, its
 electronics or both its wheels break, when it is counted out after 10 s, or when time runs out and the judges prefer
@@ -479,39 +482,71 @@ run ended while it was still wrong.
 - To check it on the robot: spin it up on its back, with the weapon guarded, and
   see that the trim stick moves the light the way it does upright.
 
-**Travel depends on the tread's vertical stiffness**, which the flat sim leaves
-out. Full stick, upright, with `drift_phase` set so that the default stiffness goes
-where the stick points (90°):
+**Travel.** The tyres are springs, 40 kN/m each, which is roughly what 2.5 mm of
+VytaFlex 40 works out at. Full stick from 3,400 rpm gives 0.74 m/s towards where the
+stick points, with `drift_phase` 0.70, as in the flat sim. A tread from a quarter to
+four times as stiff gives the same speed and direction. Until 2026-12-23 the tyres
+were a hard contact that carried no load two thirds of the time, so ignore older
+speeds, and the older `drift_phase` of -0.15.
 
-| Tread stiffness | 0.25x | 0.5x | 1x | 2x | 4x |
-|---|---|---|---|---|---|
-| Speed, m/s | 1.19 | 1.01 | 0.47 | 0.19 | 0.37 |
-| Direction | 119° | 104° | 89° | 183° | 201° |
+**Steering below about 3,000 rpm can throw it.** With `steer_slip_max` and
+`steer_flat_rpm` both off, full stick at 2,000 rpm tips the rim into the floor, which
+turns spin into height: over a metre. With both on it stays down. On the robot, spin
+up before steering, and try those two settings early.
 
-The flat sim says 0.93 m/s, and needs `drift_phase` 0.70 where this one needs
--0.15. The real stiffness is not known, so take neither
-sim's travel speed or slide angle as a prediction, and set `drift_phase` from
-what the robot does.
+### What would make a better robot
 
-**What would make it faster across the floor.** Full stick from 3,500 rpm, in 3D:
+Bench runs in the sim, attack held:
 
-| Change | Speed, m/s |
+| Change | Top spin energy | 0 to 60 J | Full stick |
+|---|---|---|---|
+| Today's guac | 108 J | 1.6 s | 0.70 m/s |
+| Wheels and rotors with half the inertia | 108 J | 1.6 s | 1.46 m/s |
+| Wheels 20% bigger | 151 J | 1.6 s | 0.71 m/s |
+| Both, with 30% more grip | 153 J | 1.3 s | 1.44 m/s |
+| 30% more grip | 108 J | 1.3 s | 0.70 m/s |
+| 30% less grip | 105 J | 2.3 s | 0.71 m/s |
+| Motors with 25% more kv | 166 J | 1.6 s | 0.50 m/s |
+| Attack throttle 100% | 185 J | 1.6 s | 0.37 m/s |
+| Everything 15% smaller across | 107 J | 1.6 s | 0.58 m/s |
+
+Whole matches, against the wedge, bar and drum and three real robots (Viper with its
+wedge and with its bar, and DDT), same seeds for every row:
+
+| Change | Won | Score against today's |
+|---|---|---|
+| Today's guac | 60 of 120 | |
+| 30% more grip | 64 of 120 | +0.05 ± 0.04 |
+| Half the wheel and rotor inertia | 72 of 120 | +0.15 ± 0.05 |
+| Half the inertia, wheels 20% bigger, 30% more grip | 75 of 120 | +0.14 ± 0.05 |
+
+The score is damage dealt less damage taken, over 150 J, plus half a point for a win.
+On 84 new matches each the inertia gain shrank: 37 for today's guac, 35 with a
+quarter less, 40 with half (+0.05 ± 0.05). Together that is 97 against 112 of 204, which
+could be luck. So lighter wheels double the floor speed, but nothing tried here
+clearly wins more matches. Half the inertia also needs lighter motor bells, not
+only lighter hubs and treads. Its present value is an estimate.
+
+![Floor speed and matches won for four builds](better-guac.png)
+
+### Would a small neural network drive better?
+
+No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
+way the opponent faces, where the middle is) 0.12 s late, and moved the stick. It was
+trained by evolution for 25 rounds of 120 short matches on today's guac and 18 more on
+a quicker one, before the tyres were fixed. On the fixed sim with half the wheel
+inertia, 75 matches each:
+
+| Driver | Won |
 |---|---|
-| None | 0.47 |
-| Wheels and rotors with a third less inertia | 0.60 |
-| Half the inertia | 0.81 |
-| More steering throttle, `max_authority` 0.75 (0.5 now) | 0.41 |
-| 1.0 | 0.22 |
-| Square-wave steering | 0.56, but about 90° off |
-| Tread a quarter as stiff | 1.21 |
+| The rules in `brain/brain.c` | 52 |
+| Network | 49 |
+| Straight at the opponent | 43 |
 
-The tread is the big unknown. A 2.5 mm VytaFlex 40 tread works out at very
-roughly 37 kN/m, about 20 times softer than this sim's default. At that stiffness
-the sim robot bounces at close to its spin rate and spends most of its time off
-the floor when it steers, at anything from 0.1 to 1 m/s. Whether the real one
-hops is a thing to film at the first drive.
+It would need to know where the opponent is, so it could not run from the robot's own
+sensors. A longer training run on the fixed sim could still do better.
 
-Guesses: contact hardness and bounce, tread stiffness and grip, the opponent's
+Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
 
