@@ -7,7 +7,7 @@ Runs from before train.py wrote pairs.csv have a network for every 200,000 momen
 Each plays the matches train.py would have: against every opponent, with the rules on the
 same seeds. They go in pairs-before.csv, which dashboard.py reads along with pairs.csv.
 If the simulator or train.py has changed since the run, point --code and --build at the
-copy that it ran from.
+copy that it ran from. Stopped early, it carries on where it was.
 """
 
 import argparse
@@ -16,6 +16,7 @@ import multiprocessing as mp
 import os
 import pickle
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -61,8 +62,15 @@ def main():
             nets = [n for n in nets if n[1] != path] + [(int(float(r["moments"])), path)]
     rng = np.random.default_rng()
     # A round at a time, so that stopping early leaves every network and opponent even.
-    jobs = [(at, foe, path) for _ in range(args.each) for foe in rng.permutation(list(foes)) for at, path in nets]
-    print(f"{len(nets)} networks, {len(jobs)} pairs of matches", flush=True)
+    jobs = [(at, foe, path) for _ in range(args.each) for foe in map(str, rng.permutation(list(foes))) for at, path in nets]
+    done, left = Counter((int(r["moments"]), r["foe"]) for r in table("pairs-before.csv")), []
+    for j in jobs:
+        if done[j[:2]]:
+            done[j[:2]] -= 1
+        else:
+            left.append(j)
+    jobs = left
+    print(f"{len(nets)} networks, {len(jobs)} pairs of matches to play", flush=True)
     book = open(folder / "pairs-before.csv", "a", buffering=1)
     if book.tell() == 0:
         book.write("moments,foe,rules,network\n")
