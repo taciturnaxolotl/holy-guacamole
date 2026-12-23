@@ -420,7 +420,8 @@ function tumble(dt) {
 
 // Marks that a match leaves on the floor.
 const MARKS = 1024, marks = canvas(MARKS, MARKS, () => { }), ink = marks.image.getContext("2d"); let wet = 0;
-add(scene, new THREE.PlaneGeometry(2.44, 2.44), new THREE.MeshStandardMaterial({ map: marks, transparent: true, roughness: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 0, 0, .0006).castShadow = false;
+marks.generateMipmaps = false; marks.minFilter = THREE.LinearFilter;     // it is sent again as marks are made
+add(scene, new THREE.PlaneGeometry(2.44, 2.44), new THREE.MeshBasicMaterial({ map: marks, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 0, 0, .0006).castShadow = false;
 const onFloor = v => (v / 2.44 + .5) * MARKS;
 function mark(x0, y0, x1, y1, wide, strength, color = "26,18,12", ends = "round") {
   ink.strokeStyle = `rgba(${color},${strength})`; ink.lineWidth = wide / 2.44 * MARKS; ink.lineCap = ends;
@@ -481,10 +482,11 @@ const read = view => {
 };
 const turnRate = (a, b, t = STEP / TICKS) => wrap(b - a) / t;
 
-function tally(id, won) {
+// Matches you drove any of come first, then the auto driver's own.
+function tally(id, won, own) {
   let book = {};
   try { book = JSON.parse(localStorage.getItem("melty-record")) || {}; } catch { }
-  if (won !== undefined) { (book[id] ||= [0, 0])[won ? 0 : 1]++; try { localStorage.setItem("melty-record", JSON.stringify(book)); } catch { } }
+  if (won !== undefined) { const r = book[id] ||= [0, 0, 0, 0], k = (own ? 0 : 2) + (won ? 0 : 1); r[k] = (r[k] || 0) + 1; try { localStorage.setItem("melty-record", JSON.stringify(book)); } catch { } }
   return book[id];
 }
 // A tile for each opponent, with its picture taken on the page's own canvas.
@@ -504,7 +506,8 @@ function lineup() {
 }
 function choose(f) {
   dress(f); const r = tally(f.id);
-  $("who-name").textContent = f.name; $("about").textContent = f.about; $("tally").textContent = r ? `${r[0]} won, ${r[1]} lost` : "";
+  $("who-name").textContent = f.name; $("about").textContent = f.about; const line = (who, w = 0, l = 0) => w + l ? [`${who}: ${w} won, ${l} lost`] : [];
+  $("tally").textContent = r ? [...line("You", r[0], r[1]), ...line("Auto driver", r[2], r[3])].join(". ") : "";
   for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
 }
 function menu() {
@@ -514,15 +517,17 @@ function menu() {
   driver(auto);
 }
 function driver(a) {
+  if (!a && phase !== "menu" && best) best.own = true;
   auto = a; $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
 }
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick);
   read(sim.run(1, 0, 0, 0, 0));
-  phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
+  tuned = false;
+  phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
 }
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
@@ -564,6 +569,14 @@ function sticks() {
 const FILMED = ["x", "y", "z", "qw", "qx", "qy", "qz", "fx", "fy", "fz", "fqw", "fqx", "fqy", "fqz", "weapon", "rpm", "led", "time", "wheelL", "wheelR"];
 // Run the physics for `dt` of match time, keeping every step for the replay.
 let pace = 1;
+// Whether this device needs the coarser physics to keep up with real time.
+let quick = 0;
+function trial() {
+  let best = 1e9;
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, 1, 1, 0, 0, 1, 0);
+  for (let i = 0; i < 4; i++) { const t = performance.now(); sim.run(TICKS / 10, 0, 0, 0, 0); best = Math.min(best, performance.now() - t); }
+  if (best > 60) quick = 1;            // 100 ms of match, and drawing needs time too
+}
 function run(dt) {
   debt = Math.min(debt + dt * TICKS, 160);
   const start = performance.now();
@@ -578,6 +591,7 @@ function run(dt) {
   }
   if (film.length > 6000) film.splice(0, 2000);
   if (asked) pace = mix(pace, done / asked, .05);
+  if (pace < .9) quick = 1;             // from the next match
 }
 // Knocks: a sudden change of speed that did no damage. Speeds are over 4 ms.
 const been = { us: null, them: null };
@@ -644,12 +658,12 @@ function finish() {
 function result() {
   phase = "result"; since = 0; reel = 0; call(""); document.querySelectorAll(".hit").forEach(e => e.remove());
   const [how, won] = HOW[best.end], judged = best.end === 5 || best.end === 6;
-  if (won !== null) tally(foeInfo.id, !!won);
+  if (won !== null) tally(foeInfo.id, !!won, best.own);
   $("won").textContent = won === null ? "No contest" : won ? (auto ? "The auto driver wins" : "You win") : `${foeInfo.name} wins`;
   const ours = best.cards.flat().reduce((a, b) => a + b, 0);
   $("how").textContent = judged ? `Judges’ decision, ${Math.max(ours, 51 - ours)} to ${Math.min(ours, 51 - ours)}` : won === null ? "The physics failed, so this one doesn’t count" : `${how} at ${clock(endedAt)}`;
   $("cards").hidden = !judged;
-  $("cards").innerHTML = "<tr><th></th><th>Damage</th><th>Control</th><th>Aggression</th><th>You</th></tr>" + best.cards.map((c, i) => `<tr><td>Judge ${i + 1}</td>${c.map((n, k) => `<td>${n} of ${[6, 6, 5][k]}</td>`).join("")}<td>${c[0] + c[1] + c[2]} of 17</td></tr>`).join("");
+  $("cards").innerHTML = "<tr><th></th><th>Damage</th><th>Control</th><th>Aggression</th><th>Total</th></tr>" + best.cards.map((c, i) => `<tr><td>Judge ${i + 1}</td>${c.map((n, k) => `<td>${n} of ${[6, 6, 5][k]}</td>`).join("")}<td>${c[0] + c[1] + c[2]} of 17</td></tr>`).join("");
   $("stats").innerHTML = [[`${Math.round(best.dealt)} J`, "damage done"], [`${Math.round(best.taken)} J`, "damage taken"], [`${Math.round(best.hit)} J`, "best hit"]].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
   $("result").hidden = false; $("foot").hidden = true; for (const o of bits) o.visible = false;
 }
@@ -748,7 +762,7 @@ function replay(dt) {
 let then = 0, inked = 0, foeRate = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - then) / 1000 || 0); then = now;
+  const dt = Math.min(.05, (now - then) / 1000 || 0); if (then) adapt((now - then) / 1000); then = now;
   const u = sticks(); stick = u;
   let p = s, slow = 1;
   if (!paused) since += dt;
@@ -785,8 +799,10 @@ function frame(now) {
   if (phase !== "menu") {
     const t = phase === "fight" || phase === "count" ? s.time : endedAt, left = Math.max(0, MATCH_S - t);
     $("clock").textContent = clock(Math.ceil(left)); $("clock").classList.toggle("late", left <= 15);
-    $("hpu").style.width = 100 * (1 - s.frameUs) + "%"; $("hpt").style.width = 100 * (1 - s.frameThem) + "%";
-    for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; if (!e) continue;      // the frame is the bar above
+    // The bar runs out when the robot does: a frame, the electronics or both wheels.
+    const worst = (frame, board, a, b) => 100 * (1 - Math.min(1, Math.max(frame, board, Math.min(a, b)))) + "%";
+    $("hpu").style.width = worst(s.frameUs, s.boardUs, s.motorA, s.motorB); $("hpt").style.width = worst(s.frameThem, s.boardThem, s.wheelL, s.wheelR);
+    for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; if (!e) continue;
       e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
     $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
   }
@@ -833,9 +849,20 @@ cv.addEventListener("pointermove", e => {
 });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, () => { from = drag = null; thumb.hidden = true; });
 
+// Draw fewer pixels when frames come slowly, unless that turns out not to help.
+let sharp = 1, frames = 0, spent = 0, before = 0, tuned = false;
+function adapt(dt) {
+  if (tuned || dt > 1 || sharp < .4) return;
+  spent += dt;
+  if (++frames < 45) return;
+  const mean = spent / frames; frames = spent = 0;
+  if (before && mean > .9 * before) { sharp /= .75; before = 0; tuned = true; size(); return; }
+  before = 0;
+  if (mean > 1 / 45) { before = mean; sharp *= .75; size(); }
+}
 function size() {
   const w = innerWidth, h = innerHeight;
-  gl.setPixelRatio(Math.min(2, devicePixelRatio || 1)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  gl.setPixelRatio(Math.min(2, devicePixelRatio || 1) * sharp); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
 }
 const fit = new ResizeObserver(size);
 fit.observe(document.documentElement);
@@ -843,7 +870,7 @@ fit.observe(document.documentElement);
 lineup(); dress(FOES[0]); menu(); requestAnimationFrame(frame);
 (async () => {
   if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r));
-  try { sim = await loadLive(); $("fight").disabled = false; $("fight").textContent = "Fight"; }
+  try { sim = await loadLive(); trial(); $("fight").disabled = false; $("fight").textContent = "Fight"; }
   catch (e) { $("fight").textContent = "Can’t start"; $("fight").title = e.message; console.error(e); }
 })();
 }

@@ -157,9 +157,10 @@ static const float *look(void) {
     return view;
 }
 
-/* The page has loaded this opponent's model for mj_loadXML() to return. */
+/* The page has loaded this opponent's model for mj_loadXML() to return. `quick`: the
+ * coarser steps that docs/driving.md counts wins with, for a slow device. */
 int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold,
-                  int calm, unsigned seed) {
+                  int calm, unsigned seed, int quick) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -169,6 +170,10 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     c.tyre_mu = mu;
     c.play_out = true;
     c.seed = seed;
+    if (quick) {
+        c.step_s = 1e-4;
+        c.contact_s = 5e-4;
+    }
     if (!steer_cut) c.steer_slip_max = 0.0;
     if (hold) c.hold_below = 0.45;
     if (calm) c.wobble_max = 0.03;

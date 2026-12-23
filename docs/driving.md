@@ -336,7 +336,7 @@ makes that 4 to 6% (12 to 14 matches each).
 
 **One dead motor does not stop us.** The body still turns the good wheel all the way
 round, so it can push the same way once a turn. In the sim it crosses the floor at
-about half the speed and takes 11 s instead of 6 to reach 3,000 rpm at cruise
+about half the speed and takes 3.3 s instead of 1.8 to reach 3,000 rpm at cruise
 throttle. The dead motor is taken to turn freely; one that is shorted would drag.
 
 All-in-one driver with all of this, steering cut and limit on, `play_out=1`, 8
@@ -446,8 +446,13 @@ any time. With `play_out=1`, as on the page, a robot that has taken too much
 damage goes dead in the arena and is counted out or taps out. If time runs out, three
 judges split 17 points each over damage, control and aggression, as in
 [SPARC's guidelines](https://sparc.tools/SPARC_Judging_Guidelines_v1.3.pdf).
-How the simulated judges turn a match into points, and when an opponent taps
-out, are made up.
+They count driving at the other robot as aggression, but not being thrown at it.
+Control is leaving the other one helpless within 2 s of touching it: thrown, tipped up,
+stopped, or on its back and unable to drive. Getting a weapon back up to
+speed after a hit counts too. A full-body spinner like ours gets at least 2 of the 5
+points for aggression, because nobody can attack it without driving into its weapon. If both robots break together, or the
+clock runs out during a count, the judges or the count decide it at once. How the
+points are split beyond that, and when an opponent taps out, are made up.
 
 ![The page: picking a fight on a computer and a phone, the settings, and a match](match-page.png)
 
@@ -660,6 +665,9 @@ build-sim3d/fights3d run 8 opponent=drum tactic=13
 pip install trimesh fast-simplification    # packs the robot's CAD into the page
 nix develop .#web --command sim3d/web/build.sh   # playable matches in build-web/
 ```
+
+On a device too slow for its fine physics steps, the page uses `step=1e-4 contact=5e-4`,
+the settings most win counts here use, and draws fewer pixels.
 
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents, and [opponents.md](opponents.md)
 the ones modelled on real robots. To drive the fight from other code, fill in a

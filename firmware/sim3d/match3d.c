@@ -8,6 +8,8 @@
 #define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
+#define UP_RPM 2800.0         /* our weapon is back up to speed */
+#define CONTROL_S 2.0         /* what happens this long after a touch is its doing */
 #define ARM_UP 1.5            /* rad, a lifting arm */
 #define TIPPED_S 0.15         /* s, how soon a driver sees that it is tipped up */
 #define OPP_DELAY_S 0.22f     /* the other driver's reaction time */
@@ -38,13 +40,13 @@ static const struct {
     bool   reverses;          /* turns its weapon the other way when on its back */
     bool   lifter, all_round; /* see opponent_t */
 } robots[ROBOT_COUNT] = {
-    [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, false },
-    [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, false },
-    [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, true },
-    [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, false },
-    [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, false, .reverses = true },
-    [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, false, .lifter = true },
-    [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, false, .all_round = true },
+    [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, .stuck_over = false },
+    [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, .stuck_over = false },
+    [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, .stuck_over = true },
+    [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, .stuck_over = false },
+    [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, .reverses = true },
+    [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, .lifter = true },
+    [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, .all_round = true },
 };
 
 const char *match3d_robot_name(robot_t r) { return robots[r].name; }
@@ -316,7 +318,8 @@ static int split(double share, int points, double swing) {
 /* Each judge sees it a little differently. */
 static void judge(match3d_t *m) {
     /* Broken parts first, but they see the lesser hits land too. */
-    double ours = 0.1 + m->hurt_melty / 400.0, theirs = 0.1 + m->hurt_foe / 400.0;
+    double ours = 0.1 + (m->hurt_melty + m->hit_melty) / 400.0,
+           theirs = 0.1 + (m->hurt_foe + m->hit_foe) / 400.0;
     for (int k = 0; k < PART_COUNT; k++)
         *(k <= PART_MOTOR_B || k == PART_FRAME || k == PART_BOARD ? &ours : &theirs) += m->wear[k];
     double damage = theirs / (ours + theirs);
@@ -326,6 +329,10 @@ static void judge(match3d_t *m) {
         double swing = luck(m->cfg.seed, PART_COUNT + i) - 0.5;
         m->cards[i] = (card_t){ split(chase, 5, 0.6 * swing), split(hold, 6, -0.8 * swing),
                                 split(damage, 6, 0.6 * swing) };
+        /* Nobody can attack a full-body spinner without driving into its weapon, so
+         * SPARC gives such a robot at least 2 of the 5 for aggression. */
+        if (m->cards[i].aggression < 2) m->cards[i].aggression = 2;
+        if (m->opp.all_round && m->cards[i].aggression > 3) m->cards[i].aggression = 3;
     }
 }
 
@@ -371,9 +378,12 @@ static void referee(match3d_t *m) {
     const mjWarningStat *bad = w->d->warning;
     if (bad[mjWARN_BADQPOS].number || bad[mjWARN_BADQVEL].number || bad[mjWARN_BADQACC].number)
         m->end = END_VOID;
-    else if (m->dead) {
+    else if (we_broke && they_broke) {       /* both are down, so it is up to the judges */
+        judge(m);
+        m->end = 2 * judged(m) > JUDGES * JUDGE_POINTS ? END_WE_LED : END_THEY_LED;
+    } else if (m->dead) {
         double out = t - m->dead_at;
-        if (out >= COUNT_OUT_S) m->end = m->dead == 1 ? END_WE_STOPPED : END_THEY_STOPPED;
+        if (out >= COUNT_OUT_S || t >= MATCH3D_S) m->end = m->dead == 1 ? END_WE_STOPPED : END_THEY_STOPPED;
         else if (out >= m->tap_after) m->end = m->dead == 1 ? END_WE_TAPPED : END_THEY_TAPPED;
     } else if (m->cfg.play_out && (we_broke || they_broke)) {
         m->dead = we_broke ? 1 : 2;
@@ -394,16 +404,43 @@ static void referee(match3d_t *m) {
     }
 }
 
-/* What judges look at besides damage. */
+/* What judges look at besides damage, after SPARC's guidelines. */
 static void watch(match3d_t *m) {
     const world3d_t *w = &m->w;
     const mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
     const mjtNum *f = w->d->qpos + w->foe_q, *u = w->d->qvel + w->foe_v;
     double dx = f[0] - q[0], dy = f[1] - q[1], far = hypot(dx, dy) + 1e-6;
-    if ((v[0] * dx + v[1] * dy) / far > 0.2) m->chase_us += TICK_S;
-    if ((u[0] * dx + u[1] * dy) / far < -0.2) m->chase_them += TICK_S;
-    if (world3d_foe_up(w) < 0.3 || f[2] > 0.06) m->hold_us += TICK_S;
-    if (fabs(world3d_rpm(w)) < PIN_RPM || q[2] > 0.06) m->hold_them += TICK_S;
+    double up = world3d_foe_up(w);
+    bool us_flying = q[2] > w->wheel_r + 0.02, them_flying = f[2] > w->foe_wheel_r + 0.03;
+
+    /* Aggression is driving at the other one. Being thrown at it is not. */
+    bool we_drive = !us_flying && hypot((double)m->stick_x, (double)m->stick_y) > 0.2;
+    bool they_drive = !them_flying && fabsf(m->opp.cmd_speed) > 0.2f;
+    if (we_drive && (v[0] * dx + v[1] * dy) / far > 0.15) m->chase_us += TICK_S;
+    if (they_drive && (u[0] * dx + u[1] * dy) / far < -0.15) m->chase_them += TICK_S;
+
+    /* Control is leaving the other one helpless: thrown, tipped up or stopped. One
+     * that drives on its back is not, nor is one that only has to spin up again. */
+    double rpm = fabs(world3d_rpm(w)), blade = (double)m->opp.weapon;
+    if (m->since_contact == 0.0) {
+        if (rpm < 0.6 * UP_RPM) m->slowed_us = true;
+        if (blade < 0.5) m->slowed_them = true;
+    }
+    /* So is getting a weapon back up to speed after a hit. */
+    if (m->slowed_us && rpm > UP_RPM) {
+        m->hold_us += CONTROL_S;
+        m->slowed_us = false;
+    }
+    if (m->slowed_them && m->opp.weapon_type != WEAPON_NONE && blade > 0.9) {
+        m->hold_them += CONTROL_S;
+        m->slowed_them = false;
+    }
+    if (m->since_contact > CONTROL_S) return;
+    bool they_are_helpless = them_flying || fabs(up) < 0.7 ||
+                     (up < 0.0 && they_drive && hypot(u[0], u[1]) < 0.1);
+    bool we_are_helpless = us_flying || (rpm < PIN_RPM && far < 0.3);
+    if (they_are_helpless && !we_are_helpless) m->hold_us += TICK_S;
+    if (we_are_helpless && !they_are_helpless) m->hold_them += TICK_S;
 }
 
 double match3d_count(const match3d_t *m) {

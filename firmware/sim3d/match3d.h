@@ -104,6 +104,7 @@ typedef struct {
     int    dead;                        /* 1 we are, 2 they are: broken, not yet out */
     double dead_at, tap_after;
     double chase_us, chase_them;        /* s spent going for the other one */
+    bool   slowed_us, slowed_them;      /* a hit has slowed its weapon, and it is not back yet */
     double hold_us, hold_them;          /* s the other one was helpless */
     card_t cards[JUDGES];               /* when time runs out */
     double last_x, last_y;
