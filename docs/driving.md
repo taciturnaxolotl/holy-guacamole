@@ -533,9 +533,9 @@ against each of the drum, vertical spinner and bar, with the faster settings
 
 **Ricochets.** From 3,500 rpm, touching a wall gently throws the robot off at 7
 to 8 m/s, against roughly 0.4 m/s driving, and 5 to 6 m/s from 2,500 rpm. It
-leaves 25° to 36° round from straight out, counter-clockwise seen from above,
-whatever way it came in. That angle comes from the wall's friction, which is a guess.
-It costs 1,300 to 1,900 rpm.
+leaves 25° to 36° round from straight out, in the direction it spins (clockwise
+seen from above on the real robot), whatever way it came in. That angle comes from
+the wall's friction, which is a guess. It costs 1,300 to 1,900 rpm.
 
 Bouncing off a wall at a spinning opponent that stands still got there in 0.3 to
 0.5 s instead of 1.0 to 1.75, but hit it 8 to 11 times in 16 instead of 14 to 16,
@@ -789,12 +789,14 @@ nothing left to push sideways. Holding the spin instead, from 1,500 rpm with
 `rock_damp`, moved it 6 cm in the first 0.3 s, against under 1 cm. From 2,000 rpm up it
 gained nothing. It is not in the code.
 
-**Hits always throw it back and to its right.** The teeth sweep the same way at every
+**Hits always throw it back and to its left.** The teeth sweep the same way at every
 hit. In 142 simulated hits on two opponents standing still, from behind and from the side,
-the average throw was back and to the right in every group, at 1.2 to 5 m/s, and the other
-robot went ahead and to the left. So come in with open floor behind you and to
-your right. Teaching the all-in-one driver to do that made no difference to its matches
-(31 wins against 33 of 72), so it is not in the code.
+the average throw was back and to the same side in every group, at 1.2 to 5 m/s, and the
+other robot went ahead and to the opposite side. The simulator spun counter-clockwise,
+where that side is the right. The real robot spins clockwise, the mirror image, so for it
+the side is the left. So come in with open floor behind you and to your left. Teaching the
+all-in-one driver to do that made no difference to its matches (31 wins against 33 of 72),
+so it is not in the code.
 
 ### Would a small neural network drive better?
 
