@@ -177,7 +177,7 @@ def main():
                for s in (s2, s1)]
         label = f"{case:4s} {n:3d} updates{'' if on else '*':1s}"
         for name, m, j in zip(NAMES + ("Adam's mean", "Adam's square"), *off):
-            wrong = not m <= max(5 * j, ROOM[n])
+            wrong = not (np.isfinite(m) and m <= max(5 * j, ROOM[n]))
             bad |= wrong
             print(f"{label} {name:14s}  {m:12.1e}{j:12.1e}{'   <- WRONG' if wrong else ''}")
         logs = max(abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1)

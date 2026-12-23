@@ -37,12 +37,13 @@ const points = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + +Math.abs(100 * v).t
 const phi = z => { const t = 1 / (1 + .3275911 * Math.abs(z) / Math.SQRT2), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2); return (1 + Math.sign(z) * e) / 2; };
 function headline(r, color, tall) {
   const s = html(tall, "section"), last = r.rows[r.rows.length - 1], q = r.study || {}, n = q.pairs || 0, top = html(s, "h2"); html(top, "i").style.background = color; top.append(r.name || "This run");
-  const lead = n ? (q.gained - q.lost) / n : 0, se = n ? Math.sqrt(((q.gained + q.lost) / n - lead * lead) / n) : 0, ok = n >= 20 && se > 0, sure = ok ? phi(lead / se) : .5;
+  const logged = !n && last && Number.isFinite(last.lead);         // the plain page has only log.csv
+  const lead = n ? (q.gained - q.lost) / n : logged ? last.lead : 0, se = n ? Math.sqrt(((q.gained + q.lost) / n - lead * lead) / n) : logged ? last.range / 1.96 : 0, ok = n >= 20 || logged, sure = se > 0 ? phi(lead / se) : .5;
   const big = html(s, "div", null, "big"); html(big, "b", ok ? points(lead) : "\u2013"); html(big, "span", ok ? "points ahead of the rules" : "too few matches yet to compare");
   if (ok) {
     html(s, "p", `${sure > .975 ? "Clearly ahead" : sure < .025 ? "Clearly behind" : "Too close to call"}: the true lead is probably between ${points(lead - 1.96 * se)} and ${points(lead + 1.96 * se)}.`);
     const f = html(s, "div", null, "facts"), fact = (v, t) => { const d = html(f, "div"); html(d, "b", v); html(d, "span", t); };
-    fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses");
+    fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); if (n) { fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses"); }
   }
   html(s, "p", last ? `${last.hours.toFixed(1)} h of training, ${ms(last.moments)} moments played, ${ms(last.updates)} learning steps` : "Playing its first matches.");
 }
@@ -52,7 +53,7 @@ function byFoe(runs, colors) {
   const sec = card("Win rate by opponent", "Latest 40 matches against each, easiest first. A filled dot is probably a real change from the rules, a hollow one could be luck."); sec.className = "two";
   const k = html(sec, "div", null, "key"), key = (c, t, w) => { const d = html(k, "span"), i = html(d, "i"); i.style.cssText = `background:${c};${w}`; d.append(t); };
   key("var(--soft)", "the rules", "width:3px;height:14px"); has.forEach(r => key(r.c, r.name || "the network", "width:10px;height:10px;border-radius:50%"));
-  const W = Math.max(300, sec.clientWidth - 32), C = 46, L = 116, R = C * has.length + 14, row = 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
+  const W = Math.max(300, sec.clientWidth - 32), C = Math.max(46, ...has.map(r => has.length > 1 ? 7 * r.name.length + 10 : 0)), L = 116, R = C * has.length + 14, row = 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
   for (const v of [0, .25, .5, .75, 1]) { el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": "middle"}, 100 * v + "%"); }
   has.forEach((r, i) => el(svg, "text", {x: W - C * (has.length - 1 - i), y: 12, "text-anchor": "end"}, has.length > 1 ? r.name : "change"));
   foes.forEach(({name, rules: [n0, w0], f}, j) => {
@@ -159,7 +160,7 @@ function chart(title, note, data, series, o = {}) {
     tip.replaceChildren(); html(tip, "div", ms(r.moments) + " moments").style.color = "var(--soft)";
     for (const s of series) {       // two runs have no moments in common, so each gives its nearest
       const own = data.filter(q => Number.isFinite(q[s.k])); if (!own.length) continue;
-      const q = own.reduce((a, c) => Math.abs(c.moments - r.moments) < Math.abs(a.moments - r.moments) ? c : a), beyond = r.moments > own[own.length - 1].moments; if (beyond) continue;
+      const q = own.reduce((a, c) => Math.abs(c.moments - r.moments) < Math.abs(a.moments - r.moments) ? c : a), apart = r.moments > own[own.length - 1].moments || r.moments < own[0].moments; if (apart) continue;
       const d = html(tip, "div"), i = html(d, "i"); i.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:${s.c}`;
       html(d, "b", f(q[s.k]) + (s.e && q[s.e] ? " \u00b1 " + f(q[s.e]).replace("+", "") : "")); d.append(" " + s.n);
     }

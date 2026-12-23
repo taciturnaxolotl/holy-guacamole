@@ -11,7 +11,6 @@ changes nothing else there.
 """
 
 import argparse
-import csv
 import ctypes
 import json
 import multiprocessing as mp
@@ -96,15 +95,21 @@ class Study:
     def pairs(self):
         """Matches the network and the rules both played, which newer runs write down.
         Those that backfill.py played later come first."""
-        books = [self.folder / n for n in ("pairs-before.csv", "pairs.csv")]
-        got = [(float(r["moments"]), self.names.index(r["foe"]), int(r["rules"]), int(r["network"]))
-               for b in books if b.exists() for r in csv.DictReader(open(b)) if r["network"]]
+        got = []
+        for name in ("pairs-before.csv", "pairs.csv"):
+            if (self.folder / name).exists():
+                for line in (self.folder / name).read_text().splitlines()[1:]:
+                    r = line.split(",")
+                    if len(r) == 4 and r[1] in self.names and r[3]:     # or it's still being written
+                        got.append((float(r[0]), self.names.index(r[1]), int(r[2]), int(r[3])))
         return sorted(got, key=lambda p: p[0])
 
-    def save(self):
+    def save(self, watching=True):
         self.saved = time.time()
-        for name, data in (("study.pkl", pickle.dumps((self.wins, self.maps, self.steer))),
-                           ("study.json", json.dumps(self.sum()).encode())):
+        files = [("study.json", json.dumps(self.sum()).encode())]
+        if watching:            # another dashboard may be adding to this one
+            files.append(("study.pkl", pickle.dumps((self.wins, self.maps, self.steer))))
+        for name, data in files:
             tmp = self.folder / (name + ".tmp")
             tmp.write_bytes(data)
             os.replace(tmp, self.folder / name)
@@ -206,9 +211,9 @@ def main():
     def keep_up():
         while True:             # train.py adds to pairs.csv all the time
             for s in (study, beside):
-                if s and (s.folder / "pairs.csv").exists():
+                if s and s.folder.exists():
                     with lock:
-                        s.save()
+                        s.save(watching=s is study)
             time.sleep(20)
 
     def collect():
