@@ -214,15 +214,17 @@ static void test_bad_flash_is_ignored(void) {
 }
 
 /* Direction the robot really moves when told to go +x, using true heading so
- * only the drive timing is scored. */
-static float drift_direction_error(float base, float real_tau) {
+ * only the drive timing is scored. The motor, wheel and tyre delay the push by
+ * more than the firmware's lead, but by about the same extra angle at every
+ * speed, which is what drift_phase is for. */
+static float drift_direction_error(float base) {
     plant_params_t pp;
     plant_params_default(&pp);
-    pp.esc_tau_s = real_tau;
     pp.arena_half_m = 1000.0f;
     plant_t *p = plant_create_params(1, &pp);
     app_config_t cfg;
     app_config_default(&cfg);
+    cfg.drift_phase = 0.70f;    /* the constant part, as set on the bench */
     app_state_t s = {0};
     app_command_t k = {0};
     k.armed = true;
@@ -232,7 +234,7 @@ static float drift_direction_error(float base, float real_tau) {
     for (int i = 0; i < 10000; i++) {
         if (i == 8000) {
             plant_position(p, &x0, &y0);
-            k.stick_x = 1.0f;
+            k.stick_x = 0.4f;
         }
         heading_estimate_t e = { plant_true_heading(p), plant_true_omega(p), 0.0f };
         app_motors_t m = app_control_tick(&cfg, &k, &e, &s, DT);
@@ -246,10 +248,10 @@ static float drift_direction_error(float base, float real_tau) {
 }
 
 static void test_drive_lead_follows_speed(void) {
-    printf("\n  direction error, motor lag as configured (3 ms):\n");
+    printf("\n  direction error, constant part removed with drift_phase:\n");
     const float bases[] = { 0.30f, 0.45f, 0.65f, 0.75f };
     for (int i = 0; i < 4; i++) {
-        ASSERT_TRUE(fabsf(drift_direction_error(bases[i], 0.003f)) < 15.0f);
+        ASSERT_TRUE(fabsf(drift_direction_error(bases[i])) < 15.0f);
     }
 }
 

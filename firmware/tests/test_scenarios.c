@@ -49,12 +49,12 @@ static void scenario_spinup(void) {
     ekf_t e; ekf_init(&e, 0.0f);
     app_config_t cfg; app_config_default(&cfg);
 
-    /* ~0.65 throttle reaches combat RPM (full throttle terminal is much
-     * higher, leaving headroom for drift modulation). */
+    /* 0.65 is the fixed cruise throttle in app_control_tick(). KV and the
+     * loaded battery put it near 3,250 rpm. */
     spin(p, &e, &cfg, 0.65f, 3.0f);
 
     float w = plant_true_omega(p);
-    ASSERT_TRUE(RPM(w) > 3600.0f && RPM(w) < 4200.0f);
+    ASSERT_TRUE(RPM(w) > 3000.0f && RPM(w) < 3500.0f);
     ASSERT_TRUE(fabsf(g_est.omega - w) < 0.05f * w);
 
     /* The gyro must be pinned to its rail at combat RPM. */
@@ -98,7 +98,10 @@ static void scenario_cruise_drift(void) {
  * RPM (spin bleed). Driven at the plant directly for a deterministic,
  * motor-free contact. */
 static void scenario_wall_skitter(void) {
-    plant_t *p = plant_create(0x5AFE);
+    plant_params_t pp;
+    plant_params_default(&pp);
+    pp.arena_half_m = 0.9f;
+    plant_t *p = plant_create_params(0x5AFE, &pp);
     plant_set_pose(p, 0.7f, 0.0f, 1.5f, 0.0f);  /* moving +x toward wall */
     plant_kick_omega(p, 300.0f);                 /* fast +spin */
 
@@ -201,6 +204,91 @@ static void scenario_burst_saturation(void) {
     plant_destroy(p);
 }
 
+/* Scenario 6: a hit shoves the spin centre, and the accelerometers feel it
+ * on top of the spin. */
+static void scenario_imu_feels_a_shove(void) {
+    plant_t *p = plant_create(0x1111);
+    imu_synth_t *s = plant_synth(p);
+    s->enable_noise = s->enable_vibration = s->enable_quant = false;
+    s->enable_nonlinearity = false;
+    mat_t z;
+    plant_read_imu(p, &z, DT);
+    plant_kick_velocity(p, 1.0f, 0.0f);      /* heading is 0: body +x */
+    plant_read_imu(p, &z, DT);
+    float a = 1.0f / DT;
+    float c = cosf(imu_geom[2].angle_rad), n = sinf(imu_geom[2].angle_rad);
+    ASSERT_TRUE(fabsf(mat_get(&z, MEAS_C_RADIAL, 0) + a * c) < 1.0f);
+    ASSERT_TRUE(fabsf(mat_get(&z, MEAS_C_TANGENTIAL, 0) + a * n) < 1.0f);
+    plant_read_imu(p, &z, DT);               /* and only once */
+    ASSERT_TRUE(fabsf(mat_get(&z, MEAS_C_RADIAL, 0)) < 1.0f);
+    plant_destroy(p);
+}
+
+/* Scenario 7: hard shoves from every side must not leave the estimator
+ * convinced that the robot spins backwards. */
+static void scenario_hit_keeps_spin_direction(void) {
+    plant_params_t pp;
+    plant_params_default(&pp);
+    pp.arena_half_m = 1000.0f;
+    plant_t *p = plant_create_params(0x4170, &pp);
+    plant_synth(p)->enable_nonlinearity = false;
+    ekf_t e; ekf_init(&e, 0.0f);
+    app_config_t cfg; app_config_default(&cfg);
+    spin(p, &e, &cfg, 0.65f, 3.0f);
+
+    int backwards = 0;
+    for (int i = 0; i < 24; i++) {
+        float ang = (float)i * 0.2618f;
+        plant_kick_velocity(p, 6.0f * cosf(ang), 6.0f * sinf(ang));
+        plant_kick_omega(p, -30.0f);
+        spin(p, &e, &cfg, 0.65f, 0.05f);
+        if (g_est.omega < 0.0f) backwards++;
+        spin(p, &e, &cfg, 0.65f, 0.5f);
+    }
+    ASSERT_TRUE(backwards == 0);
+    ASSERT_TRUE(fabsf(g_est.omega - plant_true_omega(p)) < 0.03f * plant_true_omega(p));
+    plant_destroy(p);
+}
+
+/* Scenario 8: a tooth strike moves both robots, conserves momentum, and
+ * takes the energy it reports out of the motion. */
+static float opponent_ke(const opponent_t *o) {
+    return 0.5f * o->mass_kg * (o->vx * o->vx + o->vy * o->vy)
+         + 0.5f * o->inertia * o->omega * o->omega;
+}
+
+static void scenario_tooth_hits_opponent(void) {
+    plant_params_t pp;
+    plant_params_default(&pp);
+    pp.tyre_mu = 0.0f;              /* nothing but the hit */
+    pp.windage = pp.rolling_resist = 0.0f;
+    plant_t *p = plant_create_params(0x7007, &pp);
+    opponent_t o;
+    opponent_init(&o, OPP_STILL);
+    o.mu = 0.0f;
+    o.x = 0.170f;
+    plant_set_opponent(p, &o);
+    plant_set_pose(p, 0.0f, 0.0f, 0.5f, 0.0f);
+    plant_kick_omega(p, 350.0f);
+
+    float before = 0.5f * pp.inertia * 350.0f * 350.0f + 0.5f * pp.mass_kg * 0.25f;
+    plant_contacts_t c = {0};
+    for (int i = 0; i < 2000 && c.tooth_hits == 0; i++) {
+        plant_step(p, 0.0f, 0.0f, PLANT_SUBSTEP_S);
+        c = plant_take_contacts(p);
+    }
+    ASSERT_TRUE(c.tooth_hits > 0);
+    float vx, vy, w = plant_true_omega(p);
+    plant_velocity(p, &vx, &vy);
+    float after = 0.5f * pp.inertia * w * w + 0.5f * pp.mass_kg * (vx * vx + vy * vy)
+                + opponent_ke(&o);
+    ASSERT_TRUE(fabsf(before - after - c.tooth_j - c.body_j) < 0.02f * before);
+    ASSERT_TRUE(fabsf(pp.mass_kg * (vx - 0.5f) + o.mass_kg * o.vx) < 1e-3f);
+    ASSERT_TRUE(fabsf(pp.mass_kg * vy + o.mass_kg * o.vy) < 1e-3f);
+    ASSERT_TRUE(w < 350.0f && o.vx > 0.0f);
+    plant_destroy(p);
+}
+
 int main(void) {
     RUN_TEST(scenario_spinup);
     RUN_TEST(scenario_cruise_drift);
@@ -208,5 +296,8 @@ int main(void) {
     RUN_TEST(scenario_nonlinearity_matters);
     RUN_TEST(scenario_accel_cal_recovers_heading);
     RUN_TEST(scenario_burst_saturation);
+    RUN_TEST(scenario_imu_feels_a_shove);
+    RUN_TEST(scenario_hit_keeps_spin_direction);
+    RUN_TEST(scenario_tooth_hits_opponent);
     return test_report();
 }

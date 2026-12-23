@@ -11,12 +11,45 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 set(SIM_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-find_package(raylib REQUIRED)
+# Headless tools; they need nothing but a C compiler. `strategy` compares
+# tactics, `tune` searches for the all-in-one driver's settings.
+set(MATCH_SRCS
+    ${SIM_DIR}/match.c
+    ${SIM_DIR}/pilot.c
+    ${SIM_DIR}/camera.c
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/imu_synth.c
+    ${SIM_DIR}/../brain/brain.c
+    ${SRC_DIR}/math/linalg.c
+    ${SRC_DIR}/estimation/imu_geom.c
+    ${SRC_DIR}/estimation/meas_model.c
+    ${SRC_DIR}/estimation/ekf.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+foreach(tool strategy tune)
+    add_executable(${tool} ${SIM_DIR}/${tool}.c ${MATCH_SRCS})
+    target_include_directories(${tool} PRIVATE ${SRC_DIR} ${SIM_DIR} ${SIM_DIR}/..)
+    target_compile_definitions(${tool} PRIVATE _GNU_SOURCE)
+    target_compile_options(${tool} PRIVATE -O2)
+    target_link_libraries(${tool} PRIVATE m)
+endforeach()
+
+find_package(raylib QUIET)
+if(NOT raylib_FOUND)
+    message(STATUS "raylib not found: building only the headless strategy tool")
+    return()
+endif()
 
 add_executable(drive
     ${SIM_DIR}/drive.c
     ${SIM_DIR}/zorro_input.c
     ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
     ${SIM_DIR}/imu_synth.c
     ${SRC_DIR}/math/linalg.c
     ${SRC_DIR}/estimation/imu_geom.c

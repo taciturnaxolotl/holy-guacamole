@@ -2,7 +2,7 @@
  * Interactive SITL test-drive harness.
  *
  * Runs the EXACT estimation + control code (heading_ekf_step +
- * app_control_tick) against the Box2D plant, closing the loop, and
+ * app_control_tick) against the plant, closing the loop, and
  * renders a top-down view so you can drive the robot and watch how the
  * EKF heading estimate tracks (or lags) the true heading.
  *
@@ -52,7 +52,6 @@ int main(void) {
     ekf_init(&ekf, 0.0f);
     app_config_t cfg;
     app_config_default(&cfg);
-    cfg.pid_enabled = true;
     app_state_t state = {0};
     printf("drift_phase=%.3f rad (%.1f deg), esc_tau=%.1f ms\n",
            (double)cfg.drift_phase, (double)(cfg.drift_phase * 57.2958),

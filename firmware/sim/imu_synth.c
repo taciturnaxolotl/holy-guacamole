@@ -1,29 +1,9 @@
 #include "imu_synth.h"
 #include "estimation/imu_geom.h"
 #include "estimation/meas_model.h"
+#include "rng.h"
 
 #include <math.h>
-
-/* xorshift64* PRNG: deterministic, seedable. */
-static uint64_t rng_next(uint64_t *state) {
-    uint64_t x = *state;
-    x ^= x >> 12;
-    x ^= x << 25;
-    x ^= x >> 27;
-    *state = x;
-    return x * 0x2545F4914F6CDD1DULL;
-}
-
-static float rng_uniform(uint64_t *state) {
-    return (float)(rng_next(state) >> 40) / (float)(1 << 24);
-}
-
-static float rng_gaussian(uint64_t *state) {
-    float u1 = rng_uniform(state);
-    float u2 = rng_uniform(state);
-    if (u1 < 1e-7f) u1 = 1e-7f;
-    return sqrtf(-2.0f * logf(u1)) * cosf(2.0f * (float)M_PI * u2);
-}
 
 void imu_synth_init(imu_synth_t *s, uint64_t seed) {
     s->rng = seed ? seed : 0x9E3779B97F4A7C15ULL;
@@ -41,10 +21,11 @@ void imu_synth_init(imu_synth_t *s, uint64_t seed) {
 
     /* Gyro bias: a fixed offset drawn once (~0.5 deg/s) plus a slow
      * in-run random walk. */
-    s->gyro_bias      = 0.0087f * rng_gaussian(&s->rng);
+    s->gyro_bias      = 0.0087f * rng_gauss(&s->rng);
     s->gyro_bias_walk = 0.002f;     /* rad/s per sqrt(s) */
 
     s->outer_nonlinearity = 0.05f;  /* 5% droop at full scale (H3LIS) */
+    s->accel_gain_error   = 0.0f;
     s->vibration          = 3.0f;   /* m/s^2 spin-synchronous */
     s->vib_phase          = 0.0f;
 
@@ -67,7 +48,8 @@ static float quantize(float v, float lsb) {
     return lsb * floorf(v / lsb + 0.5f);
 }
 
-void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z) {
+void imu_synth_read(imu_synth_t *s, float omega, float alpha,
+                    float ax, float ay, float dt, mat_t *z) {
     /* Use the canonical forward model so sim and EKF share exactly one
      * measurement prediction. Then corrupt with the sensor imperfections
      * the EKF does NOT model. */
@@ -77,10 +59,23 @@ void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z
     mat_set(&state, ST_ALPHA, 0, alpha);
     meas_predict(&state, z);
 
+    /* Linear acceleration of the spin centre. The radial rows are positive
+     * towards the centre, so an outward push reads negative there. */
+    static const int radial_row[IMU_COUNT_GEOM] =
+        { MEAS_A_RADIAL, MEAS_B_RADIAL, MEAS_C_RADIAL };
+    static const int tangential_row[IMU_COUNT_GEOM] =
+        { MEAS_A_TANGENTIAL, MEAS_B_TANGENTIAL, MEAS_C_TANGENTIAL };
+    for (int i = 0; i < IMU_COUNT_GEOM; i++) {
+        float c = cosf(imu_geom[i].angle_rad), sn = sinf(imu_geom[i].angle_rad);
+        int r = radial_row[i], t = tangential_row[i];
+        mat_set(z, r, 0, mat_get(z, r, 0) - (ax * c + ay * sn));
+        mat_set(z, t, 0, mat_get(z, t, 0) + (ay * c - ax * sn));
+    }
+
     /* Advance spin-synchronous vibration phase and gyro bias walk. */
     s->vib_phase += omega * dt;
     if (s->enable_bias)
-        s->gyro_bias += s->gyro_bias_walk * sqrtf(dt > 0.0f ? dt : 0.0f) * rng_gaussian(&s->rng);
+        s->gyro_bias += s->gyro_bias_walk * sqrtf(dt > 0.0f ? dt : 0.0f) * rng_gauss(&s->rng);
     float vib = s->enable_vibration
                     ? s->vibration * (sinf(s->vib_phase) + 0.5f * sinf(2.0f * s->vib_phase))
                     : 0.0f;
@@ -99,6 +94,8 @@ void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z
             vals[i] *= (1.0f - s->outer_nonlinearity * frac * frac);
         }
 
+        if (!is_gyro) vals[i] *= 1.0f + s->accel_gain_error;
+
         /* Spin-synchronous vibration on accel channels only. */
         if (!is_gyro) vals[i] += vib;
 
@@ -110,7 +107,7 @@ void imu_synth_read(imu_synth_t *s, float omega, float alpha, float dt, mat_t *z
             float sigma = is_gyro ? s->gyro_sigma
                         : outer   ? s->accel_outer_sigma
                                   : s->accel_inner_sigma;
-            vals[i] += sigma * rng_gaussian(&s->rng);
+            vals[i] += sigma * rng_gauss(&s->rng);
         }
 
         /* Hard rails: accel full-scale, gyro +/-4000 dps. */
