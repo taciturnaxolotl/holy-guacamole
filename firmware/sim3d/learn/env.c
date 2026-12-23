@@ -182,7 +182,7 @@ int env_step(const float *a, int looks, float scale, float *obs, float *priv, fl
     }
     memcpy(last, a, sizeof last);
     double o = ours(), t = theirs(), j = (m.hurt_foe - m.hurt_melty) / 150.0;
-    *reward = (float)((t - last_theirs) - (o - last_ours) + 0.2 * (j - last_joules));
+    *reward = (float)((t - last_theirs) - (o - last_ours) + 0.05 * (j - last_joules));
     last_ours = o;
     last_theirs = t;
     last_joules = j;

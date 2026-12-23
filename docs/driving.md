@@ -715,7 +715,7 @@ Weaker versions that kept steering did not calm it.
 
 ### Would a small neural network drive better?
 
-Slightly, in the simulator. A network that corrects the rules' stick and brake, trained for
+It did on the simulator it learned in, and not on the next version. A network that corrects the rules' stick and brake, trained for
 1.6 hours on four cores, played 720 matches it had never seen, and the rules played the
 same ones:
 
@@ -734,7 +734,11 @@ same ones:
 
 It is ahead by 3.5 points, give or take 3.3, so only just more than luck explains. The gain against
 the bar is clear. It may be worse against DDT. These use `step=1e-4 contact=5e-4`, both drivers see through the simulated
-camera, and the judging and the three newest opponents came later.
+camera.
+
+Then the sim's damage and judging changed, and three opponents were added. There the same
+network won 116 of 180 and the rules 118, so the lead is gone. It has to be trained again
+whenever the sim changes, and what it learns is only as good as the sim.
 
 [learn/README.md](../firmware/sim3d/learn/README.md) says how it is trained and how to
 run it for longer. It would need an overhead camera on the real robot, like the rules it corrects.
