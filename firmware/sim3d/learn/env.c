@@ -27,6 +27,16 @@ static bool open_;
 static float last[ACTIONS], last_spin;
 static double last_ours, last_theirs, last_joules;
 
+/* For dashboard.py: 60 times a second, where every body is (x, y, z and a quaternion),
+ * then the rules' stick, the stick as corrected, guac's spin and how worn each is. */
+#define FILM_TICKS 33
+#define FILM_EXTRA 7
+static float *film;
+static int film_most, film_n;
+void env_film(float *rows, int most) { film = rows; film_most = most; film_n = 0; }
+int env_filmed(void) { return film_n; }
+int env_film_row(void) { return (open_ ? 7 * (int)m.w.m->nbody : 0) + FILM_EXTRA; }
+
 int env_obs(void) { return OBS; }
 int env_priv(void) { return PRIV; }
 /* Name of opponent `k`, NULL for one without a body, "" past the end. */
@@ -34,6 +44,24 @@ const char *env_foe(int k) {
     if (k < 0 || k >= FOES) return "";
     return k < OPP_KIND_COUNT ? match3d_foe_name((opponent_kind_t)k)
                               : match3d_robot_name((robot_t)(k - OPP_KIND_COUNT));
+}
+
+static double ours(void);
+static double theirs(void);
+static void film_frame(void) {
+    if (!film || film_n >= film_most || m.tick % FILM_TICKS) return;
+    float *f = film + film_n++ * env_film_row();
+    for (int k = 0; k < m.w.m->nbody; k++) {
+        for (int j = 0; j < 3; j++) *f++ = (float)m.w.d->xpos[3 * k + j];
+        for (int j = 0; j < 4; j++) *f++ = (float)m.w.d->xquat[4 * k + j];
+    }
+    *f++ = m.pilot.out.stick_x;
+    *f++ = m.pilot.out.stick_y;
+    *f++ = m.stick_x;
+    *f++ = m.stick_y;
+    *f++ = (float)world3d_rpm(&m.w);
+    *f++ = (float)ours();
+    *f = (float)theirs();
 }
 
 static double worst(double a, double b, double c) { return fmax(a, fmax(b, c)); }
@@ -182,6 +210,7 @@ int env_step(const float *a, int looks, float scale, float *obs, float *priv, fl
         if (a[2] > 0.5f) h.brake = true;
         if (a[2] < -0.5f) h.brake = false;
         match3d_step(&m, same || m.tick == 0 ? NULL : &h);
+        film_frame();
     }
     memcpy(last, a, sizeof last);
     double o = ours(), t = theirs(), j = (m.hurt_foe - m.hurt_melty) / 150.0;

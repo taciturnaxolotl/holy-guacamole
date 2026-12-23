@@ -68,3 +68,16 @@ It uses CPU cores. The one Mac GPU port of MuJoCo we read about,
 - **Matching the real robot.** [Drone racing](https://pmc.ncbi.nlm.nih.gov/articles/10468397)
   corrected its simulator with about 50 s of real flight. Our flight logs could do the same.
 - **Running it on the robot.** It needs an overhead camera, like the rules it corrects.
+
+## Watching it learn
+
+    python3 sim3d/learn/dashboard.py runs/a --flat 4000     # as given to train.py
+
+Then open http://localhost:8008: one live match against each opponent, driven by the
+newest saved network, above the run's graphs. Click a match to make it bigger. White
+arrows are where the rules steer, orange with the network's correction. These are
+extra matches, without the noise that practice ones have, and don't change the run.
+They use two cores at low priority, and none when no page is open.
+
+While a run is going, build into another folder (`-B build-watch`, then `--build
+build-watch`): replacing the library it has loaded could crash it.

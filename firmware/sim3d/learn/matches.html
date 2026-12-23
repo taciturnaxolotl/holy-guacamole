@@ -1,0 +1,140 @@
+<style>
+main{max-width:1480px}
+#top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;margin-top:20px}#top p{margin:0}#top .key{margin:0;flex-wrap:wrap}
+#stage{position:relative;margin-top:12px}#stage canvas{position:absolute;left:0;top:0;pointer-events:none}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));grid-auto-flow:dense;gap:10px}
+.tile{position:relative;aspect-ratio:4/3;border:0;padding:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer;border-radius:8px;overflow:hidden}
+.tile:focus-visible{outline:3px solid var(--s1);outline-offset:2px}.tile.big{grid-column:span 2;grid-row:span 2}
+.tile>div{position:absolute;left:10px;right:10px;text-shadow:0 1px 2px #000a}
+.head{top:8px;display:flex;justify-content:space-between;font-weight:600}.head span:last-child{font-weight:400;font-variant-numeric:tabular-nums}
+.life{top:30px;display:grid;grid-template-columns:auto 84px;gap:3px 8px;justify-content:start;align-items:center;font-size:11px;line-height:1.2}
+.life i{display:block;height:6px;background:#fff3;border-radius:2px;overflow:hidden}.life i b{display:block;height:100%}
+.foot{bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;font-size:12px}
+.past{display:flex;gap:3px}.past i{width:8px;height:8px;border-radius:2px;border:1.5px solid #fff;box-sizing:border-box}.past i.won{background:#fff}
+.end{top:42%;text-align:center;font-size:22px;font-weight:700}
+@media(max-width:640px){.tile.big{grid-column:auto;grid-row:auto}body{padding:14px}}
+</style>
+<div id="top"><h2>Matches with the newest network</h2><div class="key"><span><i style="background:#fff;outline:1px solid var(--line);height:4px"></i>where the rules steer</span><span><i style="background:#f47230;height:4px"></i>with the network's correction</span></div><p id="which"></p></div>
+<div id="stage"><canvas id="view"></canvas><div id="tiles"></div></div>
+<script src="three.js"></script>
+<script>
+{
+const FOES = /*FOES*/null;
+const LOOK = {viper_wedge: ["Viper wedge", "#3f9d6b"], viper_bar: ["Viper bar", "#7a4fc0"], viper_drum: ["Viper drum", "#1f8fa8"], ddt: ["DDT", "#e8762c"],
+  forked_vert: ["Forked spinner", "#c23b6e"], viper_lifter: ["Viper lifter", "#4b63c9"], helix: ["Helix", "#e2553a"], vertical: ["Vertical spinner", "#d4382c"],
+  drum: ["Drum", "#2f6fc4"], bar: ["Horizontal bar", "#f0b62a"], wedge: ["Wedge", "#e58ab0"], rammer: ["Rammer", "#d9d3c4"]};
+const $ = id => document.getElementById(id), make = (p, n, c, t) => { const e = document.createElement(n); if (c) e.className = c; if (t != null) e.textContent = t; p.append(e); return e; };
+const tiles = $("tiles"), gl = new THREE.WebGLRenderer({canvas: $("view"), antialias: true, alpha: true});
+gl.outputEncoding = THREE.sRGBEncoding;
+gl.setScissorTest(true);
+const paint = (color, rough = .65, metal = 0) => new THREE.MeshStandardMaterial({color: new THREE.Color(color).convertSRGBToLinear(), roughness: rough, metalness: metal});
+const clear = (color, opacity) => new THREE.MeshBasicMaterial({color: new THREE.Color(color).convertSRGBToLinear(), transparent: true, opacity, depthWrite: false});
+const black = paint("#26272a"), steel = paint("#c9ccd2", .35, .3), green = paint("#6f9a4a"), orange = paint("#e8762c"), wall = paint("#8d939c"), floor = paint("#4c5159", .95);
+const shade = clear("#000000", .32), blur = clear("#e4e7ec", .3), HALF = 1.22;
+
+function shape(g, mat) {
+  const [a, b, c] = g.size;
+  const geo = g.kind === "box" ? new THREE.BoxGeometry(2 * a, 2 * b, 2 * c) : g.kind === "sphere" ? new THREE.SphereGeometry(a, 16, 12)
+    : (g.kind === "capsule" ? new THREE.CapsuleGeometry(a, 2 * b, 6, 16) : new THREE.CylinderGeometry(a, a, 2 * b, 40)).rotateX(Math.PI / 2);
+  const o = new THREE.Mesh(geo, mat);
+  o.position.set(...g.pos); o.quaternion.set(g.quat[1], g.quat[2], g.quat[3], g.quat[0]);
+  return o;
+}
+function arrow(color, r, lift) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({color: new THREE.Color(color).convertSRGBToLinear()});
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 10).rotateZ(-Math.PI / 2).translate(.5, 0, 0), mat);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(3 * r, 7 * r, 14).rotateZ(-Math.PI / 2), mat);
+  g.add(rod, tip);
+  g.aim = (x, y, at) => {
+    const n = Math.hypot(x, y); g.visible = n > .05; if (!g.visible) return;
+    g.position.set(at[0], at[1], at[2] + lift); g.rotation.z = Math.atan2(y, x); rod.scale.x = .3 * n; tip.position.x = .3 * n;
+  };
+  return g;
+}
+const list = Object.entries(FOES).map(([id, foe]) => {
+  const [name, color] = LOOK[id] || [id, "#5b7390"], el = make(tiles, "button", "tile");
+  el.type = "button"; el.title = "Make bigger or smaller";
+  el.onclick = () => el.classList.toggle("big");
+  const head = make(el, "div", "head"); make(head, "span", "", name); const clock = make(head, "span");
+  const life = make(el, "div", "life"), bar = (who, c) => { make(life, "span", "", who); const b = make(make(life, "i"), "b"); b.style.background = c; return b; };
+  const us = bar("guac", "#8dbb62"), them = bar("them", color), end = make(el, "div", "end");
+  const foot = make(el, "div", "foot"), past = make(foot, "span", "past"), rpm = make(foot, "span");
+
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 4 / 3, .05, 20);
+  scene.background = new THREE.Color("#17181a").convertSRGBToLinear(); cam.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#5a5d63", .75));
+  const sun = new THREE.DirectionalLight("#ffffff", .75); sun.position.set(-1, -1.5, 3); scene.add(sun);
+  const slab = new THREE.Mesh(new THREE.PlaneGeometry(2 * HALF, 2 * HALF), floor); slab.position.z = -.001; scene.add(slab);
+  const lines = new THREE.GridHelper(2 * HALF, 8, "#6a7079", "#5a6068"); lines.rotation.x = Math.PI / 2; scene.add(lines);
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(x ? .03 : 2 * HALF + .06, y ? .03 : 2 * HALF + .06, .09), wall);
+    w.position.set(x * (HALF + .015), y * (HALF + .015), .045); scene.add(w);
+  }
+  const bodies = Array.from({length: foe.bodies}, () => { const g = new THREE.Group(); scene.add(g); return g; }), teeth = [], own = paint(color);
+  for (const g of foe.geoms) {
+    const ours = g.of === "melty" || g.of.startsWith("wheel_"), n = g.name;
+    if (/skid|toe_top/.test(n)) continue;
+    const o = shape(g, ours ? n.startsWith("tyre") ? orange : /ring|tooth/.test(n) ? steel : black : /^(bite|weapon)|scoop/.test(n) ? steel : n.startsWith("foe") ? own : black);
+    bodies[g.body].add(o); if (/tooth/.test(n)) teeth.push(o);
+  }
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .003, 40).rotateX(Math.PI / 2), green); lid.position.z = .0155;
+  const smear = new THREE.Mesh(new THREE.RingGeometry(.077, .09, 60), blur); smear.material.side = THREE.DoubleSide;
+  bodies[foe.melty].add(lid, smear);
+  const dark = [.092, .085].map(r => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 32), shade); o.position.z = .001; scene.add(o); return o; });
+  const rule = arrow("#ffffff", .006, .05), net = arrow("#f47230", .0075, .054); scene.add(rule, net);
+
+  const T = {id, el, scene, cam, match: null, look: [0, 0], far: 3.2, busy: false, over: 0};
+  T.fetch = async () => {
+    T.busy = true;
+    try {
+      const r = await fetch("match/" + id);
+      if (r.status === 200) {
+        const head = JSON.parse(r.headers.get("Match")), f = new Float32Array(await r.arrayBuffer());
+        T.match = head; T.f = f; T.n = f.length / head.row; T.t0 = performance.now(); T.done = false; T.last = 0; end.textContent = "";
+        $("which").textContent = !head.network ? "No network saved yet, so this is the rules alone." : head.moments ? `Learned from ${ms(head.moments)} moments of match.` : "";
+      } else if (!T.match) end.textContent = "Playing\u2026";
+    } catch { if (!T.match) end.textContent = "Dashboard stopped"; }
+    setTimeout(() => T.busy = false, 1000);
+  };
+  T.step = now => {
+    const m = T.match;
+    if (!m) { if (!T.busy) T.fetch(); return; }
+    const i = Math.min(T.n - 1, Math.floor((now - T.t0) / 1000 * m.fps)), a = i * m.row, x = a + 7 * foe.bodies, f = T.f;
+    if (i === T.n - 1) {
+      if (!T.done) {
+        T.done = true; T.over = now; end.textContent = m.won ? "guac wins" : "guac loses";
+        const p = make(past, "i", m.won ? "won" : ""); p.title = m.won ? "Won" : "Lost"; if (past.children.length > 12) past.firstChild.remove();
+      } else if (now - T.over > 2500 && !T.busy) T.fetch();
+    }
+    bodies.forEach((b, k) => { const j = a + 7 * k; b.position.set(f[j], f[j + 1], f[j + 2]); b.quaternion.set(f[j + 4], f[j + 5], f[j + 6], f[j + 3]); });
+    const p = f.subarray(a + 7 * foe.melty, a + 7 * foe.melty + 3), q = f.subarray(a + 7 * foe.foe, a + 7 * foe.foe + 3), spin = Math.abs(f[x + 4]);
+    [p, q].forEach((v, k) => { dark[k].position.x = v[0] + .3 * v[2]; dark[k].position.y = v[1] + .3 * v[2]; });
+    smear.visible = spin > 400;
+    rule.aim(f[x], f[x + 1], p); net.aim(f[x + 2], f[x + 3], p);
+    // Drift after the pair, never closer than keeps both in view.
+    const gap = Math.hypot(p[0] - q[0], p[1] - q[1]), k = T.last ? 1 - Math.exp((T.last - now) / 350) : 1; T.last = now;
+    T.look[0] += k * ((p[0] + q[0]) / 2 - T.look[0]); T.look[1] += k * ((p[1] + q[1]) / 2 - T.look[1]);
+    T.far += k * (Math.min(4, Math.max(1.2, .8 + 1.5 * gap)) - T.far);
+    cam.position.set(T.look[0], T.look[1] - .64 * T.far, .77 * T.far); cam.lookAt(T.look[0], T.look[1], 0);
+    us.style.width = 100 * Math.max(0, 1 - f[x + 5]) + "%"; them.style.width = 100 * Math.max(0, 1 - f[x + 6]) + "%";
+    clock.textContent = (i / m.fps).toFixed(0) + " s"; rpm.textContent = Math.round(spin / 10) * 10 + " rpm";
+  };
+  return T;
+});
+let W = 0, H = 0;
+function frame(now = performance.now()) {
+  const w = tiles.clientWidth, h = tiles.clientHeight, dpr = Math.min(2, devicePixelRatio);
+  if (w !== W || h !== H) { W = w; H = h; gl.setPixelRatio(dpr); gl.setSize(w, h); }
+  const top = tiles.getBoundingClientRect().top;
+  for (const T of list) {
+    T.step(now);
+    const {offsetLeft: x, offsetTop: y, offsetWidth: tw, offsetHeight: th} = T.el;
+    if (top + y > innerHeight || top + y + th < 0) continue;      // scrolled away
+    T.cam.aspect = tw / th; T.cam.updateProjectionMatrix();
+    gl.setViewport(x, h - y - th, tw, th); gl.setScissor(x, h - y - th, tw, th); gl.render(T.scene, T.cam);
+  }
+}
+window.dash = {list, frame};
+(function loop(now) { frame(now); requestAnimationFrame(loop); })();
+}
+</script>

@@ -14,14 +14,16 @@ text{fill:var(--soft);font-size:12px}.key{display:flex;gap:16px;margin-top:6px;c
 details{margin-top:20px;color:var(--soft)}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 12px 2px 0;text-align:right}
 .scroll{overflow-x:auto}
 </style>
-<main><h1>Guac training</h1><p id="now"></p><div class="grid" id="grid"></div>
+<main><h1>Guac training</h1><p id="now"></p><!--MATCHES--><div class="grid" id="grid"></div>
 <details><summary>All the numbers</summary><div class="scroll"><table id="table"></table></div></details></main><div id="tip"></div>
 <script>
-const {rows, tests, live} = /*DATA*/null;
+const data = /*DATA*/null;
 const NS = "http://www.w3.org/2000/svg", grid = document.getElementById("grid"), tip = document.getElementById("tip");
 const el = (p, n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; p.append(e); return e; };
 const html = (p, n, t, c) => { const e = document.createElement(n); if (t != null) e.textContent = t; if (c) e.className = c; p.append(e); return e; };
 const ms = x => x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : Math.round(x / 1e3) + "k";
+function show({rows, tests, live}) {
+grid.replaceChildren(); document.getElementById("table").replaceChildren(); tip.style.display = "none";
 const last = rows[rows.length - 1];
 document.getElementById("now").textContent = last ? `${last.hours.toFixed(1)} h, ${ms(last.moments)} moments of match played, ${ms(last.updates)} learning steps` + (live ? ". Updates by itself." : "") : "Playing the first matches.";
 function ticks(lo, hi) {
@@ -46,7 +48,7 @@ function chart(title, note, data, series, o = {}) {
   if (o.zero != null) el(svg, "line", {x1: L, x2: W - R, y1: sy(o.zero), y2: sy(o.zero), stroke: "var(--soft)"});
   for (const s of series) {
     const d = data.filter(r => Number.isFinite(r[s.k])), path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
-    if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + r[s.e], d) + path(r => r[s.k] - r[s.e], [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
+    if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + (r[s.e] || 0), d) + path(r => r[s.k] - (r[s.e] || 0), [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
     el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
     if (o.dots) for (const r of d) { if (s.e) el(svg, "line", {x1: sx(r.moments), x2: sx(r.moments), y1: sy(r[s.k] - r[s.e]), y2: sy(r[s.k] + r[s.e]), stroke: s.c, "stroke-width": 2}); el(svg, "circle", {cx: sx(r.moments), cy: sy(r[s.k]), r: 5, fill: s.c, stroke: "var(--card)", "stroke-width": 2}); }
   }
@@ -71,5 +73,9 @@ chart("Prediction error", "How wrong it is about what comes next. Should fall, t
 const t = document.getElementById("table"), cols = rows.length ? Object.keys(rows[0]) : [];
 const h = html(t, "tr"); cols.forEach(c => html(h, "th", c));
 rows.forEach(r => { const q = html(t, "tr"); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); });
-if (live) setTimeout(() => location.reload(), 60000);
+}
+show(data);
+// dashboard.py answers with new numbers. The plain file can only load itself again.
+if (data.served) setInterval(() => { if (!grid.matches(":hover")) fetch("data.json").then(r => r.json()).then(show).catch(() => {}); }, 20000);
+else if (data.live) setTimeout(() => location.reload(), 60000);
 </script></html>

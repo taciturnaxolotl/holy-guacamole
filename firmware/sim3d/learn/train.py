@@ -363,14 +363,19 @@ def train(args):
         q.cancel_join_thread()
 
 
-def graphs(folder, live=False):
-    """Draw log.csv and tests.csv as a page that needs nothing else."""
+def numbers(folder):
+    """What log.csv and tests.csv hold, for graphs.html."""
     def table(name):
         if not (folder / name).exists():
             return []
         rows = [{k: float(v) for k, v in r.items() if v and v != "nan"} for r in csv.DictReader(open(folder / name))]
         return sorted(rows, key=lambda r: r["moments"])
-    data = json.dumps({"rows": table("log.csv"), "tests": table("tests.csv"), "live": live})
+    return {"rows": table("log.csv"), "tests": table("tests.csv")}
+
+
+def graphs(folder, live=False):
+    """Draw log.csv and tests.csv as a page that needs nothing else."""
+    data = json.dumps(numbers(folder) | {"live": live})
     page = (HERE / "graphs.html").read_text().replace("/*DATA*/null", data)
     tmp = folder / "graphs.tmp"
     tmp.write_text(page)
