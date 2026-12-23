@@ -141,7 +141,7 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[58];
+static float view[60];
 
 /* Must match FIELDS in game.js. */
 static const float *look(void) {
@@ -180,6 +180,8 @@ static const float *look(void) {
         w->hit_most[i] = 0.0;
     }
     view[n++] = (float)w->tricks.phase;
+    view[n++] = (float)m.pinned_s;
+    view[n++] = (float)m.parted;
     return view;
 }
 
@@ -208,6 +210,26 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     ready = match3d_init(&m, &c, "");
     m.w.cfg.tricks = true;
     return ready;
+}
+
+/* The dojo's loose things: how many, all we have lost hitting anything and where last,
+ * then where each one is, as in qpos. */
+const float *EXPORT(props)(void) {
+    static float at[5 + 7 * MAX_PROPS];
+    const world3d_t *w = &m.w;
+    int n = 0;
+    at[n++] = (float)w->props;
+    at[n++] = (float)w->knocked;
+    for (int k = 0; k < 3; k++) at[n++] = (float)w->knocked_at[k];
+    for (int i = 0; i < w->props; i++)
+        for (int k = 0; k < 7; k++) at[n++] = (float)w->d->qpos[w->prop_q[i] + k];
+    return at;
+}
+/* Everything back in its place, the block that stands in for a robot too. */
+void EXPORT(stand)(void) {
+    const mjtNum *q = m.w.d->qpos + m.w.melty_q;
+    world3d_stand_props(&m.w);
+    if (hypot(q[0] - 0.9, q[1]) > 0.17) world3d_place_foe(&m.w, 0.9, 0.0, 3.14159265, 0.0, 0.0);
 }
 
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated

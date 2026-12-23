@@ -15,7 +15,8 @@
 #define HIT3D_GAP_S 0.15      /* contacts closer together are one hit */
 #define BLOW_GAP_S 0.0015     /* and closer than this, one blow of it: a fast bar is back in 2.7 ms */
 #define COUNT_OUT_S 10.0
-#define PIN3D_S 5.0           /* a referee parts them after this */
+#define PIN3D_S 5.0           /* the referee has the opponent let go after this */
+#define UNSTICK_S 8.0         /* and lifts them apart if they are still stuck after this */
 
 typedef enum {
     END_NONE = 0,
@@ -33,6 +34,7 @@ typedef enum {
 /* Real robots to fight instead of a made-up one. */
 typedef enum { ROBOT_NONE = 0, ROBOT_VIPER_WEDGE, ROBOT_VIPER_BAR, ROBOT_VIPER_DRUM,
                ROBOT_DDT, ROBOT_FORKED_VERT, ROBOT_VIPER_LIFTER, ROBOT_HELIX,
+               ROBOT_DOJO,        /* no robot: things to practise on */
                ROBOT_COUNT } robot_t;
 
 typedef struct {
@@ -100,6 +102,8 @@ typedef struct {
     float  stick_x, stick_y;            /* what guac is being told to do */
     double stunned_until;
     double pinned_s;
+    double let_go_until;      /* s: the opponent is backing off */
+    int    parted;            /* times they were lifted apart */
     int    pins, flips_melty, flips_foe;
     bool   over_melty, over_foe;
     double air_max;

@@ -819,6 +819,17 @@ Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
 
+### The dojo, and what the referee does about pins
+
+`sim3d/foes/dojo.xml` has no opponent: a 454 g block to hit, six 35 g pins, a ball and
+three fixed posts. Nothing breaks and there is no clock. The page adds up the energy
+guac loses in each hit. How much the things weigh, grip and bounce is a guess.
+
+After 5 s of holding guac still, the opponent has to back off for 2 s, and neither
+robot is counted out while held. If they are still stuck after 8 s, both go back to
+their squares. Before this they went back after 5 s without a word, which looked like
+the match had started again.
+
 ## Not in the model
 
 The flat sim, which every result outside "In 3D" comes from, has nothing out of

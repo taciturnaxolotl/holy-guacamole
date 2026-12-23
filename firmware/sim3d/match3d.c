@@ -8,6 +8,7 @@
 #define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
+#define LET_GO_M_S 0.8f
 #define UP_RPM 2800.0         /* our weapon is back up to speed */
 #define CONTROL_S 2.0         /* what happens this long after a touch is its doing */
 #define ARM_UP 1.5            /* rad, a lifting arm */
@@ -47,6 +48,7 @@ static const struct {
     [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, .reverses = true },
     [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, .lifter = true },
     [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, .all_round = true },
+    [ROBOT_DOJO]        = { "dojo",        OPP_RAMMER,  0.0, 0.0, 1.0f, .stuck_over = false },
 };
 
 const char *match3d_robot_name(robot_t r) { return robots[r].name; }
@@ -76,6 +78,7 @@ double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
 bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) {
     *m = (match3d_t){ .cfg = *c };
     const robot_t r = c->robot;
+    if (r == ROBOT_DOJO) m->cfg.practice = true;
     opponent_kind_t kind = r ? robots[r].kind : c->opponent;
     if (!foes[kind].name) {
         fprintf(stderr, "that opponent has no 3D body\n");
@@ -195,6 +198,12 @@ static void drivers(match3d_t *m) {
         o->cmd_speed = o->cmd_turn = 0.0f;
         if (m->dead == 2 || m->end) w->weapon_target = 0.0;
         w->arm_target = 0.0;
+    }
+    if (match3d_time(m) < m->let_go_until) {
+        const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q, *R = w->d->xmat + 9 * w->foe_body;
+        bool ahead = R[0] * (q[0] - f[0]) + R[3] * (q[1] - f[1]) > 0.0;
+        o->cmd_speed = ahead ? -LET_GO_M_S : LET_GO_M_S;
+        o->cmd_turn = 0.0f;
     }
     if (match3d_time(m) < m->stunned_until) o->cmd_speed = o->cmd_turn = 0.0f;
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
@@ -324,7 +333,7 @@ static void part(match3d_t *m) {
     if (world3d_foe_up(w) > 0.0) world3d_place_foe(w, x, 0.0, x > 0 ? 3.14159265 : 0.0, 0.0, 0.0);
     w->weapon_target = w->weapon_full;
     world3d_place(w, -x, 0.0, 0.0, 0.0, world3d_up(w) < 0.0);
-    m->pins++;
+    m->parted++;
     m->pinned_s = 0.0;
     m->foe_mark_t = match3d_time(m);
     m->melty_mark_t = match3d_time(m);
@@ -387,10 +396,19 @@ static void referee(match3d_t *m) {
         m->foe_mark_t = t;
         m->foe_wants_s = 0.0;
     }
-    bool pinned = rpm < PIN_RPM && hypot(q[0] - f[0], q[1] - f[1]) < PIN_M &&
+    /* Shoving each other about is not a pin: a pinned robot goes nowhere. */
+    bool pinned = rpm < PIN_RPM && hypot(v[0], v[1]) < 0.3 && hypot(q[0] - f[0], q[1] - f[1]) < PIN_M &&
                   world3d_foe_up(w) > 0.0;
     m->pinned_s = pinned ? m->pinned_s + TICK_S : 0.0;
-    if (m->pinned_s > PIN3D_S) part(m);
+    if (pinned || t < m->let_go_until) {     /* nobody is counted out while held */
+        m->melty_mark_t = m->foe_mark_t = t;
+        m->melty_wants_s = m->foe_wants_s = m->melty_slow_s = 0.0;
+    }
+    if (m->pinned_s > PIN3D_S && m->pinned_s <= PIN3D_S + TICK_S) {
+        m->pins++;
+        m->let_go_until = t + 2.0;
+    }
+    if (m->pinned_s > UNSTICK_S) part(m);
 
     /* Broken frame, dead electronics, or left with nothing to drive with. */
     bool we_broke = m->wear[PART_FRAME] >= 1.0 || m->wear[PART_BOARD] >= 1.0 ||
