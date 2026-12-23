@@ -30,14 +30,15 @@ Upright numbers are published; *slanted* ones are worked out or guessed:
 - **Top speeds** are the drive motors' free speed on 3S.
 - **DDT's** weight is the class limit; its wheels, body and blade height are guesses
   from one photo.
-- **The Viper bar's height** is a guess too. Photos show it lying over the top of the
-  robot. In the model its front tip passes about 6 mm above the melty's top
-  plate when both sit flat. `blade_z=-0.008` lowers it 8 mm, which makes it hit.
+- **The Vipers' shape** is measured from FingerTech's STEP file of the bar version.
+  It sits 5 degrees nose down on its wedge, and the bar leans down a little more, so
+  the bar's front tip passes 34 mm above the floor. The melty's top is at 36 mm.
+  Where the drum sits on the drum version is a guess.
 - **Weights inside each robot**, so how easily they turn and tip, are guesses.
 - **How they are driven** is the simulator's own driver for a wedge, bar or drum.
 
-FingerTech publishes STEP files of whole Vipers, which would settle the Viper's
-shape. Their pages state no licence, so the files must stay out of this repository.
+FingerTech's pages state no licence for that file, so it must stay out of this
+repository. It is linked from the horizontal spinner's page below.
 
 ## Results
 
@@ -47,10 +48,11 @@ is half the wheel and rotor inertia and 8 A per motor instead of 5
 
 | Opponent | Wins | Wins, quicker melty |
 |---|---|---|
-| Viper wedge | 32 | 33 |
-| Viper drum | 36 | 36 |
-| Viper bar | 9 | 11 |
-| Viper bar, 8 mm lower | 4 | |
+| Viper wedge | 31 | 33 |
+| Viper drum | 38 | 34 |
+| Viper bar | 4 | 4 |
+| Viper bar, 3 mm lower (`blade_z=-0.003`) | 8 | |
+| Viper bar, 3 mm higher | 4 | |
 | DDT | 3 | 5 |
 | *Made-up wedge* | 17 | |
 | *Made-up drum* | 31 | |
@@ -60,9 +62,8 @@ is half the wheel and rotor inertia and 8 A per motor instead of 5
   broke. DDT ended 17 of the 40 matches within 6 s.
 - **The made-up wedge was too hard**: it does 2.7 m/s and weighs 454 g, against
   1.57 m/s and 313 g for a Viper.
-- **The quicker melty won 85 of 160 against 80**, which could be luck. It did not
-  cross the floor faster on average either, so this says nothing about a robot
-  that does.
+- **The quicker melty won no more**: 76 of 160 both ways. It did not cross the floor
+  faster on average either, so this says nothing about a robot that does.
 - How much damage each part survives is a guess, and decides the bar matches.
 
 ## Sources
