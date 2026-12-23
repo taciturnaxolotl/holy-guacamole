@@ -87,7 +87,7 @@ match to make it bigger. White
 arrows are where the rules steer, orange with the network's correction. These are
 extra matches, without the noise that practice ones have, and don't change the run.
 
-They also fill three graphs: wins by opponent as the run goes on, what the network
+They also fill three graphs: the latest wins by opponent, what the network
 adds to the steering from each place around the opponent, and where the damage is
 done. Wins come from the matches train.py plays both ways to compare, in `pairs.csv`.
 Runs from before it wrote that keep one core at low priority playing instead.
