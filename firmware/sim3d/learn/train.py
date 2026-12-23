@@ -37,6 +37,7 @@ LOOKS = 10              # hundredths of a second between decisions
 SCALE = 1.0             # most it can add to the stick
 PAIRS = 0.1             # of the time, check the network against the rules on one match
 TEST_SEED = 1_000_000   # training never uses seeds from here up
+LEARNERS = ("jax", "mlx", "mlx-cpu")
 
 
 # ---- the simulator ----
@@ -235,11 +236,24 @@ def learner(n_obs, n_priv, width, lr, stay):
     return init, many
 
 
+def mlx_learner(kind, n_obs, n_priv, args):
+    """The same learner on a Mac's GPU, or on its CPU with Apple's own matrix code. None for JAX."""
+    if kind == "jax":
+        return None
+    try:
+        import mlx_learner as m
+    except ImportError as e:
+        sys.exit(f"--learner {kind} needs MLX: pip install mlx ({e})")
+    return m.Learner(n_obs, n_priv, args.lr, args.stay, "cpu" if kind == "mlx-cpu" else "gpu")
+
+
 class Memory:
-    def __init__(self, size, n_obs, n_priv, gamma, ahead):
+    def __init__(self, size, n_obs, n_priv, gamma, ahead, fast=None):
         self.size, self.n, self.i, self.gamma, self.ahead = size, 0, 0, gamma, ahead
         shapes = {"o": n_obs, "p": n_priv, "a": ACTIONS, "r": 0, "left": 0, "o2": n_obs, "p2": n_priv}
-        self.d = {k: np.zeros((size, v) if v else size, np.float32) for k, v in shapes.items()}
+        shapes = {k: (size, v) if v else (size,) for k, v in shapes.items()}
+        self.fast = fast is not None        # then batches are picked and scaled over there
+        self.d = {k: fast.zeros(k, v) if self.fast else np.zeros(v, np.float32) for k, v in shapes.items()}
 
     def add(self, ep):
         T = len(ep["r"])
@@ -256,6 +270,8 @@ class Memory:
 
     def draw(self, rng, count, batch, mean, std):
         at = rng.integers(self.n, size=(count, batch))
+        if self.fast:
+            return {"at": at.astype(np.int32), "mean": mean, "std": std}
         b = {k: v[at] for k, v in self.d.items()}
         no = len(mean) - self.d["p"].shape[1]
         for k, m, s in (("o", mean[:no], std[:no]), ("p", mean[no:], std[no:])):
@@ -282,8 +298,10 @@ def train(args):
 
     import jax
     init, many = learner(n_obs, n_priv, args.width, args.lr, args.stay)
+    fast = mlx_learner(args.learner, n_obs, n_priv, args)
+    plain = fast.save if fast else lambda s: s       # the state as JAX has it, and as it is saved
     rng, key = np.random.default_rng(args.seed), jax.random.key(args.seed)
-    memory = Memory(args.memory, n_obs, n_priv, args.gamma, args.ahead)
+    memory = Memory(args.memory, n_obs, n_priv, args.gamma, args.ahead, fast)
     folder = Path(args.run)
     folder.mkdir(parents=True, exist_ok=True)
     state, mean, std, updates, seen, before = init(key), None, None, 0, 0, 0.0
@@ -293,6 +311,8 @@ def train(args):
         for q in inbox:
             q.put(to_numpy(state["actor"], mean, std, n_obs))
         print(f"carrying on from {seen:,} moments, {before:.1f} h")
+    if fast:
+        state, many = fast.load(state), fast.many
     start = told = time.time()
     recent, pairs, log = [], [], open(folder / "log.csv", "a")
     if log.tell() == 0:
@@ -333,7 +353,7 @@ def train(args):
             state, info = many(state, memory.draw(rng, 50, args.batch, mean, std), k, 0.0 if settle else 1.0)
             updates += 50
             if not settle and updates % 1000 == 0:
-                w = to_numpy(state["actor"], mean, std, n_obs)
+                w = to_numpy(plain(state)["actor"], mean, std, n_obs)
                 for q in inbox:
                     q.put(w)
             if time.time() - told > args.every:
@@ -350,13 +370,13 @@ def train(args):
                       f"{len(mine)}  dealt {row[1]:.0f} J took {row[2]:.0f} J  corrections {nums[2]:.2f}"
                       + (f"  ahead of the rules {nums[5]:+.0%} ± {nums[6]:.0%}" if len(pairs) >= 20 else ""), flush=True)
                 graphs(folder, live=True)
-                keep(folder, save, state, mean, std, updates, seen, hours, n_obs)
+                keep(folder, save, plain(state), mean, std, updates, seen, hours, n_obs)
     except KeyboardInterrupt:
         print("stopping")
     stop.set()
     graphs(folder)
     if mean is not None:
-        keep(folder, save, state, mean, std, updates, seen, before + (time.time() - start) / 3600, n_obs)
+        keep(folder, save, plain(state), mean, std, updates, seen, before + (time.time() - start) / 3600, n_obs)
     for c in crew:
         c.terminate()
     for q in inbox:              # nobody is left to read these
@@ -461,28 +481,35 @@ def speed(args):
 
 
 def learning(args):
-    """How fast the network learns, with nothing else running."""
+    """How fast the network learns, with nothing else running, picking batches included."""
     import jax
     lib = library(args.build)
     n_obs, n_priv, rng = lib.env_obs(), lib.env_priv(), np.random.default_rng(0)
-    memory = Memory(20_000, n_obs, n_priv, 0.99, 3)
+    fast = mlx_learner(args.learner, n_obs, n_priv, args)
+    memory = Memory(args.memory, n_obs, n_priv, 0.99, 3, fast)
     x = lambda *s: rng.normal(size=s).astype(np.float32)
-    memory.add({"o": x(20_001, n_obs), "p": x(20_001, n_priv), "a": np.tanh(x(20_000, ACTIONS)), "r": x(20_000)})
+    ep = {"o": x(20_001, n_obs), "p": x(20_001, n_priv), "a": np.tanh(x(20_000, ACTIONS)), "r": x(20_000)}
+    for _ in range(-(-args.memory // 20_000)):
+        memory.add(ep)
     zero, one = np.zeros(n_obs + n_priv, np.float32), np.ones(n_obs + n_priv, np.float32)
-    for width in (128, 256):
-        for batch in (256, 512, 1024, 2048):
-            init, many = learner(n_obs, n_priv, width, 3e-4, 0.01)
+    whole = lambda text: [int(v) for v in text.split(",")]
+    for width in whole(args.widths):
+        for batch in whole(args.batches):
+            init, many = learner(n_obs, n_priv, width, args.lr, args.stay)
             state, n = init(jax.random.key(0)), 0
-            for k in range(1000):
+            if fast:
+                state, many = fast.load(state), fast.many
+            for k in range(100_000):
                 if k == 1:
                     t0 = time.time()
-                elif k > 1 and time.time() - t0 > 4:
+                elif k > 1 and time.time() - t0 > args.seconds:
                     break
                 state, info = many(state, memory.draw(rng, 50, batch, zero, one), jax.random.key(k), 1.0)
                 float(info["q"])
                 n += 50 * (k > 0)
             rate = n / (time.time() - t0)
-            print(f"width {width}, batch {batch:4d}: {rate:5.0f} updates a second, {rate * batch / 1e3:5.0f}k moments", flush=True)
+            print(f"{args.learner}, width {width}, batch {batch:4d}: {rate:5.0f} updates a second, "
+                  f"{rate * batch / 1e3:5.0f}k moments", flush=True)
 
 
 def main():
@@ -507,6 +534,7 @@ def main():
     t.add_argument("--warm", type=int, default=60_000, help="moments of the rules first")
     t.add_argument("--settle", type=int, default=10_000, help="updates before the actor may move")
     t.add_argument("--every", type=float, default=60)
+    t.add_argument("--learner", choices=LEARNERS, default="jax", help="mlx uses a Mac's GPU")
     t.add_argument("--seed", type=int, default=0)
     t = sub.add_parser("test")
     t.add_argument("run", help="a run's folder, or one actor .pkl")
@@ -519,7 +547,14 @@ def main():
     t.add_argument("--players", type=int, default=os.cpu_count())
     t = sub.add_parser("graphs")
     t.add_argument("run")
-    sub.add_parser("learning")
+    t = sub.add_parser("learning")
+    t.add_argument("--learner", choices=LEARNERS, default="jax")
+    t.add_argument("--widths", default="128,256")
+    t.add_argument("--batches", default="256,512,1024,2048")
+    t.add_argument("--seconds", type=float, default=4, help="for each line")
+    t.add_argument("--memory", type=int, default=20_000, help="moments to pick from; a run has 3,000,000")
+    t.add_argument("--lr", type=float, default=3e-4)
+    t.add_argument("--stay", type=float, default=0.01)
     t = sub.add_parser("speed")
     t.add_argument("--players", type=int, default=n)
     args = a.parse_args()
