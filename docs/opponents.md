@@ -39,6 +39,32 @@ Upright numbers are published; *slanted* ones are worked out or guessed:
 FingerTech publishes STEP files of whole Vipers, which would settle the Viper's
 shape. Their pages state no licence, so the files must stay out of this repository.
 
+## Results
+
+40 matches each on 2026-12-23, seeds 201 to 240, the all-in-one driver. "Quicker"
+is half the wheel and rotor inertia and 8 A per motor instead of 5
+(`wheels=0.5 amps=8`).
+
+| Opponent | Wins | Wins, quicker melty |
+|---|---|---|
+| Viper wedge | 32 | 33 |
+| Viper drum | 36 | 36 |
+| Viper bar | 9 | 11 |
+| Viper bar, 8 mm lower | 4 | |
+| DDT | 3 | 5 |
+| *Made-up wedge* | 17 | |
+| *Made-up drum* | 31 | |
+| *Made-up bar* | 10 | |
+
+- **Bars are the problem**, whether made up or real. In nearly every loss the melty
+  broke. DDT ended 17 of the 40 matches within 6 s.
+- **The made-up wedge was too hard**: it does 2.7 m/s and weighs 454 g, against
+  1.57 m/s and 313 g for a Viper.
+- **The quicker melty won 85 of 160 against 80**, which could be luck. It did not
+  cross the floor faster on average either, so this says nothing about a robot
+  that does.
+- How much damage each part survives is a guess, and decides the bar matches.
+
 ## Sources
 
 - FingerTech: [Viper](https://www.fingertechrobotics.com/proddetail.php?prod=ft-viper-robot),
