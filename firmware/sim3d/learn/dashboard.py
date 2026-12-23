@@ -117,13 +117,19 @@ class Study:
         tally = lambda won: [len(won), int(sum(won))]
         of = lambda foe, ours: [w[2] for w in wins if w[1] == foe and (w[0] >= 0) == ours]
         foes = range(len(self.names))
-        total = np.cumsum([p[3] - p[2] for p in pairs])
+        by = np.array([p[3] - p[2] for p in pairs])
+        total = np.cumsum(by)
         some = np.unique(np.linspace(0, len(pairs) - 1, 200).astype(int)) if pairs else []
-        last = [p[3] - p[2] for p in pairs[-300:]]
+        last = by[-300:].tolist()
+
+        def point(i):
+            d = {"moments": pairs[i][0], "score": int(total[i])}
+            w = by[max(0, i - 299):i + 1]       # log.csv has this too, but starts over when train.py does
+            return d | ({"lead": w.mean(), "range": 1.96 * w.std() / len(w) ** 0.5} if len(w) >= 20 else {})
         n = np.maximum(self.steer[0], 1e-9)
         return {"foes": self.names, "rules": [tally(of(f, False)) for f in foes],
                 "recent": [tally(of(f, True)[-self.RECENT:]) for f in foes],
-                "score": [{"moments": pairs[i][0], "score": int(total[i])} for i in some],
+                "score": [point(i) for i in some],
                 "gained": last.count(1), "lost": last.count(-1), "pairs": len(last),
                 "done": self.maps[0].round(3).tolist(), "taken": self.maps[1].round(3).tolist(), "half": self.HALF,
                 "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
