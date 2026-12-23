@@ -56,6 +56,8 @@ typedef struct {
     double tread_k, tread_c;                /* N/m and N s/m, each tyre */
     int melty_body, foe_body;
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
+    int motor_u[2], foe_wheel_u[2], weapon_u, arm_u;   /* where each motor sits in ctrl */
+    int gyro_s, acc_s[3];                              /* and each sensor in sensordata */
     bool has_weapon;
     double foe_wheel_r, foe_track;   /* m, read from its model */
     double foe_reach;      /* m, the farthest its weapon gets from its middle */

@@ -666,6 +666,9 @@ pip install trimesh fast-simplification    # packs the robot's CAD into the page
 nix develop .#web --command sim3d/web/build.sh   # playable matches in build-web/
 ```
 
+On a device too slow for its fine physics steps, the page uses `step=1e-4 contact=5e-4`,
+the settings most win counts here use, and draws fewer pixels.
+
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents, and [opponents.md](opponents.md)
 the ones modelled on real robots. To drive the fight from other code, fill in a
 `pilot_out_t` and call `match_step()`.

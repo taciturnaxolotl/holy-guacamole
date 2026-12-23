@@ -420,7 +420,8 @@ function tumble(dt) {
 
 // Marks that a match leaves on the floor.
 const MARKS = 1024, marks = canvas(MARKS, MARKS, () => { }), ink = marks.image.getContext("2d"); let wet = 0;
-add(scene, new THREE.PlaneGeometry(2.44, 2.44), new THREE.MeshStandardMaterial({ map: marks, transparent: true, roughness: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 0, 0, .0006).castShadow = false;
+marks.generateMipmaps = false; marks.minFilter = THREE.LinearFilter;     // it is sent again as marks are made
+add(scene, new THREE.PlaneGeometry(2.44, 2.44), new THREE.MeshBasicMaterial({ map: marks, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 0, 0, .0006).castShadow = false;
 const onFloor = v => (v / 2.44 + .5) * MARKS;
 function mark(x0, y0, x1, y1, wide, strength, color = "26,18,12", ends = "round") {
   ink.strokeStyle = `rgba(${color},${strength})`; ink.lineWidth = wide / 2.44 * MARKS; ink.lineCap = ends;
@@ -523,8 +524,9 @@ function driver(a) {
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick);
   read(sim.run(1, 0, 0, 0, 0));
+  tuned = false;
   phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
 }
@@ -567,6 +569,14 @@ function sticks() {
 const FILMED = ["x", "y", "z", "qw", "qx", "qy", "qz", "fx", "fy", "fz", "fqw", "fqx", "fqy", "fqz", "weapon", "rpm", "led", "time", "wheelL", "wheelR"];
 // Run the physics for `dt` of match time, keeping every step for the replay.
 let pace = 1;
+// Whether this device needs the coarser physics to keep up with real time.
+let quick = 0;
+function trial() {
+  let best = 1e9;
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, 1, 1, 0, 0, 1, 0);
+  for (let i = 0; i < 4; i++) { const t = performance.now(); sim.run(TICKS / 10, 0, 0, 0, 0); best = Math.min(best, performance.now() - t); }
+  if (best > 60) quick = 1;            // 100 ms of match, and drawing needs time too
+}
 function run(dt) {
   debt = Math.min(debt + dt * TICKS, 160);
   const start = performance.now();
@@ -581,6 +591,7 @@ function run(dt) {
   }
   if (film.length > 6000) film.splice(0, 2000);
   if (asked) pace = mix(pace, done / asked, .05);
+  if (pace < .9) quick = 1;             // from the next match
 }
 // Knocks: a sudden change of speed that did no damage. Speeds are over 4 ms.
 const been = { us: null, them: null };
@@ -751,7 +762,7 @@ function replay(dt) {
 let then = 0, inked = 0, foeRate = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - then) / 1000 || 0); then = now;
+  const dt = Math.min(.05, (now - then) / 1000 || 0); if (then) adapt((now - then) / 1000); then = now;
   const u = sticks(); stick = u;
   let p = s, slow = 1;
   if (!paused) since += dt;
@@ -838,9 +849,20 @@ cv.addEventListener("pointermove", e => {
 });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, () => { from = drag = null; thumb.hidden = true; });
 
+// Draw fewer pixels when frames come slowly, unless that turns out not to help.
+let sharp = 1, frames = 0, spent = 0, before = 0, tuned = false;
+function adapt(dt) {
+  if (tuned || dt > 1 || sharp < .4) return;
+  spent += dt;
+  if (++frames < 45) return;
+  const mean = spent / frames; frames = spent = 0;
+  if (before && mean > .9 * before) { sharp /= .75; before = 0; tuned = true; size(); return; }
+  before = 0;
+  if (mean > 1 / 45) { before = mean; sharp *= .75; size(); }
+}
 function size() {
   const w = innerWidth, h = innerHeight;
-  gl.setPixelRatio(Math.min(2, devicePixelRatio || 1)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  gl.setPixelRatio(Math.min(2, devicePixelRatio || 1) * sharp); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
 }
 const fit = new ResizeObserver(size);
 fit.observe(document.documentElement);
@@ -848,7 +870,7 @@ fit.observe(document.documentElement);
 lineup(); dress(FOES[0]); menu(); requestAnimationFrame(frame);
 (async () => {
   if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r));
-  try { sim = await loadLive(); $("fight").disabled = false; $("fight").textContent = "Fight"; }
+  try { sim = await loadLive(); trial(); $("fight").disabled = false; $("fight").textContent = "Fight"; }
   catch (e) { $("fight").textContent = "Can’t start"; $("fight").title = e.message; console.error(e); }
 })();
 }

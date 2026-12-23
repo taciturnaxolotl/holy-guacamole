@@ -40,13 +40,13 @@ static const struct {
     bool   reverses;          /* turns its weapon the other way when on its back */
     bool   lifter, all_round; /* see opponent_t */
 } robots[ROBOT_COUNT] = {
-    [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, false },
-    [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, false },
-    [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, true },
-    [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, false },
-    [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, false, .reverses = true },
-    [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, false, .lifter = true },
-    [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, false, .all_round = true },
+    [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, .stuck_over = false },
+    [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, .stuck_over = false },
+    [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, .stuck_over = true },
+    [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, .stuck_over = false },
+    [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, .reverses = true },
+    [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, .lifter = true },
+    [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, .all_round = true },
 };
 
 const char *match3d_robot_name(robot_t r) { return robots[r].name; }

@@ -83,6 +83,17 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->tyre_geom[0] = mj_name2id(m, mjOBJ_GEOM, "tyre_a");
     w->tyre_geom[1] = mj_name2id(m, mjOBJ_GEOM, "tyre_b");
     w->floor_geom = mj_name2id(m, mjOBJ_GEOM, "floor");
+    static const char *const motor[] = { "motor_a", "motor_b" }, *const side[] = { "foe_l", "foe_r" };
+    for (int i = 0; i < 2; i++) {
+        w->motor_u[i] = mj_name2id(m, mjOBJ_ACTUATOR, motor[i]);
+        w->foe_wheel_u[i] = mj_name2id(m, mjOBJ_ACTUATOR, side[i]);
+    }
+    w->weapon_u = mj_name2id(m, mjOBJ_ACTUATOR, "weapon");
+    w->arm_u = mj_name2id(m, mjOBJ_ACTUATOR, "foe_arm");
+    static const char *const acc[] = { "acc_a", "acc_b", "acc_c" };
+    for (int i = 0; i < IMU_COUNT_GEOM; i++)
+        w->acc_s[i] = m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, acc[i])];
+    w->gyro_s = m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, "gyro")];
     w->d = mj_makeData(m);
     int j = joint(m, "melty"), f = joint(m, "foe"), k = joint(m, "weapon");
     w->melty_body = m->jnt_bodyid[j];
@@ -308,11 +319,10 @@ double world3d_foe_up(const world3d_t *w) {
 void world3d_drive_foe(world3d_t *w, double speed, double turn) {
     /* On its back the wheels push the other way and have changed sides. */
     double ahead = world3d_foe_up(w) < 0.0 ? -speed : speed, across = 0.5 * w->foe_track * turn;
-    static const char *const side[] = { "foe_l", "foe_r" };
     for (int k = 0; k < 2; k++) {
         double v = (ahead + (k ? across : -across)) / w->foe_wheel_r;
         /* A dead motor turns freely: ask for the speed it already has. */
-        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, side[k])] =
+        w->d->ctrl[w->foe_wheel_u[k]] =
             w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v;
     }
 }
@@ -341,7 +351,6 @@ static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, float gain
 }
 
 static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
-    static const char *const name[] = { "motor_a", "motor_b" };
     float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f;
     for (int i = 0; i < 2; i++) {
         float duty = want[i] < w->ceil[i] ? want[i] : w->ceil[i];
@@ -351,7 +360,7 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
             amps = (w->duty[i] * w->volts - w->motor_k * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
-        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] = w->motor_k * amps;
+        w->d->ctrl[w->motor_u[i]] = w->motor_k * amps;
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
@@ -511,14 +520,14 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
     double wheels = 0.5 * (fabs(d->qvel[w->wheel_v[0]]) + fabs(d->qvel[w->wheel_v[1]]));
     app_wheels_step(&w->state, &w->cfg, &w->est, (float)wheels * RAD_S_TO_RPM, (float)TICK_S);
-    const mjtNum *gyro = d->sensordata + m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, "gyro")];
+    const mjtNum *gyro = d->sensordata + w->gyro_s;
     app_wobble_step(&w->state, &w->cfg, &w->est, (float)gyro[0], (float)gyro[1], (float)TICK_S);
     app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {
         double short_by = (w->weapon_dead ? 0.0 : w->weapon_target) - d->qvel[w->weapon_v];
-        d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
+        d->ctrl[w->weapon_u] =
             !w->power ? 0.0
             : w->weapon_target < 0.0 ? mju_clip(1e-3 * short_by, -w->weapon_torque, w->weapon_brake)
                                      : mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque);
@@ -526,13 +535,9 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     if (w->arm_q >= 0) {
         double most = ARM_RAD_S * TICK_S;
         w->arm_asked += mju_clip(w->arm_target - w->arm_asked, -most, most);
-        d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "foe_arm")] = w->arm_asked;
+        d->ctrl[w->arm_u] = w->arm_asked;
     }
 
-    static const char *const name[] = { "acc_a", "acc_b", "acc_c" };
-    int adr[IMU_COUNT_GEOM], gyro_adr = m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, "gyro")];
-    for (int i = 0; i < IMU_COUNT_GEOM; i++)
-        adr[i] = m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, name[i])];
     mjtNum acc[IMU_COUNT_GEOM][3] = {{0}};
     for (int s = 0; s < substeps; s++) {
         drive_motors(w, &u, (float)m->opt.timestep);
@@ -541,14 +546,14 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
         count_damage(w);
         for (int i = 0; i < IMU_COUNT_GEOM; i++)
             for (int k = 0; k < 3; k++)
-                acc[i][k] += d->sensordata[adr[i] + k] / substeps;
+                acc[i][k] += d->sensordata[w->acc_s[i] + k] / substeps;
     }
 
     m->opt.timestep = fine;
     m->opt.integrator = near;
 
     mat_t z;
-    measure(acc, d->sensordata[gyro_adr + 2], w->accel_gain, &z);
+    measure(acc, d->sensordata[w->gyro_s + 2], w->accel_gain, &z);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);
 
     /* The LED is on body y and flashes once a turn. */
