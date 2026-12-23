@@ -58,9 +58,12 @@ typedef struct {
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
     bool has_weapon;
     double foe_wheel_r, foe_track;   /* m, read from its model */
+    double foe_reach;      /* m, the farthest its weapon gets from its middle */
+    int    arm_q;          /* its lifting arm's angle in qpos; -1 = no arm */
+    double arm_target, arm_asked;    /* rad: where it should go, and is told now */
     double weapon_full;    /* rad/s at full speed */
     double weapon_torque;  /* N m */
-    double weapon_target;  /* rad/s */
+    double weapon_target;  /* rad/s; below zero = turning the other way */
     double weapon_brake;   /* N m, when told to slow down */
     float accel_gain;      /* what the accelerometers read against the truth */
 

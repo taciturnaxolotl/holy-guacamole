@@ -32,7 +32,8 @@ typedef enum {
 
 /* Real robots to fight instead of a made-up one. */
 typedef enum { ROBOT_NONE = 0, ROBOT_VIPER_WEDGE, ROBOT_VIPER_BAR, ROBOT_VIPER_DRUM,
-               ROBOT_DDT, ROBOT_COUNT } robot_t;
+               ROBOT_DDT, ROBOT_FORKED_VERT, ROBOT_VIPER_LIFTER, ROBOT_HELIX,
+               ROBOT_COUNT } robot_t;
 
 typedef struct {
     opponent_kind_t opponent;

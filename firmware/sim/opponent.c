@@ -69,6 +69,8 @@ static float clampf(float v, float lo, float hi) {
 #define FAST_RAD_S 230.0f     /* a melty this fast bites */
 #define WEAK_RAD_S 130.0f     /* and this slow it is easy prey */
 #define CREEP 0.35f           /* of full speed */
+#define SCOOP_M 0.18f         /* a target this close ahead is on the scoop */
+#define LIFT_S 2.0f           /* holds it up at most this long */
 #define STUCK_S 0.35f
 #define UNSTICK_S 0.30f
 
@@ -158,7 +160,33 @@ void opponent_steer(opponent_t *o, float tx, float ty, float tvx, float tvy,
     }
     /* Creep in on one that bites, so that it cannot be sidestepped. */
     bool creep = o->careful && fast && dist < 0.8f && dist > 0.3f;
-    drive_to(o, meet, creep ? CREEP * o->top_speed : o->top_speed, false, dt);
+    if (o->all_round) creep = false;
+    bool back = o->all_round && cosf(atan2f(meet.y - o->y, meet.x - o->x) - o->heading) < 0.0f;
+    drive_to(o, meet, creep ? CREEP * o->top_speed : o->top_speed, back, dt);
+}
+
+bool opponent_lift(opponent_t *o, float tx, float ty, bool on_its_back, float dt) {
+    if (!o->lifter) return false;
+    float c = cosf(o->heading), s = sinf(o->heading), dx = tx - o->x, dy = ty - o->y;
+    float ahead = dx * c + dy * s, aside = -dx * s + dy * c;
+    bool on_scoop = ahead > 0.0f && ahead < SCOOP_M && fabsf(aside) < 0.07f;
+    if (o->lift_s > 0.0f) {
+        o->lift_s += dt;
+        /* The arm needs a moment to do anything, so do not give up on it at once. */
+        bool done = o->righting ? o->lift_s > 0.8f
+                                : o->lift_s > LIFT_S || (!on_scoop && o->lift_s > 0.4f);
+        if (done) {
+            o->lift_s = 0.0f;
+            o->lower_s = 0.5f;
+        }
+    } else if (o->lower_s > 0.0f) {
+        o->lower_s -= dt;
+    } else if (on_scoop || on_its_back) {
+        o->lift_s = dt;
+        o->righting = on_its_back;
+    }
+    if (o->righting && o->lift_s > 0.0f) opponent_command(o, -o->top_speed, 0.0f);
+    return o->lift_s > 0.0f;
 }
 
 void opponent_step(opponent_t *o, float dt) {
