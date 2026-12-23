@@ -24,7 +24,8 @@ Older mould parts and hubs don't fit these.
 2. Put a urethane mould release (Universal Mold Release or Ease Release 200) on the cup and the cap and let it dry for 30 minutes. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
 3. Drop the hub into the cup with the motor side up. The cone on its rim centres it. Set the cap on top, put the bolt up from below with a washer at each end, and tighten the nut until the cap and hub sit flat.
 4. Mix 10 mL per wheel (4.7 mL is tread, the rest stays in the cups). Mix for the full 3 minutes, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky.
-5. Pour in a thin stream at one spot and let the rubber climb round and up through the hoops. Stop when it covers the hoops, tap the mould on the bench for a minute, then top up to where the wall flares out.
+5. Pour straight away: fresh VytaFlex 40 is about 2,000 cps, like thin honey, and it thickens through its 30-minute pot life. Go slowly round the gap in a few laps, so no part of it has to flow sideways.
+6. When the hoops are just covered, run a toothpick or wire down between the hoops and the hub all the way round to push rubber under and let air out. Tap the mould on the bench for a minute, then top up to where the wall flares out. Look again after 5 minutes and top up if it has settled.
 
 ## Demould
 1. Wait at least 16 hours at room temperature. A soft tread tears.
