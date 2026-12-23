@@ -19,6 +19,17 @@ SB is assumed to be on channel 7, from the notes in `sim/zorro_detect.c`. Check
 with the `chanmon` image that SB up reads above 1360 there, and that it rests
 below that. The middle position only changes the [log rate](logging.md). If SB is up in SPIN during a match, the robot runs at 25% throttle.
 
+## Which way it spins
+
+The robot has to spin **counter-clockwise seen from above**. The firmware takes
+clockwise to mean that it is upside down, and then left and right on the stick
+are swapped. Set the direction of both motors so that it does.
+
+`cad/parts/ring` is drawn for clockwise: seen from above, each tooth's steep
+face is on its clockwise side. Fit the ring the other way up, so that the steep
+faces lead. The bolt holes are symmetric and nothing else reaches the teeth.
+Check both on the first slow spin.
+
 ## Procedure
 
 1. Set the robot down still for a second after power-up, so the sensor offsets
