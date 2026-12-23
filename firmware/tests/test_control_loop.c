@@ -4,6 +4,8 @@
 
 #include "app/control_loop.h"
 
+#include <math.h>
+
 static app_motors_t run(const app_config_t *cfg, bool armed, bool attack) {
     app_command_t cmd = { .armed = armed, .mode = DRIVE_MODE_SPIN,
                           .speed = SPEED_HIGH, .attack = attack };
@@ -55,6 +57,41 @@ static void test_grip_control_holds_throttle_back_only_when_slow(void) {
     slow.omega = -slow.omega;
     on = app_control_tick(&cfg, &cmd, &slow, &state, CONTROL_DT);
     ASSERT_NEAR(0.5f * (on.throttle_a + on.throttle_b), 0.38f, 1e-3f);
+}
+
+static void wheels_for(app_state_t *st, const app_config_t *cfg, float wheel_rpm, float secs) {
+    heading_estimate_t est = { .omega = 200.0f };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
+        app_wheels_step(st, cfg, &est, wheel_rpm, CONTROL_DT);
+}
+
+static bool steers(const app_config_t *cfg, const app_state_t *st) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                          .speed = SPEED_MED, .stick_y = 1.0f };
+    heading_estimate_t est = { .omega = 200.0f };
+    app_motors_t m = app_control_tick(cfg, &cmd, &est, st, CONTROL_DT);
+    return fabsf(m.throttle_a - m.throttle_b) > 0.05f;
+}
+
+static void test_no_steering_while_the_wheels_run_away(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.steer_slip_max == 0.0f);   /* off until tried on the robot */
+    float rolling = 200.0f * RAD_S_TO_RPM * cfg.wheel_per_body;
+    app_state_t st = {0};
+    wheels_for(&st, &cfg, 2.0f * rolling, 0.2f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    cfg.steer_slip_max = 0.2f;
+    wheels_for(&st, &cfg, 1.1f * rolling, 0.2f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    wheels_for(&st, &cfg, 1.5f * rolling, 0.05f);
+    ASSERT_TRUE(!steers(&cfg, &st));
+    /* Back once they have gripped again, or if the telemetry stops. */
+    wheels_for(&st, &cfg, rolling, 0.1f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    wheels_for(&st, &cfg, 1.5f * rolling, 0.05f);
+    wheels_for(&st, &cfg, 0.0f, 0.1f);
+    ASSERT_TRUE(steers(&cfg, &st));
 }
 
 static void spin_for(app_state_t *st, float omega, float secs) {
@@ -128,6 +165,7 @@ int main(void) {
     RUN_TEST(test_attack_is_still_faster_than_normal_spin);
     RUN_TEST(test_disarmed_attack_is_off);
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
+    RUN_TEST(test_no_steering_while_the_wheels_run_away);
     RUN_TEST(test_way_up_follows_the_spin_both_ways);
     RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
     RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);

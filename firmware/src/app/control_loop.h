@@ -83,6 +83,13 @@ typedef struct {
                                  KV (rpm/V) * pack volts * 2 pi / 60
                                  * wheel radius / r_w */
 
+    /* No steering while the wheels turn faster than the spin explains by more
+     * than this fraction: they are off the floor or spinning on it, and pushing
+     * them in turn then only keeps the robot hopping. See app_wheels_step().
+     * 0 turns it off. */
+    float steer_slip_max;
+    float wheel_per_body;     /* wheel turns per body turn: r_w / wheel radius */
+
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */
     float rpm_med;            /* SPEED_MED target RPM */
@@ -101,6 +108,9 @@ typedef struct {
                              absolutely observable, so this is a live trim */
     bool  upside_down;    /* on its back: see app_state_step() */
     float spin_against_s; /* s the spin has disagreed with upside_down */
+    float wheel_excess;   /* how much faster the wheels turn than the spin
+                             explains, as a fraction, smoothed */
+    float no_steer_s;     /* s until steering comes back */
 } app_state_t;
 
 /* How fast the trim stick moves the heading reference, rad/s at full stick. */
@@ -119,6 +129,19 @@ typedef struct {
  * omega says which way up it is. Below FLIP_OMEGA_RADS the last answer stands. */
 void app_state_step(app_state_t *state, const heading_estimate_t *est,
                     float trim_stick, float dt);
+
+/* Smoothing of the wheel speeds, and how long steering stays off after the
+ * wheels last ran away. Below WHEELS_MIN_OMEGA steering is left alone, or a
+ * robot that cannot spin could not be driven at all. */
+#define WHEELS_SMOOTH_S  0.01f
+#define WHEELS_HOLD_S    0.05f
+#define WHEELS_MIN_OMEGA 20.0f    /* about 190 rpm */
+
+/* Once per control tick, before app_control_tick(): compare the wheels with the
+ * spin. wheel_rpm is the mean of the two motors' telemetry, or 0 when either
+ * has gone quiet, which leaves steering on. */
+void app_wheels_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float wheel_rpm, float dt);
 
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call

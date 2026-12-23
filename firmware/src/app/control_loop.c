@@ -55,6 +55,23 @@ void app_state_step(app_state_t *state, const heading_estimate_t *est,
     state->heading_trim -= state->upside_down ? -turn : turn;
 }
 
+void app_wheels_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float wheel_rpm, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+
+    float spin = fabsf(est->omega), excess = 0.0f;
+    if (wheel_rpm > 0.0f && spin > WHEELS_MIN_OMEGA) {
+        excess = wheel_rpm / (cfg->wheel_per_body * spin * RAD_S_TO_RPM) - 1.0f;
+    }
+    state->wheel_excess += (excess - state->wheel_excess) * dt / (WHEELS_SMOOTH_S + dt);
+
+    if (cfg->steer_slip_max > 0.0f && state->wheel_excess > cfg->steer_slip_max) {
+        state->no_steer_s = WHEELS_HOLD_S;
+    } else if (state->no_steer_s > 0.0f) {
+        state->no_steer_s -= dt;
+    }
+}
+
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
                               const app_state_t *state, float dt) {
@@ -107,6 +124,7 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     float authority, phi;
     drift_from_stick(cmd->stick_x, mirror * cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
+    if (state->no_steer_s > 0.0f) authority = 0.0f;
     grip_limit(cfg, est->omega, &base, &authority);
 
     /* Spin-only mode: equal throttle, no drift. */
@@ -133,6 +151,8 @@ void app_config_default(app_config_t *cfg) {
     cfg->target_rpm_max = 4250.0f;
     cfg->slip_margin = 0.0f;
     cfg->omega_free = 510.0f;
+    cfg->steer_slip_max = 0.0f;
+    cfg->wheel_per_body = 2.74f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;
     cfg->rpm_low = 1000.0f;
     cfg->rpm_med = 2000.0f;

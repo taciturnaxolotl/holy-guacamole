@@ -253,6 +253,11 @@ static void core1_control_loop(void) {
         bool calibrating = rc_cmd.cal && new_armed;
         app_state_step(&app_state, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
 
+        bool wheels_known = now - esc1.last_tele_ms < 20 && now - esc2.last_tele_ms < 20;
+        app_wheels_step(&app_state, &app_cfg, &now_est,
+                        wheels_known ? 0.5f * (float)(esc1.telemetry.rpm + esc2.telemetry.rpm)
+                                     : 0.0f, c1_dt);
+
         /* Calibrating: the same stick trims measured speed instead, and the
          * attack button saves a point. */
         cal_trim_stick = trim_stick;
