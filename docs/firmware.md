@@ -400,6 +400,8 @@ chain.
   back up. Off everywhere by default; `hold=0.45` turns it on in `fights3d`.
 - **Wobble calming** (`wobble_max`) reads the gyro's x and y in
   `app_wobble_step()`. Off everywhere by default; `wobble=0.03` turns it on.
+- **Rock damping** (`rock_damp`) opposes the same rocking with the wheels, in
+  `app_control_tick()`. Off everywhere by default; `rock=0.01 flat=2000` turns it on.
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

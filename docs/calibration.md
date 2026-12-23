@@ -65,3 +65,18 @@ After calibrating, drive straight at two speeds:
 
 The simulator expects the last one: a slide of about 40° toward the spin
 direction at any speed, which `drift_phase = 0.70` removes.
+
+## Rock damping
+
+`rock_damp` steadies the robot by driving the wheels against each other
+([driving.md](driving.md), "Reaction wheels"). The wrong way round it throws the robot
+over, so check the signs first:
+
+1. **Motors.** Throttle A must drive the wheel on the robot's -x side and B the one on
+   +x, with the switch end pointing away from you and the top up: A left, B right. Use
+   `motortest`, weapon off.
+2. **Gyro.** Print `imu_gyro_xy()` and lift the switch end by hand. x must go positive.
+   Then lower the right-hand wheel. y must go positive.
+3. Spin up with `rock_damp` at 0.002, weapon off and behind a screen, and film it from the
+   side while you nudge the stick. The rocking should die sooner than with it off. Then go
+   to 0.005 and 0.01.

@@ -10,7 +10,8 @@
  * head_start (s), contact (s), damping, stun (s/J), amps (per motor), throttle
  * (when attacking),
  * steer (stop steering past this wheelspin, 0 = never), wobble (calm wobbles
- * bigger than this, rad), hold and hold_until (no
+ * bigger than this, rad), rock (settle rocking with the wheels, throttle per
+ * rad/s), hold and hold_until (no
  * steering until spun up), beginner (0 or 1: a clumsy person),
  * how the melty is made, times the real one (build3d_t): wheels (inertia), wheel_r,
  * wheel_out, kv, motor, rim, tilt, size, tooth, tread, and feet (0 or 1),
@@ -78,6 +79,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("steer") && x >= 0) c->steer_slip_max = x;
     else if (IS("flat") && x >= 0) c->steer_flat_rpm = x;
     else if (IS("wobble") && x >= 0) c->wobble_max = x;
+    else if (IS("rock") && x >= 0) c->rock_damp = x;
     else if (IS("hold") && x >= 0) c->hold_below = x;
     else if (IS("hold_until") && x >= 0) c->hold_until = x;
     else if (IS("beginner")) c->beginner = x != 0;

@@ -700,7 +700,74 @@ settles, stops steering and holds the wheelspin to `wobble_slip`. At 0.03 it hel
 that 8° to about 1° without slowing the spin-up. In matches it cut the wobbling
 from 42% to 32% of the time, but won 62 of 108 against 68, as guac can't get away
 while it calms down. It is off in the firmware, and a switch on the match page.
-Weaker versions that kept steering did not calm it.
+Weaker versions that kept steering did not calm it. "Reaction wheels" below does.
+
+### Reaction wheels
+
+**Steering tips the robot with its wheels, not with its push.** To push once a turn,
+the wheels and rotors speed up and slow down once a turn, and that twists the body the
+other way about the axle. By hand calculation the twist is about ten times what the
+push on the floor does. Worse, a flat robot rocks about its axle at nearly one swing
+a turn by itself, so each push lands in time with the last one.
+
+How far it tips goes with 1 / (spin² x the sum of mass times height squared). That sum
+was a guess in the 3D model, 3.0e-5 kg·m². The CAD parts give 1.9e-5, and about 2.0e-5
+with the screws and wires they leave out, so the model now uses 2.0e-5. **Results from
+before that show guac steadier than it is.** With it, the match settings (`steer_flat_rpm`
+3500) make it hop from every spin tried.
+
+The same twist can hold it flat. `rock_damp` in `app_config_t` drives the two wheels
+against each other to oppose the rocking the gyro feels, on top of the steering.
+Full stick from the spin shown, average of four directions:
+
+![Height off the floor and distance travelled, with and without](reaction-wheels.png)
+
+| Settings | Off the floor | 1,500 rpm | 2,000 | 2,500 | 3,000 | 3,500 |
+|---|---|---|---|---|---|---|
+| `steer_flat_rpm` 3500, as the matches | 14 to 52% | 0.09 m | 0.48 m | 0.24 m | 0.53 m | 0.61 m |
+| `steer_flat_rpm` 4500 | never | 0.22 m | 0.34 m | 0.47 m | 0.57 m | 0.62 m |
+| `rock_damp` 0.01, `steer_flat_rpm` 2000 | never | 0.41 m | 0.57 m | 0.66 m | 0.67 m | 0.64 m |
+
+Distances are towards the stick in 1.6 s. A knock that rocks it 7° at 1,500 rpm is gone
+in about half a second, where it lasted over a second and kept it from reaching 3,000 rpm
+in 1.2 s. It works upside down too. It kept the robot on the floor with an ESC lag of 1,
+3 and 5 ms and with throttle changes limited to 16% per ms.
+
+In matches it is ahead, but not by enough to be sure. 140 each against the wedge, bar,
+vertical spinner, Viper drum, Viper bar and DDT, same seeds, before the cutting fix
+in the damage model: 60 won against 47, spinning 16% faster on average, with damage
+dealt less damage taken 0.04 ± 0.05 better. `steer_flat_rpm` 4500 alone won 31 of 72,
+where today's settings won 25 and `rock_damp` 33.
+
+**It is off in the firmware.** With the gyro's axes or the motors the wrong way round it
+drives the rocking instead, and in the sim that turned the robot over in about a
+second. [calibration.md](calibration.md) has the check to do first. The gyro's x and y
+are now turned into the robot's frame, since the chip sits 166° round on the board.
+Without the gyro check, set `steer_flat_rpm` to 4500 rather than 3500.
+
+**The ESC's ramp setting can switch steering off.** AM32 limits how fast the throttle
+changes, from [0.1 to 25% per ms](https://github.com/am32-firmware/AM32/blob/main/Inc/eeprom.h),
+and [16 is its default](https://github.com/am32-firmware/AM32/issues/466). In the flat
+sim, full stick with attack held:
+
+| Ramp, % per ms | 1 | 2 | 5 | 10 | 16 | none |
+|---|---|---|---|---|---|---|
+| Speed, m/s | 0.07 | 0.14 | 0.36 | 0.77 | 0.92 | 0.92 |
+
+So check that both channels are at 16 or more. Below 16 the push also comes later, which
+turns the direction.
+
+**Spinning up and steering share the grip.** While the tyres spin it up they have almost
+nothing left to push sideways. Holding the spin instead, from 1,500 rpm with
+`rock_damp`, moved it 6 cm in the first 0.3 s, against under 1 cm. From 2,000 rpm up it
+gained nothing. It is not in the code.
+
+**Hits always throw it back and to its right.** The teeth sweep the same way at every
+hit. In 142 simulated hits on two opponents standing still, from behind and from the side,
+the average throw was back and to the right in every group, at 1.2 to 5 m/s, and the other
+robot went ahead and to the left. So come in with open floor behind you and to
+your right. Teaching the all-in-one driver to do that made no difference to its matches
+(31 wins against 33 of 72), so it is not in the code.
 
 ### Would a small neural network drive better?
 

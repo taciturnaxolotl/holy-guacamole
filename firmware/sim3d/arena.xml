@@ -35,8 +35,11 @@
 
     <body name="melty" pos="0 0 0.0211">
       <freejoint name="melty"/>
-      <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis. -->
-      <inertial pos="0 0 0" mass="0.404" diaginertia="6.4e-4 6.4e-4 1.22e-3"/>
+      <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis.
+           The other two are from the CAD parts. How far they add up past the third
+           is twice the sum of mass times height squared, 2.0e-5, and that alone
+           sets how far steering tips it: see docs/driving.md, "Reaction wheels". -->
+      <inertial pos="0 0 0" mass="0.404" diaginertia="6.8e-4 5.8e-4 1.22e-3"/>
       <!-- The priority lets the teeth grip a wedge, which only the floor finds slippery. -->
       <geom name="frame" priority="1" conaffinity="3" type="cylinder" size="0.0725 0.0145"/>
       <geom name="ring" user="1300" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>

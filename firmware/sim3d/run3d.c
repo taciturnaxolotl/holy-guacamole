@@ -209,10 +209,11 @@ static double kicked(double by) {
 }
 
 /* Share of two seconds at full stick, from speed, spent off the floor. */
-static double hopping(void) {
+static double hopping(bool inverted) {
     world3d_reset(&w);
     world3d_open_floor(&w);
-    world3d_place(&w, 0.0, 0.0, 3000.0, 0.0, false);
+    world3d_place(&w, 0.0, 0.0, 3000.0, 0.0, inverted);
+    w.state.upside_down = inverted;
     int off = 0, n = 4000;
     for (int i = 0; i < n; i++) {
         world3d_tick(&w, 0.0f, 1.0f, world3d_trim(&w));
@@ -241,13 +242,18 @@ static int check(void) {
     for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
     double drift = w.d->time / (1000 * TICK_S) - 1.0;
     expect("the world keeps the robot's time, share off", fabs(drift) < 1e-6, drift);
-    /* As the matches do. Without these, steering below about 3,000 rpm tips it
-     * onto its rim, which throws it into the air. */
+    /* Steering tips it onto its rim, which throws it into the air, unless the
+     * wheels also oppose the rocking. */
     w.cfg.steer_slip_max = 0.2f;
-    w.cfg.steer_flat_rpm = 3500.0f;
-    double hop = hopping();
-    expect("stays on the floor at full stick, share off it", hop < 0.05, hop);
-    w.cfg.steer_slip_max = w.cfg.steer_flat_rpm = 0.0f;
+    w.cfg.steer_flat_rpm = 2000.0f;
+    double hop = hopping(false);
+    expect("steering makes it hop, share off the floor", hop > 0.05, hop);
+    w.cfg.rock_damp = 0.01f;
+    hop = hopping(false);
+    expect("not with the wheels opposing the rocking", hop < 0.01, hop);
+    hop = hopping(true);
+    expect("nor on its back", hop < 0.01, hop);
+    w.cfg.steer_slip_max = w.cfg.steer_flat_rpm = w.cfg.rock_damp = 0.0f;
     double flown = flight_gain();
     expect("flying free adds no energy, J", flown < 0.05, flown);
     w.m->opt.timestep = step;
