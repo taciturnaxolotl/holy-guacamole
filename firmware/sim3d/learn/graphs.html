@@ -126,12 +126,12 @@ const both = "Same matches played by each. Above zero beats the rules. Bars are 
 chart("Tested against the rules", both, tests, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1, dots: 1});
 chart("Ahead of the rules", "Paired matches during training, last 300 pairs, no practice noise. Shading is the 95% range.", rows, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1});
 if (study) byFoe(study);
-chart("Practice matches won", "Last 300, with random noise added to try new things.", rows, [{k: "won", e: "won_range", n: "won", c: blue}], {f: pc});
+chart("Practice matches won", "Last 300, with random noise added to try new things. Lower with --focus, which picks harder opponents.", rows, [{k: "won", e: "won_range", n: "won", c: blue}], {f: pc});
 chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
 chart("How much it changes the driving", "Average correction. 0 is the rules, 1 is full stick.", rows, [{k: "size", n: "correction", c: blue}], {floor: 1});
 chart("Prediction error", "How wrong it is about what comes next. Should fall, then hold.", rows.slice(1), [{k: "critic", n: "error", c: blue}], {floor: 1});
-const t = document.getElementById("table"), cols = rows.length ? Object.keys(rows[0]) : [];
-// Over about five minutes, leaving out where a run was stopped or carried on.
+const t = document.getElementById("table"), cols = [...new Set(rows.flatMap(Object.keys))];
+// Over about five minutes. It dips where a run was stopped and carried on.
 const pace = rows.map((r, i) => { const p = rows[i - 5], h = p && r.hours - p.hours; return h > 0 ? {moments: r.moments, play: (r.moments - p.moments) / h, learn: (r.updates - p.updates) / h} : r; });
 chart("Playing speed", "Moments of match an hour.", pace, [{k: "play", n: "moments an hour", c: blue}], {f: ms, floor: 1});
 chart("Learning speed", "Learning steps an hour. The aim is one for each moment played.", pace, [{k: "learn", n: "steps an hour", c: blue}], {f: ms, floor: 1});

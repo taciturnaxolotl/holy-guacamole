@@ -111,7 +111,8 @@ class Study:
 
     def sum(self):
         """Small enough for the page."""
-        wins = self.wins + self.pairs()
+        # Pairs are the fair comparison, so once a run writes them nothing else counts.
+        wins = self.pairs() or self.wins
         # Stretches of the run with about as many matches in each, and enough to say something.
         when = sorted(w[0] for w in wins if w[0] >= 0)
         cols = min(10, max(1, len(when) // (15 * len(self.names)))) if when else 0
@@ -190,7 +191,12 @@ def main():
 
     def collect():
         while True:
-            name, head, frames, note = stage.get()
+            try:
+                name, head, frames, note = stage.get(timeout=20)
+            except queue.Empty:
+                if (folder / "pairs.csv").exists():     # train.py adds to it all the time
+                    study.save()
+                continue
             study.add(*note)
             if name is None:
                 continue

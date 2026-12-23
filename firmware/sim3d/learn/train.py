@@ -421,7 +421,9 @@ def keep(folder, save, state, mean, std, updates, seen, hours, n_obs):
     os.replace(tmp, save)
     w = pickle.dumps(to_numpy(state["actor"], mean, std, n_obs))
     (folder / "actor.pkl").write_bytes(w)
-    (folder / f"actor-{seen // 200_000 * 200}k.pkl").write_bytes(w)
+    step = folder / f"actor-{seen // 200_000 * 200}k.pkl"
+    if not step.exists():           # the first after each 200,000 moments, as its name says
+        step.write_bytes(w)
 
 
 # ---- testing ----
@@ -462,7 +464,8 @@ def test(args):
     se = np.sqrt(up + down) / len(good)
     print(f"won {up} the rules lost, lost {down} the rules won: "
           f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
-    if name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name):
+    usual = not (args.foe or args.exact) and args.mu == args.strength == 1.0
+    if usual and (name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name)):
         book = Path(path).parent / "tests.csv"
         new = not book.exists()
         with open(book, "a") as f:
