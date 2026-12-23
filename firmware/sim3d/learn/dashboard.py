@@ -206,7 +206,8 @@ def main():
 
     def data():
         others = [train.numbers(beside.folder) | {"name": beside.folder.name}] if beside else []
-        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others}
+        page = max((train.HERE / n).stat().st_mtime for n in ("graphs.html", "matches.html"))
+        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others, "page": page}
 
     def keep_up():
         while True:             # train.py adds to pairs.csv all the time

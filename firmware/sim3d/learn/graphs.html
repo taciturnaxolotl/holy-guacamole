@@ -195,6 +195,24 @@ runs.forEach(run => run.rows.forEach(r => { const q = html(t, "tr"); if (many) h
 }
 show(data);
 // dashboard.py answers with new numbers. The plain file can only load itself again.
-if (data.served) setInterval(() => { if (tip.style.display !== "block") fetch("data.json").then(r => r.json()).then(show).catch(() => {}); }, 20000);
+if (data.served) {
+  const now = document.getElementById("now"), said = now.textContent, clock = () => new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
+  let mouse, busy = false, good = clock();
+  addEventListener("pointermove", e => { if (e.isTrusted) mouse = e; }, true);
+  const refresh = async () => {
+    if (busy) return; busy = true;
+    try {
+      const news = await (await fetch("data.json", {signal: AbortSignal.timeout(15000)})).json();
+      if (news.page !== data.page) return location.reload();        // the dashboard itself has changed
+      const read = tip.style.display === "block" && mouse;
+      show(news); good = clock(); now.textContent += ` Last updated ${good}.`;
+      // Put back what the mouse was pointing at, on the new graph.
+      if (read) document.elementFromPoint(mouse.clientX, mouse.clientY)?.dispatchEvent(new PointerEvent("pointermove", {clientX: mouse.clientX, clientY: mouse.clientY, bubbles: true}));
+    } catch (e) { console.warn(e); now.textContent = `${said} Not updating since ${good}: ${e instanceof TypeError || e.name === "TimeoutError" ? "the dashboard isn't answering" : e.message}. Still trying.`; }
+    finally { busy = false; }
+  };
+  now.textContent += ` Last updated ${good}.`; setInterval(refresh, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });      // browsers slow down hidden pages
+}
 else if (data.live) setTimeout(() => location.reload(), 60000);
 </script></html>
