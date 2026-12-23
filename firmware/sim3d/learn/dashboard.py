@@ -94,12 +94,12 @@ class Study:
             self.save()
 
     def pairs(self):
-        """Matches the network and the rules both played, which newer runs write down."""
-        book = self.folder / "pairs.csv"
-        if not book.exists():
-            return []
-        return [(float(r["moments"]), self.names.index(r["foe"]), int(r["rules"]), int(r["network"]))
-                for r in csv.DictReader(open(book))]
+        """Matches the network and the rules both played, which newer runs write down.
+        Those that backfill.py played later come first."""
+        books = [self.folder / n for n in ("pairs-before.csv", "pairs.csv")]
+        got = [(float(r["moments"]), self.names.index(r["foe"]), int(r["rules"]), int(r["network"]))
+               for b in books if b.exists() for r in csv.DictReader(open(b)) if r["network"]]
+        return sorted(got, key=lambda p: p[0])
 
     def save(self):
         self.saved = time.time()
@@ -130,7 +130,7 @@ class Study:
         return {"foes": self.names, "rules": [tally(of(f, False)) for f in foes],
                 "recent": [tally(of(f, True)[-self.RECENT:]) for f in foes],
                 "score": [point(i) for i in some],
-                "gained": last.count(1), "lost": last.count(-1), "pairs": len(last),
+                "gained": last.count(1), "lost": last.count(-1), "pairs": len(last), "replayed": (self.folder / "pairs-before.csv").exists(),
                 "done": self.maps[0].round(3).tolist(), "taken": self.maps[1].round(3).tolist(), "half": self.HALF,
                 "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
 

@@ -94,5 +94,8 @@ Runs from before it wrote that keep one core at low priority playing instead.
 
 `--beside` with an older run's folder draws both runs on the same graphs.
 
+A run from before `pairs.csv` can have those matches played afterwards, with the networks
+it saved: `python3 sim3d/learn/backfill.py runs/a --flat 4000`.
+
 While a run is going, build into another folder (`-B build-watch`, then `--build
 build-watch`): replacing the library it has loaded could crash it.
