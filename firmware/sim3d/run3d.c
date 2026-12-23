@@ -4,7 +4,10 @@
  *   run3d hit [rpm] [weapon 0..1] [fights]   a vertical spinner drives in at 2 m/s
  *   run3d drive [stick] [inverted] [aware] [tread]
  *                                            travel speed and direction, with the
- *                                            tread that many times as stiff
+ *                                            tread that many times as stiff;
+ *                                            aware 0 steers as if never flipped
+ *   run3d wayup [rpm] [inverted] [fights]    hits, checking that the firmware
+ *                                            knows which way up it is
  *   run3d record hit|flip|drive|drive-aware  one run as JSON, for the replay page
  *   run3d check                              quick checks; fails with status 1
  *
@@ -25,12 +28,13 @@ static world3d_t w;
 static double height(void) { return w.d->qpos[w.melty_q + 2]; }
 
 /* Put a spinner 0.3 m in front, a little off centre, closing at FOE_SPEED. */
-static void set_up_hit(double rpm, double weapon, long seed) {
+static void set_up_hit(double rpm, double weapon, long seed, bool inverted) {
     srand48(seed);
     world3d_reset(&w);
     world3d_place_foe(&w, 0.30 + 0.02 * drand48(), 0.18 * drand48() - 0.09, 3.14159265,
                       weapon, FOE_SPEED);
-    world3d_place(&w, 0.0, 0.0, rpm, 6.2831853 * drand48(), false);
+    world3d_place(&w, 0.0, 0.0, rpm, 6.2831853 * drand48(), inverted);
+    w.state.upside_down = inverted;
 }
 
 typedef struct {
@@ -61,7 +65,7 @@ static void hits(double rpm, double weapon, int fights) {
     double thrown = 0, most = 0, tilt = 0, min_rpm = 0;
     int inverted = 0, high = 0;
     for (int s = 1; s <= fights; s++) {
-        set_up_hit(rpm, weapon, s);
+        set_up_hit(rpm, weapon, s, false);
         hit_result_t r = run_hit(2.0);
         thrown += r.thrown / fights;
         most = fmax(most, r.thrown);
@@ -76,13 +80,45 @@ static void hits(double rpm, double weapon, int fights) {
            100 * inverted / fights, inverted, fights);
 }
 
+/* Hit it while it drives, and time how long the firmware is wrong about which
+ * way up it is while it spins fast enough to steer. */
+static void wayup(double rpm, bool inverted, int fights) {
+    double longest = 0.0, wrong_s = 0.0, spinning_s = 0.0;
+    int turned = 0, wrong_at_end = 0, slow_at_end = 0;
+    for (int s = 1; s <= fights; s++) {
+        set_up_hit(rpm, 1.0, s, inverted);
+        double run = 0.0;
+        bool wrong = false;
+        while (w.d->time < 3.0) {
+            world3d_tick(&w, 0.0f, 1.0f, true, w.d->time < 0.2 ? FOE_SPEED : 0.0);
+            wrong = w.state.upside_down != (world3d_up(&w) < 0.0);
+            if (fabs(world3d_rpm(&w)) < 600.0) {
+                run = 0.0;
+                continue;
+            }
+            spinning_s += TICK_S;
+            wrong_s += wrong ? TICK_S : 0.0;
+            run = wrong ? run + TICK_S : 0.0;
+            longest = fmax(longest, run);
+        }
+        turned += (world3d_up(&w) < 0.0) != inverted;
+        bool slow = fabs(world3d_rpm(&w)) < 600.0;
+        wrong_at_end += wrong && !slow;
+        slow_at_end += slow;
+    }
+    printf("%4.0f rpm, starting %s: turned over %d of %d; wrong at the end %d, too slow to steer %d; "
+           "wrong for %.2f%% of the time above 600 rpm, %.0f ms at the longest\n", rpm,
+           inverted ? "upside down" : "upright", turned, fights, wrong_at_end, slow_at_end,
+           100.0 * wrong_s / fmax(spinning_s, TICK_S), longest * 1e3);
+}
+
 typedef struct { double speed, dir, rpm, tilt; } travel_t;
 
 /* Spin up, trim, then hold the stick up the arena. No walls, no opponent. */
 static travel_t travel(double stick, bool inverted, bool aware) {
     world3d_reset(&w);
     world3d_open_floor(&w);
-    w.flip_aware = aware;
+    w.never_flips = !aware;
     world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, inverted);
     const mjtNum *q = w.d->qpos + w.melty_q;
     double x0 = 0, y0 = 0, rpm = 0, tilt = 0;
@@ -105,7 +141,7 @@ static void record(const char *what) {
     bool drive = strncmp(what, "drive", 5) == 0;
     if (drive) {
         world3d_reset(&w);
-        w.flip_aware = strcmp(what, "drive-aware") == 0;
+        w.never_flips = strcmp(what, "drive-aware") != 0;
         world3d_place_foe(&w, 0.9, 0.9, -2.4, 0.0, 0.0);
         world3d_place(&w, 0.0, -0.5, 3300.0, 0.0, true);
     } else {
@@ -116,10 +152,10 @@ static void record(const char *what) {
                 fprintf(stderr, "no such run\n");
                 exit(1);
             }
-            set_up_hit(3500.0, 1.0, s);
+            set_up_hit(3500.0, 1.0, s, false);
             hit_result_t r = run_hit(2.0);
             if (flip ? r.inverted : !r.inverted && r.thrown > 0.15) {
-                set_up_hit(3500.0, 1.0, s);
+                set_up_hit(3500.0, 1.0, s, false);
                 break;
             }
         }
@@ -152,7 +188,7 @@ static void expect(const char *what, bool ok, double value) {
 /* With every motor off, nothing may add energy: compare the moments when no
  * robot part is pressed against anything but tyres against the floor. */
 static double energy_gained(long seed) {
-    set_up_hit(3500.0, 1.0, seed);
+    set_up_hit(3500.0, 1.0, seed, false);
     w.power = false;
     double last = 1e9, gain = 0.0;
     while (w.d->time < 1.0) {
@@ -163,6 +199,16 @@ static double energy_gained(long seed) {
         last = e;
     }
     return gain;
+}
+
+/* Turn it over at speed. Returns how long the firmware takes to notice, s. */
+static double notices_after(void) {
+    bool before = w.state.upside_down;
+    world3d_turn_over(&w);
+    double t0 = w.d->time;
+    while (w.state.upside_down == before && w.d->time < t0 + 1.0)
+        world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    return w.d->time - t0;
 }
 
 static int check(void) {
@@ -186,6 +232,18 @@ static int check(void) {
     expect("travels upright, m/s", up.speed > 0.1, up.speed);
     expect("spins the same way seen from above when upside down, rpm", down.rpm > 2500.0,
            down.rpm);
+    double apart = remainder(up.dir - down.dir, 360.0);
+    expect("goes the same way upside down as upright, within 15 deg", fabs(apart) < 15.0, apart);
+
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, false);
+    for (int i = 0; i < 400; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    double over = notices_after();
+    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    double back = notices_after();
+    expect("notices being turned over at speed within 0.1 s", over < 0.1, over);
+    expect("and being turned back", back < 0.1 && !w.state.upside_down, back);
     return failed ? 1 : 0;
 }
 
@@ -197,11 +255,15 @@ int main(int argc, char **argv) {
         int fights = argc > 4 ? atoi(argv[4]) : 24;
         hits(argc > 2 ? atof(argv[2]) : 3500.0, argc > 3 ? atof(argv[3]) : 1.0,
              fights > 0 ? fights : 1);
+    } else if (strcmp(cmd, "wayup") == 0) {
+        int fights = argc > 4 ? atoi(argv[4]) : 24;
+        wayup(argc > 2 ? atof(argv[2]) : 3500.0, argc > 3 && atoi(argv[3]),
+              fights > 0 ? fights : 1);
     } else if (strcmp(cmd, "drive") == 0) {
         if (argc > 5 && atof(argv[5]) > 0.0)
             for (int k = 0; k < 2; k++) w.m->pair_solref[2 * k] /= sqrt(atof(argv[5]));
         travel_t t = travel(argc > 2 ? atof(argv[2]) : 1.0, argc > 3 && atoi(argv[3]),
-                            argc > 4 && atoi(argv[4]));
+                            argc <= 4 || atoi(argv[4]));
         printf("%.2f m/s towards %+.0f deg (90 is where the stick points), %.0f rpm, tilt %.1f deg, "
                "LED %+.0f deg off\n", t.speed, t.dir, t.rpm, t.tilt, (double)w.led_error * 57.2958);
     } else if (strcmp(cmd, "record") == 0 && argc > 2) {
@@ -209,7 +271,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(cmd, "check") == 0) {
         status = check();
     } else {
-        fprintf(stderr, "usage: run3d hit|drive|record|check ...\n");
+        fprintf(stderr, "usage: run3d hit|drive|wayup|record|check ...\n");
         status = 2;
     }
     world3d_free(&w);

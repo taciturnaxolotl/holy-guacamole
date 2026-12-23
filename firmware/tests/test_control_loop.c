@@ -57,10 +57,80 @@ static void test_grip_control_holds_throttle_back_only_when_slow(void) {
     ASSERT_NEAR(0.5f * (on.throttle_a + on.throttle_b), 0.38f, 1e-3f);
 }
 
+static void spin_for(app_state_t *st, float omega, float secs) {
+    heading_estimate_t est = { .omega = omega };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
+        app_state_step(st, &est, 0.0f, CONTROL_DT);
+}
+
+static void test_way_up_follows_the_spin_both_ways(void) {
+    app_state_t st = {0};
+    spin_for(&st, 300.0f, 1.0f);
+    ASSERT_TRUE(!st.upside_down);
+    spin_for(&st, -300.0f, 0.1f);
+    ASSERT_TRUE(st.upside_down);
+    spin_for(&st, 300.0f, 0.1f);
+    ASSERT_TRUE(!st.upside_down);
+}
+
+static void test_way_up_ignores_blips_and_slow_spin(void) {
+    app_state_t st = {0};
+    /* The heading filter can have the sign wrong for about 10 ms after a hit. */
+    for (int i = 0; i < 20; i++) {
+        spin_for(&st, -300.0f, 0.02f);
+        ASSERT_TRUE(!st.upside_down);
+        spin_for(&st, 300.0f, 0.005f);
+    }
+    spin_for(&st, -20.0f, 5.0f);
+    ASSERT_TRUE(!st.upside_down);
+    /* Stopped on its back: the answer stands while it spins up. */
+    spin_for(&st, -300.0f, 0.1f);
+    spin_for(&st, 0.0f, 5.0f);
+    ASSERT_TRUE(st.upside_down);
+}
+
+static void test_upside_down_mirrors_stick_phase_and_trim(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.drift_phase = 0.7f;
+    app_command_t up_arena = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                               .speed = SPEED_HIGH, .stick_x = 0.3f, .stick_y = 0.6f };
+    app_state_t up = {0}, down = { .upside_down = true };
+    for (int i = 0; i < 12; i++) {
+        /* The same place in the arena is the opposite angle to a robot on its
+         * back, whose A side is then on the other side too. */
+        heading_estimate_t e = { .heading = 0.5f * (float)i, .omega = 300.0f };
+        heading_estimate_t f = { .heading = -e.heading, .omega = -300.0f };
+        app_motors_t m = app_control_tick(&cfg, &up_arena, &e, &up, CONTROL_DT);
+        app_motors_t n = app_control_tick(&cfg, &up_arena, &f, &down, CONTROL_DT);
+        ASSERT_NEAR(m.throttle_a, n.throttle_b, 1e-4f);
+        ASSERT_NEAR(m.throttle_b, n.throttle_a, 1e-4f);
+    }
+    heading_estimate_t e = { .omega = 300.0f }, f = { .omega = -300.0f };
+    app_state_step(&up, &e, 1.0f, CONTROL_DT);
+    app_state_step(&down, &f, 1.0f, CONTROL_DT);
+    ASSERT_NEAR(up.heading_trim, -TRIM_RATE * CONTROL_DT, 1e-7f);
+    ASSERT_NEAR(down.heading_trim, TRIM_RATE * CONTROL_DT, 1e-7f);
+}
+
+static void test_speed_control_upside_down_is_not_full_throttle(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.pid_enabled = true;
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_SPIN, .speed = SPEED_LOW };
+    app_state_t st = { .upside_down = true };
+    heading_estimate_t est = { .omega = -300.0f };   /* faster than SPEED_LOW asks */
+    ASSERT_NEAR(app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT).throttle_a, 0.0f, 1e-3f);
+}
+
 int main(void) {
     RUN_TEST(test_attack_is_capped_below_full_throttle);
     RUN_TEST(test_attack_is_still_faster_than_normal_spin);
     RUN_TEST(test_disarmed_attack_is_off);
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
+    RUN_TEST(test_way_up_follows_the_spin_both_ways);
+    RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
+    RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);
+    RUN_TEST(test_speed_control_upside_down_is_not_full_throttle);
     return test_report();
 }
