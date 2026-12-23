@@ -1,0 +1,7 @@
+# build outputs (see README.md)
+geo*.b64
+meta*.json
+page_hi.html
+holy-guacamole.html
+os/
+node_modules/

@@ -121,7 +121,7 @@ int main(void) {
             plant_read_imu(plant, &z, TICK_DT);
             last_z = z;
             est = heading_ekf_step(&ekf, &z, TICK_DT);
-            app_state_step(&state, &est, trim_stick, TICK_DT);
+            app_state_step(&state, &cfg, &est, trim_stick, TICK_DT);
             motors = app_control_tick(&cfg, &cmd, &est, &state, TICK_DT);
             plant_step(plant, motors.throttle_a, motors.throttle_b, TICK_DT);
             accumulator -= TICK_DT;

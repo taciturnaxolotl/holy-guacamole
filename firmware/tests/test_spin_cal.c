@@ -217,13 +217,15 @@ static void test_bad_flash_is_ignored(void) {
  * only the drive timing is scored. The motor, wheel and tyre delay the push by
  * more than the firmware's lead, but by about the same extra angle at every
  * speed, which is what drift_phase is for. */
-static float drift_direction_error(float base) {
+static float drift_direction_error(float base, float spin_dir) {
     plant_params_t pp;
     plant_params_default(&pp);
     pp.arena_half_m = 1000.0f;
+    pp.spin_dir = spin_dir;
     plant_t *p = plant_create_params(1, &pp);
     app_config_t cfg;
     app_config_default(&cfg);
+    cfg.spin_dir = spin_dir;
     cfg.drift_phase = 0.70f;    /* the constant part, as set on the bench */
     app_state_t s = {0};
     app_command_t k = {0};
@@ -251,7 +253,8 @@ static void test_drive_lead_follows_speed(void) {
     printf("\n  direction error, constant part removed with drift_phase:\n");
     const float bases[] = { 0.30f, 0.45f, 0.65f, 0.75f };
     for (int i = 0; i < 4; i++) {
-        ASSERT_TRUE(fabsf(drift_direction_error(bases[i])) < 15.0f);
+        ASSERT_TRUE(fabsf(drift_direction_error(bases[i], SPIN_CCW)) < 15.0f);
+        ASSERT_TRUE(fabsf(drift_direction_error(bases[i], SPIN_CW)) < 15.0f);
     }
 }
 

@@ -48,6 +48,7 @@ def main():
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--rock", type=float, default=0.0, help="as given to train.py")
     a.add_argument("--flat", type=float, default=-1.0, help="as given to train.py")
+    a.add_argument("--spin", type=float, help="as given to train.py, if it had it")
     args = a.parse_args()
     sys.path.insert(0, args.code)
     import train
@@ -75,7 +76,7 @@ def main():
     if book.tell() == 0:
         book.write("moments,foe,rules,network\n")
     with mp.get_context("spawn").Pool(args.players, setup, (args.code,)) as pool:
-        work = [(args.build, str(p), foes[f], (args.rock, args.flat), int(rng.integers(2 ** 62))) for _, f, p in jobs]
+        work = [(args.build, str(p), foes[f], (args.rock, args.flat) + ((args.spin,) if args.spin else ()), int(rng.integers(2 ** 62))) for _, f, p in jobs]
         for k, ((at, foe, _), (rules, network)) in enumerate(zip(jobs, pool.imap(pair, work)), 1):
             book.write(f"{at},{foe},{rules},{network}\n")
             if k % 24 == 0:

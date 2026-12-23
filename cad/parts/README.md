@@ -13,7 +13,7 @@ Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (or
 | Weapon ring | 1 | laser or waterjet (SendCutSend, OSH Cut and the like) | AR550, 3/16" (4.76 mm) | `ring/ring_AR550_4.76mm.dxf` |
 | Ear liners | one set of the fit you keep | FDM, at home | TPU | `liners/*.step` (three fits; see [`../CHANGELOG.md`](../CHANGELOG.md), v3.4f) |
 | Wheel hubs | 2 (+ spares) | MJF with the halves | PA11 | `wheel/hub.step` |
-| Wheel treads | 2 (+ spares) | cast at home in the printed mould | VytaFlex 40, 4 cc each, plus braided fishing line | `wheel/mould/` (mould STEPs + casting steps) |
+| Wheel treads | 2 (+ spares) | cast at home in the printed mould | VytaFlex 40, 4.7 mL each (mix 10) | `wheel/mould/` (mould STEPs + casting steps) |
 
 The carrier board is ordered separately, from `hardware/` (see `hardware/scripts/export_pcbway.sh`).
 

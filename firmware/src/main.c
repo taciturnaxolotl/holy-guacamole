@@ -71,6 +71,9 @@ typedef struct {
 
 static shared_estimate_t shared_est;
 static spin_lock_t *est_lock;
+/* The way cad/parts/ring is drawn: its teeth bite clockwise, seen from above. If you
+ * fit the ring the other way up, make this SPIN_CCW and reverse both motors. */
+#define ROBOT_SPIN SPIN_CW
 static app_config_t app_cfg;
 static app_state_t app_state;
 static ekf_t s_ekf;
@@ -312,7 +315,7 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
-        app_state_step(&app_state, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
+        app_state_step(&app_state, &app_cfg, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
 
         bool wheels_known = now - esc1.last_tele_ms < 20 && now - esc2.last_tele_ms < 20;
         app_wheels_step(&app_state, &app_cfg, &now_est,
@@ -410,6 +413,7 @@ int main(void) {
     usb_log_line("Holy Guacamole firmware starting...");
 
     app_config_default(&app_cfg);
+    app_cfg.spin_dir = ROBOT_SPIN;
 
     int lock_num = spin_lock_claim_unused(true);
     est_lock = spin_lock_instance(lock_num);

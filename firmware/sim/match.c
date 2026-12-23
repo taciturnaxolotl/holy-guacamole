@@ -101,7 +101,7 @@ void match_step_command(match_t *m, const app_command_t *cmd, float trim_stick) 
     float rpm = match_rpm(m);
     plant_read_imu(m->plant, &z, MATCH_DT);
     m->est = heading_ekf_step(&m->ekf, &z, MATCH_DT);
-    app_state_step(&m->state, &m->est, trim_stick, MATCH_DT);
+    app_state_step(&m->state, &m->cfg.control, &m->est, trim_stick, MATCH_DT);
 
     float shown = wrap_0_2pi(m->est.heading - m->state.heading_trim);
     if (m->shown_prev - shown > 3.14159265f)

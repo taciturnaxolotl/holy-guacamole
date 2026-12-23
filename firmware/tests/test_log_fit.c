@@ -58,6 +58,21 @@ static void test_finds_the_robot_from_a_test_log(void) {
     log_file_free(&log);
 }
 
+/* The real robot's motors turn it clockwise. The fit has to see that for itself. */
+static void test_a_clockwise_robot_fits_as_well(void) {
+    plant_params_t truth = other_robot(), start;
+    truth.spin_dir = -1.0f;
+    plant_params_default(&start);
+    log_file_t log;
+    ASSERT_TRUE(log_sim_session(&truth, 7, true, 0.004f, &log));
+    ASSERT_TRUE(log_fit(&log, 1, &start, &fit));
+    ASSERT_TRUE(found(FIT_TYRE_MU, truth.tyre_mu, 0.05f));
+    ASSERT_TRUE(found(FIT_MOTOR_KV, truth.motor_kv, 0.01f));
+    ASSERT_TRUE(found(FIT_ESC_TAU, truth.esc_tau_s, 0.25f));
+    ASSERT_TRUE(fit.rms.rpm < 0.2f * fit.rms_before.rpm);
+    log_file_free(&log);
+}
+
 /* At 50 Hz the drive pattern is lost, but spinning up and coasting still give
  * grip and drag, and what it cannot see stays marked as not measured. */
 static void test_a_fight_log_gives_less(void) {
@@ -113,6 +128,7 @@ static void test_files_round_trip(void) {
 
 int main(void) {
     RUN_TEST(test_finds_the_robot_from_a_test_log);
+    RUN_TEST(test_a_clockwise_robot_fits_as_well);
     RUN_TEST(test_a_fight_log_gives_less);
     RUN_TEST(test_hits_are_skipped);
     RUN_TEST(test_files_round_trip);

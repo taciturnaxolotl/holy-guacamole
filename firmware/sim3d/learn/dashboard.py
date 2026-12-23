@@ -191,6 +191,7 @@ def main():
     a.add_argument("--port", type=int, default=8008)
     a.add_argument("--rock", type=float, default=0.0, help="as given to train.py")
     a.add_argument("--flat", type=float, default=-1.0, help="as given to train.py")
+    a.add_argument("--spin", type=float, default=-1.0, help="as given to train.py")
     args = a.parse_args()
     folder = Path(args.run)
     names = list(train.opponents(train.library(args.build)))
@@ -199,7 +200,7 @@ def main():
     ctx = mp.get_context("spawn")
     want, stage = ctx.Queue(), ctx.Queue()
     for k in range(args.players):
-        ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat),
+        ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat, args.spin),
                                                          want, stage, k == 0)).start()
     ready, asked, lock, study = {}, set(), threading.Lock(), Study(folder, names)
     beside = Study(Path(args.beside), names) if args.beside else None

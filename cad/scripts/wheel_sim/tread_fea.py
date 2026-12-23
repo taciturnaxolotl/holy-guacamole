@@ -8,7 +8,7 @@ from pypardiso import PyPardisoSolver
 jax.config.update('jax_enable_x64', True)
 MU = {'40A': .69/1.75, '50A': 1.482/1.75, '60A': 2.068/1.75}      # from Smooth-On 100% modulus: s_eng = mu(2-1/4)
 RHO = 1.03e-9; X0 = 51.5; RC = 57.45; RT = 21.0
-NEW = dict(RH=18.5, W=11.4, nd=.45); CORD8 = (19.0, (.75, 2., 3.5, 5.25, 6.75, 8.5, 10., 10.9), 3000.)   # the current wheel (R_H, W_T, LIP_T, CORD_Z in wheel_v33.py) and its 8 turns of line
+LINED = dict(RH=18.5, W=11.4, nd=.45); CORD8 = (19.0, (.75, 2., 3.5, 5.25, 6.75, 8.5, 10., 10.9), 3000.)   # the 2026-12-22 wheel and its 8 turns of line; the current one is in cage_fea.py
 class Tread:
     def __init__(s, W=12., grooves=(4., 8.), RH=18., gd=1.2, w0=2.0, w1=3.4, nd=0., h=.5, nth=1, dth=np.radians(3)):
         """nth=1: one axisymmetric slice. nth>1: full ring."""

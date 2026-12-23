@@ -251,9 +251,11 @@ static void test_the_hold_scales_with_the_speed_switch(void) {
 }
 
 static void spin_for(app_state_t *st, float omega, float secs) {
+    app_config_t cfg;
+    app_config_default(&cfg);
     heading_estimate_t est = { .omega = omega };
     for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
-        app_state_step(st, &est, 0.0f, CONTROL_DT);
+        app_state_step(st, &cfg, &est, 0.0f, CONTROL_DT);
 }
 
 static void test_way_up_follows_the_spin_both_ways(void) {
@@ -300,10 +302,53 @@ static void test_upside_down_mirrors_stick_phase_and_trim(void) {
         ASSERT_NEAR(m.throttle_b, n.throttle_a, 1e-4f);
     }
     heading_estimate_t e = { .omega = 300.0f }, f = { .omega = -300.0f };
-    app_state_step(&up, &e, 1.0f, CONTROL_DT);
-    app_state_step(&down, &f, 1.0f, CONTROL_DT);
+    app_state_step(&up, &cfg, &e, 1.0f, CONTROL_DT);
+    app_state_step(&down, &cfg, &f, 1.0f, CONTROL_DT);
     ASSERT_NEAR(up.heading_trim, -TRIM_RATE * CONTROL_DT, 1e-7f);
     ASSERT_NEAR(down.heading_trim, TRIM_RATE * CONTROL_DT, 1e-7f);
+}
+
+/* Motors that turn the robot clockwise make it the mirror image of one that
+ * turns the other way, about the line from switch end to receiver end. */
+static void test_clockwise_is_the_mirror_image(void) {
+    app_config_t ccw, cw;
+    app_config_default(&ccw);
+    ccw.drift_phase = 0.7f;
+    ccw.rock_damp = 0.01f;
+    cw = ccw;
+    cw.spin_dir = SPIN_CW;
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
+                          .stick_x = 0.3f, .stick_y = 0.6f }, mirrored = cmd;
+    mirrored.stick_x = -cmd.stick_x;
+    for (int back = 0; back < 2; back++) {
+        app_state_t a = { .upside_down = back }, b = a;
+        float spin = back ? -300.0f : 300.0f;
+        for (int i = 0; i < 12; i++) {
+            float turn = 0.5f * (float)i;
+            heading_estimate_t e = { .heading = turn, .omega = spin };
+            heading_estimate_t f = { .heading = -turn, .omega = -spin };
+            app_wobble_step(&a, &ccw, &e, 5.0f, 3.0f, CONTROL_DT);
+            app_wobble_step(&b, &cw, &f, 5.0f, -3.0f, CONTROL_DT);
+            app_motors_t m = app_control_tick(&ccw, &cmd, &e, &a, CONTROL_DT);
+            app_motors_t n = app_control_tick(&cw, &mirrored, &f, &b, CONTROL_DT);
+            ASSERT_NEAR(m.throttle_a, n.throttle_b, 1e-4f);
+            ASSERT_NEAR(m.throttle_b, n.throttle_a, 1e-4f);
+        }
+    }
+}
+
+static void test_clockwise_way_up(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.spin_dir = SPIN_CW;
+    app_state_t st = {0};
+    heading_estimate_t cw = { .omega = -300.0f }, ccw = { .omega = 300.0f };
+    for (int i = 0; i < 400; i++) app_state_step(&st, &cfg, &cw, 0.0f, CONTROL_DT);
+    ASSERT_TRUE(!st.upside_down);
+    app_state_step(&st, &cfg, &cw, 1.0f, CONTROL_DT);
+    ASSERT_NEAR(st.heading_trim, -TRIM_RATE * CONTROL_DT, 1e-7f);   /* as the other way */
+    for (int i = 0; i < 400; i++) app_state_step(&st, &cfg, &ccw, 0.0f, CONTROL_DT);
+    ASSERT_TRUE(st.upside_down);
 }
 
 static void test_speed_control_upside_down_is_not_full_throttle(void) {
@@ -332,6 +377,8 @@ int main(void) {
     RUN_TEST(test_way_up_follows_the_spin_both_ways);
     RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
     RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);
+    RUN_TEST(test_clockwise_is_the_mirror_image);
+    RUN_TEST(test_clockwise_way_up);
     RUN_TEST(test_speed_control_upside_down_is_not_full_throttle);
     return test_report();
 }

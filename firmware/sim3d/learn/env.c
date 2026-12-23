@@ -185,9 +185,10 @@ static void look(float *o, float *p) {
 }
 
 /* Start a match. `quick` uses coarser physics, good enough to learn from. `rock` and
- * `flat` are rock_damp and steer_flat_rpm; flat below zero leaves the usual one. */
+ * `flat` are rock_damp and steer_flat_rpm; flat below zero leaves the usual one. `spin`
+ * is which way guac turns seen from above: -1 clockwise like the real one, or 1. */
 int env_open(const char *dir, int foe, unsigned seed, int quick, int camera, float mu,
-             float strength, float rock, float flat, float *obs, float *priv) {
+             float strength, float rock, float flat, float spin, float *obs, float *priv) {
     if (open_) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -198,6 +199,7 @@ int env_open(const char *dir, int foe, unsigned seed, int quick, int camera, flo
     c.tyre_mu = mu;
     c.strength = strength;
     c.rock_damp = rock;
+    c.spin_dir = spin;
     if (flat >= 0.0f) c.steer_flat_rpm = flat;
     if (quick) { c.step_s = 1e-4; c.contact_s = 5e-4; }
     open_ = match3d_init(&m, &c, dir);

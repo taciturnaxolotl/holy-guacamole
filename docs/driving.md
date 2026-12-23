@@ -301,7 +301,7 @@ To try the steering cut on the robot: log both motors' rpm and the spin with it
 off. The wheels should turn 2.74 times per turn of the body when gripping. Set
 `wheel_per_body` to what you see, then `steer_slip_max` to 0.2.
 Then film it from the side at full stick while it is still spinning up. If it
-tips, set `steer_flat_rpm` to 3500.
+tips, set `steer_flat_rpm` to 4000.
 
 **Damage by part.** Rebuilt on 2026-12-23, when both a fight's length and what broke
 looked wrong. Four things decide it now.
@@ -732,8 +732,9 @@ a turn by itself, so each push lands in time with the last one.
 How far it tips goes with 1 / (spin² x the sum of mass times height squared). That sum
 was a guess in the 3D model, 3.0e-5 kg·m². The CAD parts give 1.9e-5, and about 2.0e-5
 with the screws and wires they leave out, so the model now uses 2.0e-5. **Results from
-before that show guac steadier than it is.** With it, the match settings (`steer_flat_rpm`
-3500) make it hop from every spin tried.
+before that show guac steadier than it is.** With it, the old match
+setting (`steer_flat_rpm` 3500) makes it hop at full stick from 3,000 rpm up, so matches
+now use 4000.
 
 The same twist can hold it flat. `rock_damp` in `app_config_t` drives the two wheels
 against each other to oppose the rocking the gyro feels, on top of the steering.
@@ -743,26 +744,33 @@ Full stick from the spin shown, average of four directions:
 
 | Settings | Off the floor | 1,500 rpm | 2,000 | 2,500 | 3,000 | 3,500 |
 |---|---|---|---|---|---|---|
-| `steer_flat_rpm` 3500, as the matches | 14 to 52% | 0.09 m | 0.48 m | 0.24 m | 0.53 m | 0.61 m |
-| `steer_flat_rpm` 4500 | never | 0.22 m | 0.34 m | 0.47 m | 0.57 m | 0.62 m |
-| `rock_damp` 0.01, `steer_flat_rpm` 2000 | never | 0.41 m | 0.57 m | 0.66 m | 0.67 m | 0.64 m |
+| `steer_flat_rpm` 3500 | about 30% from 3,000 rpm up | 0.42 m | 0.62 m | 0.81 m | 0.61 m | 0.63 m |
+| `steer_flat_rpm` 4000, as the matches | never | 0.31 m | 0.46 m | 0.62 m | 0.73 m | 0.77 m |
+| `rock_damp` 0.005, `steer_flat_rpm` 3000 | never | 0.47 m | 0.66 m | 0.81 m | 0.85 m | 0.80 m |
 
-Distances are towards the stick in 1.6 s. A knock that rocks it 7° at 1,500 rpm is gone
-in about half a second, where it lasted over a second and kept it from reaching 3,000 rpm
-in 1.2 s. It works upside down too. It kept the robot on the floor with an ESC lag of 1,
-3 and 5 ms and with throttle changes limited to 16% per ms.
+Distances are towards the stick in 1.6 s. So the wheels take it about 50% further than
+4000 does from 1,500 rpm, and 4% further from 3,500. After a knock at 1,500 rpm it
+rocked under 2°, where without it rocked 9° for over a second and did not get back to
+3,000 rpm in 1.2 s. With an ESC lag of 3 and 5 ms, and throttle changes limited to 16%
+per ms, it stayed on the floor and still went further than 4000 did.
 
-In matches it is ahead, but not by enough to be sure. 140 each against the wedge, bar,
-vertical spinner, Viper drum, Viper bar and DDT, same seeds, before the cutting fix
-in the damage model: 60 won against 47, spinning 16% faster on average, with damage
-dealt less damage taken 0.04 ± 0.05 better. `steer_flat_rpm` 4500 alone won 31 of 72,
-where today's settings won 25 and `rock_damp` 33.
+No clear gain in matches. 72 each on the newest sim, same seeds, against the wedge, bar,
+vertical spinner, Viper drum, Viper bar and DDT:
+
+| Settings | Won | Damage dealt | Damage taken |
+|---|---|---|---|
+| `steer_flat_rpm` 3500 | 34 | 265 J | 364 J |
+| `steer_flat_rpm` 4000 | 37 | 269 J | 337 J |
+| `rock_damp` 0.005, `steer_flat_rpm` 3000 | 34 | 244 J | 312 J |
+
+Both changes come out about 30 J a match better on damage dealt less damage taken, which
+is still within luck.
 
 **It is off in the firmware.** With the gyro's axes or the motors the wrong way round it
 drives the rocking instead, and in the sim that turned the robot over in about a
 second. [calibration.md](calibration.md) has the check to do first. The gyro's x and y
 are now turned into the robot's frame, since the chip sits 166° round on the board.
-Without the gyro check, set `steer_flat_rpm` to 4500 rather than 3500.
+Without the gyro check, set `steer_flat_rpm` to 4000 rather than 3500.
 
 **The ESC's ramp setting can switch steering off.** AM32 limits how fast the throttle
 changes, from [0.1 to 25% per ms](https://github.com/am32-firmware/AM32/blob/main/Inc/eeprom.h),
@@ -790,36 +798,20 @@ your right. Teaching the all-in-one driver to do that made no difference to its 
 
 ### Would a small neural network drive better?
 
-It did on the simulator it learned in, and not on the next version. A network that corrects the rules' stick and brake, trained for
-1.6 hours on four cores, played 720 matches it had never seen, and the rules played the
-same ones:
+No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
+way the opponent faces, where the middle is) 0.12 s late, and moved the stick. It was
+trained by evolution for 25 rounds of 120 short matches on today's guac and 18 more on
+a quicker one, before the tyres were fixed. On the fixed sim with half the wheel
+inertia, 75 matches each:
 
-| Opponent, 80 matches each | Rules won | Network won |
-|---|---|---|
-| Rammer | 73 | 74 |
-| Vertical spinner | 76 | 80 |
-| Wedge | 21 | 29 |
-| Horizontal bar | 8 | 25 |
-| Drum | 73 | 70 |
-| Viper with wedge | 71 | 76 |
-| Viper with bar | 16 | 18 |
-| Viper with drum | 76 | 76 |
-| DDT | 19 | 10 |
-| All 720 | 433 | 458 |
+| Driver | Won |
+|---|---|
+| The rules in `brain/brain.c` | 52 |
+| Network | 49 |
+| Straight at the opponent | 43 |
 
-It is ahead by 3.5 points, give or take 3.3, so only just more than luck explains. The gain against
-the bar is clear. It may be worse against DDT. These use `step=1e-4 contact=5e-4`, both drivers see through the simulated
-camera.
-
-Then the sim's damage and judging changed, and three opponents were added. There the same
-network won 116 of 180 and the rules 118, so the lead is gone. It has to be trained again
-whenever the sim changes, and what it learns is only as good as the sim.
-
-[learn/README.md](../firmware/sim3d/learn/README.md) says how it is trained and how to
-run it for longer. It would need an overhead camera on the real robot, like the rules it corrects.
-
-An earlier network of 194 weights drove by itself and learned by evolution from whole
-matches. It won 49 of 75, against 52 for the rules.
+It would need to know where the opponent is, so it could not run from the robot's own
+sensors. A longer training run on the fixed sim could still do better.
 
 Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a

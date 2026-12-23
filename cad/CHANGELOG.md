@@ -2,6 +2,16 @@
 
 Units and axes are as in the [CAD README](README.md).
 
+## Thicker tread, open mould (2026-12-23)
+
+The first cast in the 2026-12-22 mould went badly: every path the rubber had to fill was too small. New hub, tread and mould. Same frame, bearing and Ø42.
+
+- **Tread:** 4.8 mm thick instead of 2.5. Hub OD goes from Ø37 to Ø32.4.
+- **Hold:** three printed hoops stand 1.4 mm off the hub on 12 posts, and the rubber flows round and under them. No fishing line and no dovetails. In simulation it holds to 5000 rpm with no bond and no friction, and leans 0.37 mm at 4000 instead of 0.66.
+- **Mould:** open at the top all the way round (was a 2 × 11.6 mm slot), one-piece cup, one bolt.
+- **Frame lip:** the wheel wells have a 1 mm lip at the top and bottom faces that earlier checks missed. The old tread touches it at rest and by about 0.9 mm at 4000 rpm. The new tread's outer corner slopes back to clear it.
+- **Cost:** about 1 g more per wheel, and 0.2e-6 kg·m² more inertia.
+
 ## Wheel update (2026-12-22)
 
 Same frame and bearing. New hub, thinner tread and a new mould (tapered one-piece ring, bigger pour slot, flat base, push-out stand).
@@ -9,8 +19,6 @@ Same frame and bearing. New hub, thinner tread and a new mould (tapered one-piec
 - **Hub:** six 1.6 × 9 mm ribs replace the five flat 3 × 3 mm spokes, and the hub OD goes from Ø36 to Ø37. Reversing stress at 4000 rpm falls from 49 to 16 MPa. The motor screw recesses now have a 1.3 mm wall all round, where the old one broke through the boss edge and didn't print. Each wheel is about 0.5 g heavier.
 - **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm, and no channel or through-hole tried replaces the line.
 - **Loads:** earlier notes counted only the bot's own spin (~1000 g). The wheel's spin adds ~2600 g outward and a ±1900 g axial load that reverses every wheel turn. See `scripts/wheel_sim/README.md`.
-
-The viewer and renders still show the old hub.
 
 ## What changed in v3.4h
 

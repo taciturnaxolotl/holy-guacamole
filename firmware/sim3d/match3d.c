@@ -66,8 +66,8 @@ bool match3d_won(end_t e) {
 void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0,
                              .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
-                             .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 3500.0,
-                             .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
+                             .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 4000.0,
+                             .hold_until = 0.62, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
 }
 
@@ -91,6 +91,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     world3d_build(w, &c->build);
     w->cfg.attack_throttle_max = (float)c->throttle;
     w->battery_limit_a = (float)c->battery_a;
+    w->cfg.spin_dir = (float)c->spin_dir;
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
     w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
     w->cfg.wobble_max = (float)c->wobble_max;
@@ -112,6 +113,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     driver.camera.on = c->camera;
     pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
     m->pilot.brain.tune = c->tune;
+    m->pilot.brain.cfg.spin_dir = (float)c->spin_dir;
     opponent_init(&m->opp, kind);
     if (r) {
         m->opp.top_speed = robots[r].top_speed;

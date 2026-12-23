@@ -36,6 +36,8 @@ ACTIONS = 3
 LOOKS = 10              # hundredths of a second between decisions
 SCALE = 1.5             # most it can add to the stick: enough to turn the rules right round
 PAIRS = 0.1             # of the time, check the network against the rules on one match
+FLIP = [2, 4, 6, 18, 28, 30, 36]        # what env.c's look() gives as sideways or an angle
+LEFT_RIGHT = [13, 14]                   # and the walls to each side
 TEST_SEED = 1_000_000   # training never uses seeds from here up
 LEARNERS = ("jax", "mlx", "mlx-cpu")
 
@@ -53,7 +55,7 @@ def library(build):
     for f in ("env_time", "env_dealt", "env_taken"):
         getattr(lib, f).restype = ctypes.c_double
     lib.env_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
-                             ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float] + [
+                             *[ctypes.c_float] * 5] + [
                                  np.ctypeslib.ndpointer(np.float32)] * 2
     lib.env_step.argtypes = [np.ctypeslib.ndpointer(np.float32), ctypes.c_int, ctypes.c_float,
                              np.ctypeslib.ndpointer(np.float32), np.ctypeslib.ndpointer(np.float32),
@@ -73,7 +75,7 @@ def opponents(lib):
         k += 1
 
 
-def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0, robot=(0.0, -1.0)):
+def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0, robot=(0.0, -1.0, -1.0)):
     """One match. act(obs) gives an action. Returns arrays and a summary."""
     obs, priv = np.zeros(lib.env_obs(), np.float32), np.zeros(lib.env_priv(), np.float32)
     if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, *robot,
@@ -110,6 +112,17 @@ def rules(_):
 
 def best(w):
     return lambda o: np.tanh(np_actor(w, o)[0])
+
+
+def mirrored(act):
+    """Drive a robot that spins the other way from the one `act` learned on, by swapping
+    left and right in what it sees and does."""
+    def flipped(o):
+        o = o.copy()
+        o[FLIP] *= -1
+        o[LEFT_RIGHT] = o[LEFT_RIGHT[::-1]]
+        return act(o) * (1, -1, 1)
+    return flipped
 
 
 def player(k, build, foes, robot, focus, weights, out, stop):
@@ -299,7 +312,7 @@ def train(args):
     ctx = mp.get_context("spawn")
     out, stop = ctx.Queue(maxsize=200), ctx.Event()
     inbox = [ctx.Queue() for _ in range(args.players)]
-    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat), args.focus, inbox[k], out, stop), daemon=True)
+    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat, args.spin), args.focus, inbox[k], out, stop), daemon=True)
             for k in range(args.players)]
     for c in crew:
         c.start()
@@ -431,12 +444,13 @@ def keep(folder, save, state, mean, std, updates, seen, hours, n_obs):
 # ---- testing ----
 
 def _one(job):
-    build, path, foe, seed, exact, mu, strength, robot = job
+    build, path, foe, seed, exact, mu, strength, robot, mirror = job
     lib = library(build)
     if path is None:
         act = rules
     else:
         act = best(pickle.loads(Path(path).read_bytes()))
+        act = mirrored(act) if mirror else act
     _, info = play(lib, act, foe, seed, quick=not exact, mu=mu, strength=strength, robot=robot)
     return info
 
@@ -449,7 +463,7 @@ def test(args):
     if not Path(path).exists():
         sys.exit(f"no {path}")
     seeds = [TEST_SEED + args.first + i for i in range(args.fights)]
-    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength, (args.rock, args.flat))
+    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength, (args.rock, args.flat, args.spin), args.mirror)
             for s in seeds for k in foes.values() for p in (None, path)]
     with mp.get_context("spawn").Pool(args.players) as pool:
         got = pool.map(_one, jobs, chunksize=1)
@@ -466,7 +480,7 @@ def test(args):
     se = np.sqrt(up + down) / len(good)
     print(f"won {up} the rules lost, lost {down} the rules won: "
           f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
-    usual = not (args.foe or args.exact) and args.mu == args.strength == 1.0
+    usual = not (args.foe or args.exact or args.mirror) and args.mu == args.strength == 1.0
     if usual and (name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name)):
         book = Path(path).parent / "tests.csv"
         new = not book.exists()
@@ -532,6 +546,8 @@ def main():
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--rock", type=float, default=0.0, help="rock_damp: use the same to train and test")
     a.add_argument("--flat", type=float, default=-1.0, help="steer_flat_rpm: the same")
+    a.add_argument("--spin", type=float, choices=(-1.0, 1.0), default=-1.0,
+                   help="-1 clockwise from above, like the real guac, or 1")
     sub = a.add_subparsers(dest="do", required=True)
     n = max(1, (os.cpu_count() or 2) - 2)
     t = sub.add_parser("train")
@@ -559,6 +575,7 @@ def main():
     t.add_argument("--first", type=int, default=0)
     t.add_argument("--foe", help="only these, with commas between")
     t.add_argument("--exact", action="store_true", help="the slow physics results are quoted from")
+    t.add_argument("--mirror", action="store_true", help="for a network that learned with the other --spin")
     t.add_argument("--mu", type=float, default=1.0)
     t.add_argument("--strength", type=float, default=1.0)
     t.add_argument("--players", type=int, default=os.cpu_count())

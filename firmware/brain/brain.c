@@ -44,6 +44,7 @@ const char *const brain_tuning_names[BRAIN_TUNINGS] = {
 void brain_config_default(brain_config_t *c) {
     c->foe = FOE_PLAIN;
     c->half = 1.22f;
+    c->spin_dir = 1.0f;
     c->response_s = 0.0f;
     c->lost_s = 0.4f;
 }
@@ -143,14 +144,14 @@ static void look(brain_t *b, const brain_input_t *in) {
  * spin and hardly at all on how hard it arrived. Fitted to simulated matches. */
 #define SLIDE_DRAG 3.3f        /* m/s^2, tyres dragging sideways */
 #define BOUNCE_OUT 0.0021f     /* m/s off the wall per rpm */
-#define BOUNCE_ALONG 0.0009f   /* m/s along it per rpm, against the spin */
+#define BOUNCE_ALONG 0.0009f   /* m/s along it per rpm; which way depends on the spin */
 #define BOUNCE_KEEPS 0.6f      /* of the speed along the wall */
 #define ROBOT_R 0.09f
 
 typedef struct { float x, y, vx, vy; } motion_t;
 
-/* Where a sliding robot is after `dt`. rpm 0 is one that isn't spinning, which
- * a wall just stops. */
+/* Where a sliding robot is after `dt`. rpm is + counter-clockwise from above; 0 is
+ * one that isn't spinning, which a wall just stops. */
 static motion_t slide(const brain_track_t *t, float dt, float half, float rpm) {
     motion_t m = { t->x, t->y, t->vx, t->vy };
     const float step = 0.01f, edge = half - ROBOT_R;
@@ -164,14 +165,14 @@ static motion_t slide(const brain_track_t *t, float dt, float half, float rpm) {
         if (fabsf(m.x) > edge && m.x * m.vx > 0.0f) {
             float s = m.x > 0.0f ? 1.0f : -1.0f;
             m.x = s * edge;
-            m.vx = -s * BOUNCE_OUT * rpm;
+            m.vx = -s * BOUNCE_OUT * fabsf(rpm);
             m.vy = BOUNCE_KEEPS * m.vy - s * BOUNCE_ALONG * rpm;
             rpm *= 0.5f;
         }
         if (fabsf(m.y) > edge && m.y * m.vy > 0.0f) {
             float s = m.y > 0.0f ? 1.0f : -1.0f;
             m.y = s * edge;
-            m.vy = -s * BOUNCE_OUT * rpm;
+            m.vy = -s * BOUNCE_OUT * fabsf(rpm);
             m.vx = BOUNCE_KEEPS * m.vx + s * BOUNCE_ALONG * rpm;
             rpm *= 0.5f;
         }
@@ -326,7 +327,7 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
     /* Where both will be when the stick acts. */
     float am = me_age + b->cfg.response_s, af = foe_age + b->cfg.response_s;
     view_t v = { .rpm = b->spin * RPM };
-    motion_t me = slide(&b->me, am, b->cfg.half, v.rpm);
+    motion_t me = slide(&b->me, am, b->cfg.half, b->cfg.spin_dir * v.rpm);
     /* Theirs is driven, not sliding: only the walls change it. */
     float edge = b->cfg.half - ROBOT_R;
     v.x = me.x; v.y = me.y; v.vx = me.vx; v.vy = me.vy;
