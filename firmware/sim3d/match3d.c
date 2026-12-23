@@ -39,7 +39,7 @@ bool match3d_won(end_t e) {
 
 void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0,
-                             .tyre_mu = 1.0, .tread = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .wheel_inertia = 1.0,
+                             .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 3500.0,
                              .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
@@ -59,7 +59,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     world3d_t *w = &m->w;
     w->m->opt.timestep = c->step_s;
     world3d_contacts(w, c->contact_s, c->contact_damping);
-    if (c->wheel_inertia != 1.0) world3d_wheel_inertia(w, c->wheel_inertia);
+    world3d_build(w, &c->build);
+    w->cfg.attack_throttle_max = (float)c->throttle;
     w->battery_limit_a = (float)c->battery_a;
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
     w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
@@ -67,7 +68,6 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = foes[c->opponent].full;
     w->weapon_torque = foes[c->opponent].torque;
-    for (int k = 0; k < 2; k++) w->m->pair_solref[mjNREF * k] /= sqrt(c->tread);
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
 
     world3d_place_foe(w, START_X, 0.0, 3.14159265, 0.0, 0.0);
@@ -353,7 +353,7 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     world3d_tick(w, in->stick_x, in->stick_y, in->trim);
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));
-    m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - 0.021);
+    m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - w->wheel_r);
     if (m->end) return;
     count_flips(m);
     score_hits(m);

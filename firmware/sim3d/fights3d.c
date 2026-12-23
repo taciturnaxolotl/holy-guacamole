@@ -5,10 +5,12 @@
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
  * sim/pilot.c), seed, strength, flat (rpm), mu, tread, camera (0 or 1), step (s),
- * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
- * default), amps (per motor),
+ * head_start (s), contact (s), damping, stun (s/J), amps (per motor), throttle
+ * (when attacking),
  * steer (stop steering past this wheelspin, 0 = never), hold and hold_until (no
  * steering until spun up), beginner (0 or 1: a clumsy person),
+ * how the melty is made, times the real one (build3d_t): wheels (inertia), wheel_r,
+ * wheel_out, kv, motor, rim, tilt, size, tooth, tread, and feet (0 or 1),
  * play_out (0 or 1: count out a broken robot), and any of the
  * all-in-one driver's in brain/brain.h.
  * Run it from firmware/, or set FOES_DIR.
@@ -46,13 +48,23 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("seed") && x >= 0) c->seed = (unsigned)x;
     else if (IS("strength") && x >= 0) c->strength = x;
     else if (IS("mu") && x > 0) c->tyre_mu = x;
-    else if (IS("tread") && x > 0) c->tread = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
     else if (IS("head_start") && x >= 0) c->head_start_s = x;
     else if (IS("contact") && x > 0) c->contact_s = x;
     else if (IS("damping") && x > 0) c->contact_damping = x;
     else if (IS("stun") && x >= 0) c->stun_s_per_j = x;
-    else if (IS("wheels") && x > 0) c->wheel_inertia = x;
+    else if (IS("throttle") && x > 0 && x <= 1) c->throttle = x;
+    else if (IS("wheels") && x > 0) c->build.wheel_inertia = x;
+    else if (IS("wheel_r") && x > 0) c->build.wheel_r = x;
+    else if (IS("wheel_out") && x > 0) c->build.wheel_out = x;
+    else if (IS("kv") && x > 0) c->build.kv = x;
+    else if (IS("motor") && x > 0) c->build.motor_size = x;
+    else if (IS("rim") && x > 0) c->build.rim = x;
+    else if (IS("tilt") && x > 0) c->build.tilt = x;
+    else if (IS("size") && x > 0) c->build.size = x;
+    else if (IS("tooth") && x > 0) c->build.tooth = x;
+    else if (IS("tread") && x > 0) c->build.tread = x;
+    else if (IS("feet")) c->build.feet = x != 0;
     else if (IS("amps") && x > 0) c->battery_a = x;
     else if (IS("steer") && x >= 0) c->steer_slip_max = x;
     else if (IS("flat") && x >= 0) c->steer_flat_rpm = x;

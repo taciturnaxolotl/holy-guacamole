@@ -40,6 +40,10 @@
       <geom name="ring" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
       <geom name="tooth_n" conaffinity="3" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
       <geom name="tooth_s" conaffinity="3" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <!-- Low-friction feet front and back, half a millimetre up. Not on the real
+           robot, so world3d.c switches them off unless world3d_build() asks for them. -->
+      <geom name="foot_n" class="skid" type="sphere" pos="0  0.055 -0.0155" size="0.005"/>
+      <geom name="foot_s" class="skid" type="sphere" pos="0 -0.055 -0.0155" size="0.005"/>
       <!-- Where the three IMUs sit; world3d.c moves them to imu_geom's places. -->
       <site name="imu_a"/><site name="imu_b"/><site name="imu_c"/>
       <!-- Forward throttle spins the robot counter-clockwise. -->

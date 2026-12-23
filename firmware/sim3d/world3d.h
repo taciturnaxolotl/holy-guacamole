@@ -15,6 +15,23 @@
 
 #define TICK_S 0.0005
 
+/* What the melty is made like, for asking what a better one would be. Times the
+ * real robot's, except where it says. It always weighs 454 g. */
+typedef struct {
+    double wheel_inertia;  /* of a wheel with its rotor */
+    double wheel_r;
+    double wheel_out;      /* how far out the wheels sit */
+    double kv;             /* same size of motor, wound differently */
+    double motor_size;     /* torque per amp of heat: resistance divided by this */
+    double rim;            /* spin inertia: weight moved out to the rim */
+    double tilt;           /* inertia against tipping */
+    double size;           /* of the frame, ring and wheel spacing */
+    double tooth;          /* how far the teeth stick out */
+    double tread;          /* vertical stiffness */
+    bool   feet;           /* low-friction feet front and back */
+} build3d_t;
+extern const build3d_t build3d_default;
+
 typedef struct {
     mjModel *m;
     mjData *d;
@@ -31,6 +48,8 @@ typedef struct {
     float shown_prev;
 
     float battery_limit_a, phase_limit_a;   /* each motor's */
+    float motor_k, motor_r;                 /* V per rad/s, and N m per A; ohm */
+    double wheel_r, wheel_out;
 
     double tyre_mu;
     int melty_body, foe_body;
@@ -62,10 +81,10 @@ void world3d_reset(world3d_t *w);
 void world3d_open_floor(world3d_t *w);
 
 /* Change the model after loading: how long hard contacts take (s) and how much
- * they damp (1 = no bounce), and the wheels' and rotors' inertia, times the
- * default. */
+ * they damp (1 = no bounce). */
 void world3d_contacts(world3d_t *w, double time_s, double damping);
-void world3d_wheel_inertia(world3d_t *w, double times);
+/* Make the melty some other way. Call once, before the match. */
+void world3d_build(world3d_t *w, const build3d_t *b);
 
 /* Place the melty at (x, y) spinning at `rpm`, turned to `heading`, upside down
  * or not. */

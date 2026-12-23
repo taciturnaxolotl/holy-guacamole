@@ -35,11 +35,11 @@ typedef struct {
     int   tactic;             /* index into tactics[] */
     double strength;          /* of every part, times the default; 0 = nothing breaks */
     double tyre_mu;
-    double tread;             /* vertical tread stiffness, times the default */
     double head_start_s;      /* the opponent waits while we spin up in place */
     double contact_s, contact_damping;   /* hard contacts: see world3d_contacts() */
     double stun_s_per_j;      /* the opponent stops driving this long after a hit */
-    double wheel_inertia;     /* times the default */
+    build3d_t build;          /* what the melty is made like */
+    double throttle;          /* attack_throttle_max */
     double battery_a;         /* each motor's current limit */
     double steer_slip_max;    /* no steering past this wheelspin; 0 = always steer */
     double steer_flat_rpm;    /* full steering only from this spin up; 0 = always */

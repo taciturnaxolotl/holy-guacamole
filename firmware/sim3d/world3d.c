@@ -49,6 +49,15 @@ static void set_walls(mjModel *m, int solid) {
     }
 }
 
+static const char *const foot[] = { "foot_n", "foot_s" };
+
+static void set_feet(mjModel *m, bool on) {
+    for (int k = 0; k < 2; k++) {
+        int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
+        m->geom_contype[g] = m->geom_conaffinity[g] = on;
+    }
+}
+
 bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     char err[500] = "";
     *w = (world3d_t){0};
@@ -89,6 +98,10 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->accel_gain = 1.0f;
     w->battery_limit_a = BATTERY_LIMIT_A;
     w->phase_limit_a = PHASE_LIMIT_A;
+    w->motor_k = MOTOR_K;
+    w->motor_r = MOTOR_R;
+    w->wheel_r = WHEEL_R;
+    w->wheel_out = WHEEL_OFFSET;
     w->wheel_v[0] = m->jnt_dofadr[joint(m, "wheel_a")];
     w->wheel_v[1] = m->jnt_dofadr[joint(m, "wheel_b")];
 
@@ -96,6 +109,7 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->foe_wheel_v[1] = m->jnt_dofadr[joint(m, "foe_wr")];
     m->opt.enableflags |= mjENBL_ENERGY;
 
+    set_feet(m, false);
     app_config_default(&w->cfg);
     w->cfg.drift_phase = DRIFT_PHASE;
     w->cfg.slip_margin = 0.18f;
@@ -113,10 +127,55 @@ void world3d_contacts(world3d_t *w, double time_s, double damping) {
     }
 }
 
-void world3d_wheel_inertia(world3d_t *w, double times) {
-    for (int k = 0; k < 2; k++)
-        w->m->body_inertia[3 * w->m->geom_bodyid[w->tyre_geom[k]]] *= times;
-    mj_setConst(w->m, w->d);
+const build3d_t build3d_default = { .wheel_inertia = 1, .wheel_r = 1, .wheel_out = 1, .kv = 1,
+                                    .motor_size = 1, .rim = 1, .tilt = 1, .size = 1,
+                                    .tooth = 1, .tread = 1 };
+
+void world3d_build(world3d_t *w, const build3d_t *b) {
+    mjModel *m = w->m;
+    set_feet(m, true);              /* or MuJoCo will not take the new numbers */
+    double out = b->wheel_out * b->size;
+    w->wheel_r *= b->wheel_r;
+    w->wheel_out *= out;
+    w->motor_k /= (float)b->kv;
+    w->motor_r /= (float)(b->kv * b->kv * b->motor_size);
+    /* The firmware's own idea of the gearing and of the spin at full throttle. */
+    double gearing = out / b->wheel_r;
+    w->cfg.wheel_per_body *= (float)gearing;
+    w->cfg.omega_free *= (float)(b->kv / gearing);
+
+    mjtNum *I = m->body_inertia + 3 * w->melty_body;
+    I[0] *= b->tilt * b->size * b->size;
+    I[1] *= b->tilt * b->size * b->size;
+    I[2] *= b->rim * b->size * b->size;
+    for (int k = 0; k < 2; k++) {
+        int g = w->tyre_geom[k], body = m->geom_bodyid[g];
+        m->body_inertia[3 * body] *= b->wheel_inertia;
+        m->geom_size[3 * g] *= b->wheel_r;
+        m->geom_rbound[g] *= b->wheel_r;
+        m->body_pos[3 * body] *= out;
+        m->pair_solref[mjNREF * k] /= sqrt(b->tread);
+    }
+    int frame = mj_name2id(m, mjOBJ_GEOM, "frame"), ring = mj_name2id(m, mjOBJ_GEOM, "ring");
+    m->geom_size[3 * frame] *= b->size;
+    m->geom_size[3 * ring] *= b->size;
+    m->geom_rbound[frame] *= b->size;
+    m->geom_rbound[ring] *= b->size;
+    static const char *const tooth[] = { "tooth_n", "tooth_s" };
+    for (int k = 0; k < 2; k++) {
+        int g = mj_name2id(m, mjOBJ_GEOM, tooth[k]);
+        double tip = 0.078 * b->size + 0.012 * b->tooth, root = 0.074 * b->size;
+        m->geom_pos[3 * g + 1] = (k ? -0.5 : 0.5) * (tip + root);
+        m->geom_size[3 * g + 1] = 0.5 * (tip - root);
+        m->geom_rbound[g] = mju_norm3(m->geom_size + 3 * g);
+    }
+    for (int k = 0; k < 2; k++) {
+        int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
+        m->geom_pos[3 * g + 1] *= b->size;
+        m->geom_pos[3 * g + 2] = 0.0055 - w->wheel_r;
+    }
+    mj_setConst(m, w->d);
+    set_feet(m, b->feet);
     world3d_reset(w);
 }
 
@@ -164,14 +223,14 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
                    bool inverted) {
     mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
     double spin = rpm / 9.549297, c = cos(0.5 * heading), s = sin(0.5 * heading);
-    q[0] = x;  q[1] = y;  q[2] = 0.0211;
+    q[0] = x;  q[1] = y;  q[2] = w->wheel_r + 0.0001;
     /* Turned over about its wheel axle first. */
     q[3] = inverted ? 0 : c;  q[4] = inverted ? c : 0;
     q[5] = inverted ? s : 0;  q[6] = inverted ? 0 : s;
     mju_zero(v, 6);
     /* The angular part is in the body's own frame. */
     v[5] = inverted ? -spin : spin;
-    w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * WHEEL_OFFSET / WHEEL_R;
+    w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * w->wheel_out / w->wheel_r;
     ekf_init(&w->ekf, (float)v[5]);
     mj_forward(w->m, w->d);
 }
@@ -268,10 +327,10 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
         w->duty[i] += (duty - w->duty[i]) * dt / (ESC_TAU_S + dt);
         float amps = 0.0f;
         if (w->duty[i] >= 0.001f && !w->motor_dead[i]) {
-            amps = (w->duty[i] * w->volts - MOTOR_K * (float)w->d->qvel[w->wheel_v[i]]) / MOTOR_R;
+            amps = (w->duty[i] * w->volts - w->motor_k * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
-        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] = MOTOR_K * amps;
+        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] = w->motor_k * amps;
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
@@ -384,7 +443,7 @@ static bool all_clear(const world3d_t *w) {
     return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
            fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < 1.10 &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
-           q[2] < 0.03;
+           q[2] < w->wheel_r + 0.009;
 }
 
 float world3d_trim(const world3d_t *w) {
