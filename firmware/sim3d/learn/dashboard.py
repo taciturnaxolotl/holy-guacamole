@@ -3,8 +3,10 @@
 
     python3 sim3d/learn/dashboard.py runs/a      # then open http://localhost:8008
 
-Run from firmware/, beside train.py or after it. It only reads the run's folder. It
-plays its own matches, on two cores at low priority, and only while a page is watching.
+Run from firmware/, beside train.py or after it. It plays its own matches at low
+priority: on --players cores for a page that is watching, and on one core for as long
+as the run goes on, to fill the graphs by opponent. Those it keeps in study.pkl and
+study.json, in the run's folder; it changes nothing else there.
 """
 
 import argparse
@@ -45,9 +47,74 @@ def bodies(name):
     return {"bodies": int(m.nbody), "melty": int(m.body("melty").id), "foe": int(m.body("foe").id), "geoms": out}
 
 
-def performer(build, actor, robot, want, stage):
-    """Play the matches the page asks for."""
-    os.nice(10)
+class Study:
+    """What the matches add up to: wins by opponent, where the damage is done, and
+    what the network changes, by where it is around the opponent."""
+    ARENA, AROUND, HALF, REACH = 10, 9, 1.22, 0.9     # cells across, metres each way
+    KEEP = 0.997                                      # the maps forget older networks
+
+    def __init__(self, folder, names):
+        self.folder, self.names, self.saved = folder, names, time.time()
+        self.wins = []                                # moments (-1 the rules), opponent, won
+        self.maps = np.zeros((2, self.ARENA, self.ARENA))
+        self.steer = np.zeros((5, self.AROUND, self.AROUND))
+        if (folder / "study.pkl").exists():
+            self.wins, self.maps, self.steer = pickle.loads((folder / "study.pkl").read_bytes())
+
+    @classmethod
+    def look(cls, obs, act, film, nbody, melty):
+        """One match's share of the maps."""
+        maps, steer = np.zeros((2, cls.ARENA, cls.ARENA)), np.zeros((5, cls.AROUND, cls.AROUND))
+        at = ((film[:, 7 * melty:7 * melty + 2] / cls.HALF + 1) / 2 * cls.ARENA).astype(int).clip(0, cls.ARENA - 1)
+        for k, wear in enumerate((film[:, -1], film[:, -2])):           # done, then taken
+            np.add.at(maps[k], (at[1:, 1], at[1:, 0]), np.diff(wear).clip(0))
+        o = obs[:-1]
+        seen = np.hypot(o[:, 5], o[:, 6]) > 0.5                         # knows which way they face
+        o, act = o[seen], act[seen]
+        turn = np.pi / 2 - np.arctan2(o[:, 6], o[:, 5])                 # them in the middle, facing up
+        ux, uy = np.cos(turn), np.sin(turn)
+        cell = ((np.stack([o[:, 0] * uy, o[:, 0] * ux], 1) / cls.REACH + 1) / 2 * cls.AROUND)
+        near = ((cell >= 0) & (cell < cls.AROUND)).all(1)
+        # Towards them is -u, and to their left as we see it is u turned back a quarter.
+        turned = lambda a, b: (-a * ux + b * uy, -a * uy - b * ux)
+        rules, both = o[:, 17:19], o[:, 17:19] + act[:, :2]
+        both = both / np.maximum(1, np.hypot(*both.T))[:, None]
+        for k, v in enumerate((np.ones(len(o)), *turned(*rules.T), *turned(*both.T))):
+            np.add.at(steer[k], tuple(cell[near].astype(int).T), v[near])
+        return maps, steer
+
+    def add(self, moments, name, won, maps, steer):
+        self.wins.append((-1 if moments is None else moments, self.names.index(name), won))
+        if maps is not None:
+            self.maps, self.steer = self.KEEP * self.maps + maps, self.KEEP * self.steer + steer
+        if time.time() - self.saved > 30:
+            self.save()
+
+    def save(self):
+        self.saved = time.time()
+        for name, data in (("study.pkl", pickle.dumps((self.wins, self.maps, self.steer))),
+                           ("study.json", json.dumps(self.sum()).encode())):
+            tmp = self.folder / (name + ".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, self.folder / name)
+
+    def sum(self):
+        """Small enough for the page."""
+        far = max((w[0] for w in self.wins), default=0)
+        wide = next(w for w in (k * 10 ** e for e in range(4, 12) for k in (1, 2, 5)) if far / w < 12)
+        cols = int(far // wide) + 1 if far > 0 else 0
+        count = np.zeros((cols + 1, len(self.names), 2), int)           # the rules, then stretches of the run
+        for moments, foe, won in self.wins:
+            count[0 if moments < 0 else 1 + int(moments // wide), foe] += (1, won)
+        n = np.maximum(self.steer[0], 1e-9)
+        return {"foes": self.names, "wide": wide, "count": count.tolist(),
+                "done": self.maps[0].round(3).tolist(), "taken": self.maps[1].round(3).tolist(), "half": self.HALF,
+                "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
+
+
+def performer(build, actor, robot, want, stage, always):
+    """Play the matches the page asks for and, if `always`, others for the graphs."""
+    os.nice(15)
     lib = train.library(build)
     lib.env_film.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int]
     foes, rng = train.opponents(lib), np.random.default_rng()
@@ -56,10 +123,15 @@ def performer(build, actor, robot, want, stage):
     parent = os.getppid()
     act, stamp, moments = train.rules, None, None
     while os.getppid() == parent:
+        study = always and running(actor.parent)
         try:
-            name = want.get(timeout=1.0)
+            name = want.get(timeout=0.01 if study else 1.0)
+            asked = True
         except queue.Empty:
-            continue
+            if not study:
+                continue
+            name, asked = str(rng.choice(list(foes))), False
+        plain = not asked and rng.random() < 0.25       # the rules, to compare with
         if actor.exists() and actor.stat().st_mtime != stamp:
             stamp, act = actor.stat().st_mtime, train.best(pickle.loads(actor.read_bytes()))
             rows = train.numbers(actor.parent)["rows"]
@@ -67,12 +139,17 @@ def performer(build, actor, robot, want, stage):
         info = {"ok": False}
         while not info["ok"]:
             lib.env_film(film.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), most)
-            _, info = train.play(lib, act, foes[name], int(rng.integers(train.TEST_SEED, 2 * train.TEST_SEED)),
+            ep, info = train.play(lib, train.rules if plain else act, foes[name], int(rng.integers(train.TEST_SEED, 2 * train.TEST_SEED)),
                                  robot=robot)
         n, row = lib.env_filmed(), lib.env_film_row()
         head = {"foe": name, "won": info["won"], "seconds": info["s"], "dealt": info["dealt"], "taken": info["taken"],
                 "row": row, "fps": FPS, "moments": moments, "network": stamp is not None}
-        stage.put((name, json.dumps(head).encode(), film[:n * row].tobytes()))
+        frames, seen = film[:n * row].reshape(n, row), (None, None)
+        by_rules = plain or stamp is None
+        if not by_rules:
+            seen = Study.look(ep["o"], ep["a"], frames, (row - 7) // 7, 1)
+        note = (None if by_rules else moments or 0, name, info["won"], *seen)
+        stage.put((name, json.dumps(head).encode(), frames.tobytes(), note) if asked else (None, None, None, note))
 
 
 def main():
@@ -90,14 +167,17 @@ def main():
 
     ctx = mp.get_context("spawn")
     want, stage = ctx.Queue(), ctx.Queue()
-    for _ in range(args.players):
+    for k in range(args.players):
         ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat),
-                                                         want, stage)).start()
-    ready, asked, lock = {}, set(), threading.Lock()
+                                                         want, stage, k == 0)).start()
+    ready, asked, lock, study = {}, set(), threading.Lock(), Study(folder, names)
 
     def collect():
         while True:
-            name, head, frames = stage.get()
+            name, head, frames, note = stage.get()
+            study.add(*note)
+            if name is None:
+                continue
             with lock:
                 ready[name] = (head, frames)
                 asked.discard(name)

@@ -370,7 +370,9 @@ def numbers(folder):
             return []
         rows = [{k: float(v) for k, v in r.items() if v and v != "nan"} for r in csv.DictReader(open(folder / name))]
         return sorted(rows, key=lambda r: r["moments"])
-    return {"rows": table("log.csv"), "tests": table("tests.csv")}
+    study = folder / "study.json"           # from dashboard.py
+    return {"rows": table("log.csv"), "tests": table("tests.csv"),
+            "study": json.loads(study.read_text()) if study.exists() else None}
 
 
 def graphs(folder, live=False):

@@ -77,7 +77,12 @@ Then open http://localhost:8008: one live match against each opponent, driven by
 newest saved network, above the run's graphs. Click a match to make it bigger. White
 arrows are where the rules steer, orange with the network's correction. These are
 extra matches, without the noise that practice ones have, and don't change the run.
-They use two cores at low priority, and none when no page is open.
+
+They also fill three graphs: wins by opponent as the run goes on, what the network
+adds to the steering from each place around the opponent, and where the damage is
+done. For those, one core at low priority keeps playing for as long as the run goes
+on, a quarter of the time with the rules alone to compare with. A second one plays
+only while a page is open.
 
 While a run is going, build into another folder (`-B build-watch`, then `--build
 build-watch`): replacing the library it has loaded could crash it.
