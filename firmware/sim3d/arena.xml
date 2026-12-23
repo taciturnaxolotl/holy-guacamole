@@ -60,9 +60,10 @@
     </body>
   </worldbody>
   <contact>
-    <!-- The floor only holds the tyres up; world3d.c adds their grip. -->
-    <pair geom1="floor" geom2="tyre_a" condim="1" solref="0.003 0.7"/>
-    <pair geom1="floor" geom2="tyre_b" condim="1" solref="0.003 0.7"/>
+    <!-- world3d.c holds the tyres up, as springs, and adds their grip. These act only
+         once the tread is squashed flat onto the hub. -->
+    <pair geom1="floor" geom2="tyre_a" condim="1" solref="0.001 0.7" margin="-0.0022"/>
+    <pair geom1="floor" geom2="tyre_b" condim="1" solref="0.001 0.7" margin="-0.0022"/>
     <exclude body1="melty" body2="wheel_a"/>
     <exclude body1="melty" body2="wheel_b"/>
   </contact>

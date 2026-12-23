@@ -20,10 +20,13 @@
 #define BATTERY_R 0.08f
 #define TYRE_STIFFNESS 25.0                         /* per unit slip */
 #define SLIP_SPEED_FLOOR 0.5                        /* m/s */
+#define TREAD_K 40e3                                /* N/m each: 2.5 mm of 40A rubber, roughly */
+#define TREAD_C 14.0                                /* N s/m: loses about a seventh, as soft urethane does */
+#define TREAD_POINTS 8
 #define WHEEL_R 0.021
 #define WHEEL_OFFSET 0.05745
 
-#define DRIFT_PHASE -0.15f                          /* sends it where the stick points, here */
+#define DRIFT_PHASE 0.7f                          /* sends it where the stick points, here */
 
 #define MAX_ROWS 800                                /* njmax in arena.xml */
 #define FAR_M 0.24                                  /* apart: nothing hard can touch */
@@ -74,6 +77,8 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
         pos[1] = (mjtNum)(imu_geom[i].radius_m * sinf(imu_geom[i].angle_rad));
     }
     w->tyre_mu = tyre_mu;
+    w->tread_k = TREAD_K;
+    w->tread_c = TREAD_C;
     w->tyre_geom[0] = mj_name2id(m, mjOBJ_GEOM, "tyre_a");
     w->tyre_geom[1] = mj_name2id(m, mjOBJ_GEOM, "tyre_b");
     w->floor_geom = mj_name2id(m, mjOBJ_GEOM, "floor");
@@ -155,8 +160,9 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
         m->geom_size[3 * g] *= b->wheel_r;
         m->geom_rbound[g] *= b->wheel_r;
         m->body_pos[3 * body] *= out;
-        m->pair_solref[mjNREF * k] /= sqrt(b->tread);
     }
+    w->tread_k *= b->tread;
+    w->tread_c *= sqrt(b->tread);
     int frame = mj_name2id(m, mjOBJ_GEOM, "frame"), ring = mj_name2id(m, mjOBJ_GEOM, "ring");
     m->geom_size[3 * frame] *= b->size;
     m->geom_size[3 * ring] *= b->size;
@@ -348,32 +354,50 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
     w->volts = BATTERY_V - total * BATTERY_R;
 }
 
-/* Grip where the tyres touch the floor. A rolling tyre creeps: its force grows
- * with slip and levels off at mu times the load. Plain sliding friction, which
- * is all a contact solver has, would drag the robot to a near halt, because its
+/* The tyres on the floor. The tread is a spring, squashed a little by the robot's
+ * weight, so it stays down while steering rocks the robot. A contact solver only
+ * holds things apart, which let the tyres skip: they carried nothing two thirds of
+ * the time. It is felt at points across the width, as the outer edge has further to
+ * go when the robot turns on the spot.
+ * A rolling tyre creeps: its grip grows with slip and levels off at mu times the
+ * load. Plain sliding friction would drag the robot to a near halt, because its
  * wheels are pulled sideways twice a turn. Same law as sim/plant.c. */
-static void tyre_grip(world3d_t *w) {
+static void tyres(world3d_t *w) {
     const mjModel *m = w->m;
     mjData *d = w->d;
+    /* A force held through a long RK4 step lags by half of it, which would feed
+     * the bounce. The other integrator does not mind. */
+    double ahead = m->opt.integrator == mjINT_RK4 ? 0.5 * m->opt.timestep : 0.0;
     mju_zero(d->qfrc_applied, m->nv);
-    for (int i = 0; i < d->ncon; i++) {
-        const mjContact *c = d->contact + i;
-        int tyre = tyre_on_floor(w, c);
-        if (tyre < 0) continue;
-        mjtNum press[6], v[6], arm[3], turn[3], slip[3], force[3];
-        mj_contactForce(m, d, i, press);
-        if (press[0] <= 0.0) continue;
-        int body = m->geom_bodyid[w->tyre_geom[tyre]];
+    for (int k = 0; k < 2; k++) {
+        int g = w->tyre_geom[k], body = m->geom_bodyid[g];
+        const mjtNum *R = d->geom_xmat + 9 * g, *hub = d->geom_xpos + 3 * g;
+        double r = m->geom_size[3 * g], half = m->geom_size[3 * g + 1];
+        mjtNum axle[3] = { R[2], R[5], R[8] }, down[3], v[6];
+        for (int i = 0; i < 3; i++) down[i] = axle[2] * axle[i] - (i == 2);
+        double flat = mju_norm3(down);
+        if (flat < 1e-6 || hub[2] > r + half) continue;        /* lying on its side, or up */
         mj_objectVelocity(m, d, mjOBJ_XBODY, body, v, 0);
-        mju_sub3(arm, c->pos, d->xpos + 3 * body);
-        mju_cross(turn, v, arm);                /* the rim's speed about the hub */
-        mju_add3(slip, v + 3, turn);
-        slip[2] = 0.0;
-        double s = mju_norm3(slip);
-        double roll = fmax(fmax(hypot(turn[0], turn[1]), hypot(v[3], v[4])), SLIP_SPEED_FLOOR);
-        double q = TYRE_STIFFNESS / roll;
-        mju_scl3(force, slip, -w->tyre_mu * press[0] * q / sqrt(1.0 + q * q * s * s));
-        mj_applyFT(m, d, force, NULL, c->pos, body, d->qfrc_applied);
+        for (int i = 0; i < TREAD_POINTS; i++) {
+            double across = half * ((2 * i + 1.0) / TREAD_POINTS - 1.0);
+            mjtNum arm[3], turn[3], slip[3], force[3], at[3];
+            for (int n = 0; n < 3; n++) arm[n] = across * axle[n] + r / flat * down[n];
+            mju_add3(at, hub, arm);
+            mju_cross(turn, v, arm);             /* the rim's speed about the hub */
+            mju_add3(slip, v + 3, turn);
+            double sinking = -slip[2], deep = -at[2] + ahead * sinking;
+            if (at[2] >= 0.0) continue;
+            double press = (w->tread_k * deep + w->tread_c * sinking) / TREAD_POINTS;
+            if (press <= 0.0) continue;          /* rubber does not pull */
+            slip[2] = 0.0;
+            double s = mju_norm3(slip);
+            double roll = fmax(fmax(hypot(turn[0], turn[1]), hypot(v[3], v[4])), SLIP_SPEED_FLOOR);
+            double q = TYRE_STIFFNESS / roll;
+            mju_scl3(force, slip, -w->tyre_mu * press * q / sqrt(1.0 + q * q * s * s));
+            force[2] = press;
+            at[2] = 0.0;
+            mj_applyFT(m, d, force, NULL, at, body, d->qfrc_applied);
+        }
     }
 }
 
@@ -494,7 +518,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     mjtNum acc[IMU_COUNT_GEOM][3] = {{0}};
     for (int s = 0; s < substeps; s++) {
         drive_motors(w, &u, (float)m->opt.timestep);
-        tyre_grip(w);
+        tyres(w);
         mj_step(m, d);
         count_damage(w);
         for (int i = 0; i < IMU_COUNT_GEOM; i++)

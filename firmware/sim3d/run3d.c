@@ -227,8 +227,13 @@ static int check(void) {
     for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
     double drift = w.d->time / (1000 * TICK_S) - 1.0;
     expect("the world keeps the robot's time, share off", fabs(drift) < 1e-6, drift);
+    /* As the matches do. Without these, steering below about 3,000 rpm tips it
+     * onto its rim, which throws it into the air. */
+    w.cfg.steer_slip_max = 0.2f;
+    w.cfg.steer_flat_rpm = 3500.0f;
     double hop = hopping();
     expect("stays on the floor at full stick, share off it", hop < 0.05, hop);
+    w.cfg.steer_slip_max = w.cfg.steer_flat_rpm = 0.0f;
     double flown = flight_gain();
     expect("flying free adds no energy, J", flown < 0.05, flown);
     w.m->opt.timestep = step;
@@ -269,8 +274,10 @@ int main(int argc, char **argv) {
         wayup(argc > 2 ? atof(argv[2]) : 3500.0, argc > 3 && atoi(argv[3]),
               fights > 0 ? fights : 1);
     } else if (strcmp(cmd, "drive") == 0) {
-        if (argc > 5 && atof(argv[5]) > 0.0)
-            for (int k = 0; k < 2; k++) w.m->pair_solref[2 * k] /= sqrt(atof(argv[5]));
+        if (argc > 5 && atof(argv[5]) > 0.0) {
+            w.tread_k *= atof(argv[5]);
+            w.tread_c *= sqrt(atof(argv[5]));
+        }
         if (argc > 6) w.cfg.drift_phase = (float)atof(argv[6]);
         travel_t t = travel(argc > 2 ? atof(argv[2]) : 1.0, argc > 3 && atoi(argv[3]),
                             argc <= 4 || atoi(argv[4]));

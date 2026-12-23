@@ -52,6 +52,7 @@ typedef struct {
     double wheel_r, wheel_out;
 
     double tyre_mu;
+    double tread_k, tread_c;                /* N/m and N s/m, each tyre */
     int melty_body, foe_body;
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
     bool has_weapon;

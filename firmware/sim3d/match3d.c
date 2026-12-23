@@ -187,6 +187,14 @@ static double apart(const mjtNum *a, const double *b) {
                 (a[2] - b[2]) * (a[2] - b[2]));
 }
 
+/* 0 to 1, unrelated from one match, part or judge to the next. */
+static double luck(unsigned seed, int what) {
+    uint64_t x = ((uint64_t)seed << 32 | (unsigned)what) + 0x9e3779b97f4a7c15u;
+    x = (x ^ x >> 30) * 0xbf58476d1ce4e5b9u;
+    x = (x ^ x >> 27) * 0x94d049bb133111ebu;
+    return (double)((x ^ x >> 31) >> 11) * 0x1p-53;
+}
+
 /* Blows wear out the part they land on, and shake the electronics. */
 static void wear_parts(match3d_t *m) {
     world3d_t *w = &m->w;
@@ -205,7 +213,7 @@ static void wear_parts(match3d_t *m) {
         }
         for (int k = 0; k < PART_COUNT; k++) {
             /* No two parts are equally strong: 0.75 to 1.25 times as given. */
-            double strength = m->cfg.strength * (0.75 + 0.5 * fmod((m->cfg.seed + 3) * 0.618 * (k + 1), 1.0));
+            double strength = m->cfg.strength * (0.75 + 0.5 * luck(m->cfg.seed, k));
             double past = m->blow[k] - parts[k].shrug * strength;
             if (strength > 0.0 && past > 0.0)
                 m->wear[k] = fmin(1.0, m->wear[k] + past / (parts[k].life * strength));
@@ -271,7 +279,7 @@ static void judge(match3d_t *m) {
     double chase = (m->chase_us + 1.0) / (m->chase_us + m->chase_them + 2.0);
     double hold = (m->hold_us + 2.0) / (m->hold_us + m->hold_them + 4.0);
     for (int i = 0; i < JUDGES; i++) {
-        double swing = fmod((m->cfg.seed + 1) * 0.618 * (i + 1), 1.0) - 0.5;
+        double swing = luck(m->cfg.seed, PART_COUNT + i) - 0.5;
         m->cards[i] = (card_t){ split(chase, 5, 0.6 * swing), split(hold, 6, -0.8 * swing),
                                 split(damage, 6, 0.6 * swing) };
     }
