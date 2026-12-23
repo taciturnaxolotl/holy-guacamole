@@ -13,7 +13,7 @@
 #define MATCH3D_S 120.0
 #define BIG_HIT3D_J 1.0       /* smaller hits do no damage */
 #define HIT3D_GAP_S 0.15      /* contacts closer together are one hit */
-#define BLOW_GAP_S 0.003      /* and closer than this, one blow of it */
+#define BLOW_GAP_S 0.0015     /* and closer than this, one blow of it: a fast bar is back in 2.7 ms */
 #define COUNT_OUT_S 10.0
 #define PIN3D_S 5.0           /* a referee parts them after this */
 

@@ -9,7 +9,7 @@
     <body name="foe" pos="0.8 0 0.0287">
       <freejoint name="foe"/>
       <inertial pos="0.008 0 0" mass="0.365" diaginertia="5.5e-4 5.5e-4 1.05e-3"/>
-      <geom name="foe_box" type="box" pos="-0.0178 0 -0.0017" size="0.052 0.058 0.0145" euler="0 0.089 0"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.0178 0 -0.0017" size="0.052 0.058 0.0145" euler="0 0.089 0"/>
       <geom name="foe_fork_l" type="box" pos="0.05 0.018 0" size="0.012 0.003 0.012"/>
       <geom name="foe_fork_r" type="box" pos="0.05 -0.018 0" size="0.012 0.003 0.012"/>
       <geom name="foe_wedge_l" class="skid" type="box" pos="0.0513 0.052 -0.0092" size="0.0232 0.0305 0.0015" euler="0 0.9 0"/>

@@ -6,7 +6,7 @@
     <body name="foe" pos="0.8 0 0.0201">
       <freejoint name="foe"/>
       <inertial pos="-0.012 0 0" mass="0.31" diaginertia="5e-4 6e-4 1e-3"/>
-      <geom name="foe_box" type="box" pos="-0.0225 0 0" size="0.0375 0.05 0.015"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.0225 0 0" size="0.0375 0.05 0.015"/>
       <geom name="foe_arm" type="box" pos="0.03 0 -0.0095" size="0.03 0.012 0.0035"/>
       <geom name="foe_arm_top" type="box" pos="0.03 0 0.0095" size="0.03 0.012 0.0035"/>
       <geom name="foe_skid" class="skid" type="sphere" pos="0.04 0 -0.0135" size="0.006"/>

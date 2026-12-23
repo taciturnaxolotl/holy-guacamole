@@ -37,6 +37,12 @@ void mju_add3(mjtNum r[3], const mjtNum a[3], const mjtNum b[3]) { for (int i = 
 void mju_scl3(mjtNum r[3], const mjtNum v[3], mjtNum s) { for (int i = 0; i < 3; i++) r[i] = v[i] * s; }
 mjtNum mju_norm3(const mjtNum v[3]) { return sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 mjtNum mju_clip(mjtNum x, mjtNum lo, mjtNum hi) { return x < lo ? lo : x > hi ? hi : x; }
+mjtNum mju_dot(const mjtNum *a, const mjtNum *b, int n) {
+    mjtNum sum = 0;
+    while (n--) sum += *a++ * *b++;
+    return sum;
+}
+void mju_addToScl(mjtNum *r, const mjtNum *v, mjtNum s, int n) { while (n--) *r++ += *v++ * s; }
 void mju_cross(mjtNum r[3], const mjtNum a[3], const mjtNum b[3]) {
     r[0] = a[1] * b[2] - a[2] * b[1];
     r[1] = a[2] * b[0] - a[0] * b[2];
@@ -101,6 +107,20 @@ void mj_applyFT(const mjModel *m, mjData *d, const mjtNum force[3], const mjtNum
         mju_cross(turn, axis, arm);
         for (int k = 0; k < 3; k++) qfrc[i] += force[k] * (axis[3 + k] + turn[k]);
     }
+}
+
+/* M is kept as L'DL, each row of L ending in its diagonal. */
+void mj_solveM(const mjModel *m, mjData *d, mjtNum *x, const mjtNum *y, int n) {
+    (void)n;                               /* always 1 here */
+    int nv = (int)m->nv;
+    mju_copy(x, y, nv);
+    for (int i = nv - 1; i >= 0; i--)
+        for (int k = m->M_rowadr[i], end = k + m->M_rownnz[i] - 1; k < end; k++)
+            x[m->M_colind[k]] -= d->qLD[k] * x[i];
+    for (int i = 0; i < nv; i++) x[i] *= d->qLDiagInv[i];
+    for (int i = 0; i < nv; i++)
+        for (int k = m->M_rowadr[i], end = k + m->M_rownnz[i] - 1; k < end; k++)
+            x[i] -= d->qLD[k] * x[m->M_colind[k]];
 }
 
 /* Small models keep the Jacobian dense. */

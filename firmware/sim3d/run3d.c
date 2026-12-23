@@ -208,6 +208,44 @@ static double kicked(double by) {
     return w.board[BOARD_MAIN].worst;
 }
 
+/* The Viper's bar let into the top of our nylon, deeper each time, and left to cut
+ * at a coarse step. Returns the largest gap between the cutting that was counted and
+ * the energy the robots lost, J. Negative if it cannot load. */
+static double cut_error(void) {
+    double worst = 0.0, cut = 0.0;
+    world3d_free(&w);
+    if (!world3d_init(&w, "sim3d/foes/viper_bar.xml", 1.0)) return -1.0;
+    w.weapon_full = 1152.0;
+    w.m->opt.timestep = 1e-4;
+    w.m->opt.disableflags |= mjDSBL_CONTACT;   /* only the cutting may take energy */
+    world3d_raise_weapon(&w, -0.004);
+    for (int n = 1; n <= 8; n++) {
+        world3d_reset(&w);
+        world3d_open_floor(&w);
+        w.power = false;
+        world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
+        world3d_place_foe(&w, 0.1665 - 0.005 * n, 0.0, 3.14159265, 1.0, 0.0);
+        w.d->qpos[w.weapon_q] = 1.2;
+        w.d->qpos[w.melty_q + 2] += 0.5;       /* clear of the floor and its springy tyres */
+        w.d->qpos[w.foe_q + 2] += 0.5;
+        double e[2];
+        for (int i = 0; i <= 40; i++) {
+            if (i == 0 || i == 40) {
+                mj_fwdPosition(w.m, w.d);
+                mj_energyPos(w.m, w.d);
+                mj_energyVel(w.m, w.d);
+                e[i / 40] = w.d->energy[0] + w.d->energy[1];
+            }
+            if (i < 40) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+        }
+        double counted = w.cut[0] + w.cut[1];
+        worst = fmax(worst, fabs(counted - (e[0] - e[1])));
+        cut += counted;
+    }
+    expect("the bar cuts our nylon, J", cut > 5.0, cut);
+    return worst;
+}
+
 /* Share of two seconds at full stick, from speed, spent off the floor. */
 static double hopping(bool inverted) {
     world3d_reset(&w);
@@ -280,6 +318,8 @@ static int check(void) {
     expect("and being turned back", back < 0.1 && !w.state.upside_down, back);
     double swung = kicked(4.0);
     expect("a 4 m/s kick swings the board at 3.4 to 4 m/s", swung > 3.4 && swung < 4.0, swung);
+    double cut = cut_error();
+    expect("cuts count for what the robots lose, J off", cut >= 0.0 && cut < 0.1, cut);
     return failed ? 1 : 0;
 }
 

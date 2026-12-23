@@ -304,13 +304,13 @@ Then film it from the side at full stick while it is still spinning up. If it
 tips, set `steer_flat_rpm` to 3500.
 
 **Damage by part.** Rebuilt on 2026-12-23, when both a fight's length and what broke
-looked wrong. Three things decide it now.
+looked wrong. Four things decide it now.
 
 *A hit's energy goes to the softer side.* Both robots feel the same force, so the one
 that gives way more takes more of the energy, whoever was moving. Each shape has a
 yield strength in its model (`user` in the XML), and its mounts add some give of their
-own. A steel tooth into a nylon box leaves the box 87%; a steel blade into our nylon
-shell leaves us 87%; tooth against titanium bar is about even. Before, the slower robot
+own. A steel drum against our nylon shell leaves us 87%; tooth against titanium
+bar is about even. Before, the slower robot
 took most of it even if it was struck on steel.
 
 *Parts bend, then break.* A hit is split into its separate blows, a few milliseconds
@@ -327,8 +327,24 @@ weapon runs at 65% speed and an opponent's wheel at half speed.
 | Their wheels | 5 J | 75 J |
 | Their weapon | 10 J | 180 J |
 | Our frame, struck on the steel ring | 12 J | 270 J |
-| Our frame, struck on bare nylon | each joule counts 2.5 times | |
+| Our frame, struck on bare nylon by something blunt | each joule counts 2.5 times | |
 | Their frame | 8 J | 210 J |
+
+*Steel slices into nylon.* A tooth does not bounce off nylon. It pushes through against
+40 MPa times the area it is cutting, and the sim remembers what is gone. One pass of the
+Viper bar 1.5 to 6 mm deep takes 2 to 20 J and moves us well under 1 m/s, where the rigid
+frame took about 50 J and moved us 5.7. A
+separate, much more detailed simulation of that hit gave 1.4 to 22 J and 0.05 to 0.5 m/s.
+Cuts wear a frame without any limit per blow, but slowly: ours takes 1,300 J of them and
+an opponent's 600 J. That is a guess that a robot can lose a twentieth of its nylon, at the
+5 mm³ per joule of the detailed simulation, and it decides the horizontal spinners: at
+270 J the Viper bar won 16 of 16, at 1,300 J it won 10.
+
+A push can stop a tooth within one step of the sim but not throw it back, and the energy
+counted is exactly what the robots lose; `run3d check` tests that. Before this, deep cuts
+counted for up to 1.6 times what the blade gave up, most of all at coarse time steps.
+
+Our frame's top and bottom edges are domed as in the CAD. That alone changed nothing.
 
 *Electronics are shaken to death.* Each robot's boards are weights on springs that
 swing when their robot is knocked, by the other robot, a wall, the floor or the roof.
@@ -349,7 +365,7 @@ makes one full swing at 2.3 times the shock limit fatal:
 7.2 is worked out for the XIAO, 21 mm long and soldered at its edges, 13 mm from the
 middle of a 1.6 mm board held 69 mm apart. A 28 mm ESC
 board works out at 17 to 23, swinging at 1,500 to 2,000 Hz, and the rest borrow its 22. The rates are estimates. So a kick from below is what
-our electronics mind, and a horizontal bar mostly breaks the frame instead.
+our electronics mind most.
 
 ![Share of fights that end within two minutes, real and simulated](damage-early.png)
 
@@ -358,32 +374,35 @@ our electronics mind, and a horizontal bar mostly breaks the frame instead.
 59 of 128 fights, 46%, were won by knockout or tap-out within two minutes. Those are 3 lb robots
 in three-minute fights, the nearest record found. The old model ended 97% of its matches by
 then, so the breaking points above were tripled. The chart has the six opponents run on both
-models; the seeds and the judging differ. New matches, seeds 9000 to 9015,
-`play_out=1`, 16 each, before `trade_rpm` was lowered:
+models; the seeds, judging and driver settings differ. New matches, seeds 9000 to 9015,
+`play_out=1`, 16 each:
 
 | Opponent | Wins | Ended early | Average | What broke on us |
 |---|---|---|---|---|
-| Drum | 14 | 6 | 110 s | electronics 2 |
-| Viper drum | 11 | 8 | 106 s | electronics 5 |
-| Vertical spinner | 12 | 13 | 86 s | electronics 4 |
-| Forked vertical | 11 | 14 | 69 s | electronics 4 |
-| Viper wedge | 14 | 3 | 118 s | electronics 1 |
-| Viper lifter | 12 | 4 | 118 s | electronics 3 |
-| Horizontal bar | 5 | 15 | 61 s | frame 8, electronics 3 |
-| Viper bar | 0 | 16 | 34 s | frame 15, electronics 1, a motor 1 |
-| Helix | 1 | 15 | 38 s | frame 14, motors 4, electronics 1 |
-| All | 80 of 144 | 94 (65%) | 82 s | |
+| Drum | 12 | 7 | 93 s | electronics 4 |
+| Viper drum | 13 | 10 | 106 s | electronics 3 |
+| Vertical spinner | 13 | 16 | 82 s | electronics 3 |
+| Forked vertical | 13 | 15 | 72 s | electronics 3 |
+| Viper wedge | 15 | 8 | 106 s | electronics 1 |
+| Viper lifter | 15 | 1 | 116 s | electronics 1 |
+| Horizontal bar | 12 | 12 | 78 s | electronics 4 |
+| Viper bar | 6 | 13 | 90 s | electronics 7, frame 3 |
+| Helix | 6 | 10 | 91 s | electronics 5, frame 3 |
+| All | 105 of 144 | 92 (64%) | 92 s | |
 
-Without the three horizontal spinners it is 48 of 96, half, close to the real share.
-Sixteen matches a row is too few to compare opponents or settings.
+Sixteen matches a row is too few to compare opponents or settings. The other three, on
+the same seeds but where tap-outs and counts end a match for good: rammer 16 of 16, DDT 0,
+made-up wedge 0. DDT's blade passes under our frame and into the wheels, so motors and
+electronics go first. The bar, Viper
+bar, Helix and DDT were rerun after a fix to how cuts are counted: 12, 10, 6 and 0 wins.
+The rest of the table is from before it.
 
 About 40% of the wear on our electronics came from walls, floor and roof, which used to
-do none. No opponent lost its electronics in these matches, which is probably too kind to them.
+do none.
 
-Still guesses: how the limits compare between parts, the 2.5, the boards' rates, and that
-contacts take about 0.2 ms, which is short for a tooth biting plastic. The frame is a
-square-edged cylinder, where the real one is rounded and tears, so blades that skim its top
-edge probably do too much damage. Each part is up to a quarter stronger or weaker per match, and
+Still guesses: how the limits compare between parts, the 2.5, the twentieth, the boards' rates, and that
+hard contacts take about 0.2 ms. A cut frame gets no weaker and keeps its shape for
+everything but teeth. Each part is up to a quarter stronger or weaker per match, and
 `strength` scales them all.
 
 The bar robot's driver was also at fault. After a hit it often stood on its edge,
