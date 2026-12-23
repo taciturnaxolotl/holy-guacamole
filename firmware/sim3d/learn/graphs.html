@@ -70,7 +70,7 @@ function byFoe(runs, colors) {
 }
 function arena({done, taken, half}, of, own) {
   const all = m => m.flat().reduce((a, b) => a + b, 0); if (!all(done) && !all(taken)) return;
-  const sec = card("Where the damage happens" + of, "The arena from above, by where guac was. Stronger color is a bigger share. Recent matches."), pair = html(sec, "div", null, "pair"); sec.className = "two";
+  const sec = card("Where the damage happens" + of, "The arena from above, by where guac was. Stronger color is a bigger share. Filled in by the live matches below."), pair = html(sec, "div", null, "pair"); sec.className = "two";
   for (const [m, name, c] of [[done, "Done by guac", own || "var(--s1)"], [taken, "Taken by guac", own || "var(--s2)"]]) {
     const f = html(pair, "figure"), svg = el(f, "svg", {viewBox: "0 0 200 200", role: "img", "aria-label": name}), n = m.length, total = all(m) || 1, most = Math.max(...m.flat()) || 1, s = 200 / n;
     html(f, "figcaption", name);
@@ -82,7 +82,7 @@ function arena({done, taken, half}, of, own) {
 }
 function learned({steer, reach}, of, own = "var(--s2)") {
   const [n, rx, ry, bx, by] = steer, ok = n.flat().filter(v => v >= 15).length; if (!ok) return;
-  const sec = card("What it has learned" + of, "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Recent matches.");
+  const sec = card("What it has learned" + of, "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Filled in by the live matches below.");
   const add = (x, y) => [bx[y][x] - rx[y][x], by[y][x] - ry[y][x]], sizes = n.flatMap((r, y) => r.map((v, x) => v < 15 ? 0 : Math.hypot(...add(x, y)))), up = 1 / Math.max(.05, ...sizes);
   const k = html(sec, "div", null, "key"); for (const [c, t] of [["var(--soft)", "where the rules steer"], [own, `what the network adds, drawn ${up.toFixed(0)} times as long`]]) { const d = html(k, "span"); html(d, "i").style.background = c; d.append(t); }
   const S = 360, N = n.length, s = S / N, svg = el(sec, "svg", {viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Average steering around the opponent", style: "max-width:460px;margin-inline:auto"});
