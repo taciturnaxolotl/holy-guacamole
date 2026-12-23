@@ -31,18 +31,18 @@ const hover = (e, lines) => {
 };
 const called = id => ({ddt: "DDT", forked_vert: "Forked spinner", vertical: "Vertical spinner", bar: "Horizontal bar"})[id] || (id[0].toUpperCase() + id.slice(1)).replace("_", " ");
 function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); html(s, "h2", title); html(s, "p", note); return s; }
-function byFoe({foes, wide, count}) {
+function byFoe({foes, edges, count}) {
   if (count.length < 2) return;
-  const FEW = 10, sec = card("Matches won by opponent", `Blue wins more than the rules do, red fewer. A cell of 40 matches is only good to about 15 points either way. Cells with under ${FEW} are blank.`, true);
+  const FEW = 5, sec = card("Matches won by opponent", `Blue wins more than the rules do, red fewer. Expect noise: 15 matches are only good to about 25 points either way, 60 to about 12. Point at a cell for its count. Cells with under ${FEW} are blank.`, true);
   const scroll = html(sec, "div", null, "scroll"), t = html(scroll, "table", null, "cells"), top = html(t, "tr");
   t.style.minWidth = 180 + 52 * count.length + "px";
-  html(top, "th", "Opponent"); html(top, "th", "rules"); count.slice(1).forEach((_, k) => html(top, "th", ms(k * wide) + "+"));
+  html(top, "th", "Opponent"); html(top, "th", "rules"); count.slice(1).forEach((_, k) => html(top, "th", ms(edges[k]) + "+"));
   const line = (name, at) => {
     const r = html(t, "tr"), sum = c => at.reduce(([n, w], f) => [n + c[f][0], w + c[f][1]], [0, 0]), [n0, w0] = sum(count[0]); html(r, "td", name);
     count.forEach((c, k) => {
       const [n, w] = sum(c), d = html(r, "td", n >= FEW ? Math.round(100 * w / n) + "%" : ""), by = w / n - w0 / n0;
       if (n >= FEW) d.style.background = k && n0 >= FEW ? `color-mix(in oklab, var(${by > 0 ? "--s1" : "--bad"}) ${Math.min(65, Math.abs(by) * 160)}%, var(--mid))` : "var(--mid)";
-      d.onpointermove = e => hover(e, [`${name}, ${k ? ms((k - 1) * wide) + " to " + ms(k * wide) + " moments" : "the rules alone"}`, `won ${w} of ${n}`]);
+      d.onpointermove = e => hover(e, [`${name}, ${k ? ms(edges[k - 1]) + " to " + ms(edges[k]) + " moments" : "the rules alone"}`, `won ${w} of ${n}`]);
       d.onpointerleave = () => tip.style.display = "none";
     });
   };
