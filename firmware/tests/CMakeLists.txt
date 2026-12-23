@@ -91,7 +91,7 @@ add_hg_test(test_scenarios
     ${SRC_DIR}/app/control_loop.c
 )
 
-# One fight with the simulated driver, through the same code as sim/strategy.c.
+# Whole fights in the flat simulator, with the simulated driver.
 add_hg_test(test_match
     ${EKF_SRCS}
     ${SIM_DIR}/plant.c

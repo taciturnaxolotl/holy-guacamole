@@ -81,7 +81,7 @@ before it has spun up.
 - Against a horizontal bar, press straight in on a light stick, but let the spin
   come back first when it is below 2,400 rpm.
 
-Its numbers were tuned by a cross-entropy search (`sim/tune.c`): try many random
+Its numbers were tuned by a cross-entropy search in the flat sim: try many random
 settings, keep the best fifth, search closer round those. The bar rule was set
 by hand, because the tuned rules did worse there. Wins in 30 fights per case
 that the tuning never saw, both robots starting from rest:
@@ -830,10 +830,7 @@ measurements of a real robot.
 ```sh
 cd firmware
 cmake -B build-sim -S sim && cmake --build build-sim
-build-sim/strategy 24                      # all tactics, all opponents
-build-sim/strategy 12 opponent=1 tactic=12 head_start=3
-build-sim/tune 10 40 3                     # search for better driver settings
-nix develop .#web --command sim/web/build.sh   # playable page in build-web/
+build-sim/drive                            # drive the flat sim by hand
 
 pip install mujoco                         # the 3D sim
 cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
@@ -843,6 +840,9 @@ build-sim3d/fights3d run 8 opponent=drum tactic=13
 pip install trimesh fast-simplification    # packs the robot's CAD into the page
 nix develop .#web --command sim3d/web/build.sh   # playable matches in build-web/
 ```
+
+The flat-sim tables came from two tools, `strategy` and `tune`, that are gone now that
+matches run in 3D. They are in git history up to 4d13a44.
 
 On a device too slow for its fine physics steps, the page uses `step=1e-4 contact=5e-4`,
 the settings most win counts here use, and draws fewer pixels.
