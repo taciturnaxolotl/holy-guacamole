@@ -1,17 +1,18 @@
 # Real robots to fight in the simulator
 
-The 3D simulator's first opponents were made up. These four are 1 lb robots that
-exist, built from what their makers publish. Only the numbers are used: the shapes
+The 3D simulator's first opponents were made up. These seven are based on real 1 lb
+robots and designs, built from what their makers publish. Only the numbers are used: the shapes
 in `firmware/sim3d/foes/` are plain boxes drawn from them, and no CAD is copied.
 
-![The four robots as the simulator sees them](opponents.webp)
+![The seven robots as the simulator sees them](opponents.webp)
 
 ```
 cd firmware
-build-sim3d/fights3d run 8 opponent=viper_bar    # or viper_wedge, viper_drum, ddt
+build-sim3d/fights3d run 8 opponent=viper_bar    # or viper_wedge, viper_drum, ddt,
+                                                # forked_vert, viper_lifter, helix
 ```
 
-They are also on the [match page](driving.md), where you can drive against them.
+The first four are also on the [match page](driving.md), where you can drive against them.
 
 | | Viper wedge | Viper bar | Viper drum | DDT |
 |---|---|---|---|---|
@@ -22,6 +23,20 @@ They are also on the [match page](driving.md), where you can drive against them.
 | Weapon energy | | *60 J* | *14 J* | *139 J* |
 | Drive | 524 rpm, 57 mm wheels | same | same | 22:1 motors, *50 mm wheels* |
 | Top speed | *1.57 m/s* | *1.57 m/s* | *1.57 m/s* | *2.05 m/s* |
+
+The other three each test something the first four do not: forks that reach under the
+melty and feed it to the blade, being lifted, and a weapon with no safe side.
+
+| | Forked vertical | Viper lifter | Helix |
+|---|---|---|---|
+| From | Azzaam Saqib's "Version 2" | FingerTech's lifter add-on | Kyle Davis's ring spinner |
+| Real robot? | a design in progress | a kit on sale | designed in 2025; not known if built |
+| Weight | 385 g budget | 427 g | *454 g* |
+| Weapon | 40 g steel blade, *58 mm* | arm that lifts 190 mm, 2.45 N m servo | 10 inch steel ring, *140 g* |
+| Weapon speed | 21,100 rpm | 0.16 s per 60 degrees | *5,600 rpm* |
+| Weapon energy | 48.5 J | none | 128 J |
+| Top speed | 3.7 m/s | *1.57 m/s* | *2.0 m/s* |
+| On its back | drives on, weapon reversed | rights itself with the arm | drives on |
 
 Upright numbers are published; *slanted* ones are worked out or guessed:
 
@@ -36,6 +51,15 @@ Upright numbers are published; *slanted* ones are worked out or guessed:
   It sits 5 degrees nose down on its wedge, and the bar leans down a little more, so
   the bar's front tip passes 34 mm above the floor. The melty's top is at 36 mm.
   Where the drum sits on the drum version is a guess.
+- **The forked vertical's** fork length and spacing, body size and layout are guesses
+  from a picture. The blade is 6 mm off the floor.
+- **The lifter's arm** is read off a photo, and its servo is taken to turn the arm one
+  to one. With the arm limited to 90 degrees it only gets off its back by reversing
+  while it stands on end, so that is what its driver does.
+- **Helix's published numbers disagree.** A ring that size holding 128 J turns at about
+  5,600 rpm; the published 260 mph at the tip needs 8,700, which is more than its
+  motors could turn it. The model keeps the energy. Its ring's height (8 to 13 mm above
+  the floor), its body and its drive speed are guesses.
 - **Weights inside each robot**, so how easily they turn and tip, are guesses.
 - **How they are driven** is the simulator's own driver for a wedge, bar or drum.
 
@@ -43,6 +67,13 @@ FingerTech's pages state no licence for that file, so it must stay out of this
 repository. It is linked from the horizontal spinner's page below.
 
 ## Results
+
+**The three newest** have only had 8 test matches each (`play_out=1`, seeds 301 to 308),
+enough to see that they work and not to rank them: the melty won 7 against the forked
+vertical, 8 against the lifter and 0 against Helix. Fuller counts will follow the
+changes to the damage model.
+
+The first four:
 
 40 matches each on 2026-12-23, seeds 201 to 240, the all-in-one driver. "Quicker"
 is half the wheel and rotor inertia and 8 A per motor instead of 5
@@ -79,6 +110,10 @@ of 32: Viper drum 8 of 8, Viper wedge 5, DDT 3, Viper bar 1 (`play_out=1`, seeds
   [drum and teeth](https://www.fingertechrobotics.com/ft-clamping-drum-assy?prod=ft-clamping-drum-assy)
 - Palm Beach Bots: [vertical spinner](https://palmbeachbots.com/products/fingertech-viper-vertical-spinner-add-on),
   [33:1 motor](https://palmbeachbots.com/products/fingertech-silver-spark-16mm-gearmotor-33-1)
+- FingerTech: [lifter](https://www.fingertechrobotics.com/proddetail.php?prod=ft-viper-lifter-addon),
+  [its servo](https://www.fingertechrobotics.com/proddetail.php?prod=FT-25KG-9V-servo)
+- Azzaam Saqib: [Version 2](https://azzaamsaqib.github.io/work/combat-robots/)
+- Kyle Davis: [Helix](https://github.com/KyleDavis2200/Helix)
 - Jamison Go: [DDT](https://thevariableconstant.blogspot.com/p/ddt-1-lb.html)
 
 ## Others worth adding
