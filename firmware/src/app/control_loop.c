@@ -146,6 +146,30 @@ void app_hold_step(app_state_t *state, const app_config_t *cfg,
     }
 }
 
+void app_jam_step(app_state_t *state, const app_config_t *cfg,
+                  const app_command_t *cmd, const heading_estimate_t *est, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+    float spin = fabsf(est->omega);
+    bool told = cmd->armed && cmd->mode != DRIVE_MODE_STOP && open_throttle(cfg, cmd) > 0.0f;
+    if (!cfg->shake || !told || (state->jammed_s < JAM_WAIT_S && spin >= JAM_OMEGA)) {
+        state->jammed_s = state->freed_s = 0.0f;
+        return;
+    }
+    state->jammed_s += dt;
+    state->freed_s = spin > FREE_OMEGA ? state->freed_s + dt : 0.0f;
+    if (state->freed_s >= FREE_S) state->jammed_s = state->freed_s = 0.0f;
+}
+
+/* Rock from wheel to wheel, then push with both. The resting wheel brakes, which twists
+ * the robot back: a throttle of zero would let it run on. */
+static app_motors_t shake(float t) {
+    app_motors_t out = { SHAKE_THROTTLE, SHAKE_THROTTLE };
+    if (fmodf(t, 2.0f * SHAKE_ROCK_S) >= SHAKE_ROCK_S) return out;
+    if (fmodf(t, 2.0f * SHAKE_SWAP_S) < SHAKE_SWAP_S) out.throttle_b = SHAKE_BRAKE;
+    else out.throttle_a = SHAKE_BRAKE;
+    return out;
+}
+
 /* Drive the wheels against each other to oppose the rocking about the axle, looking
  * ahead by the same lag as the steering. The two rates are a quarter turn apart,
  * so the second says where the first is going. */
@@ -180,6 +204,11 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
         out.throttle_a = 0.0f;
         out.throttle_b = 0.0f;
         return out;
+    }
+
+    if (state->jammed_s >= JAM_WAIT_S) {
+        pid_reset(&rpm_pid);
+        return shake(state->jammed_s - JAM_WAIT_S);
     }
 
     float target_rpm = asked_rpm(cfg, cmd);
@@ -242,6 +271,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->wobble_slip = 0.10f;
     cfg->rock_damp = 0.0f;
     cfg->rock_most = 0.3f;
+    cfg->shake = false;
     cfg->tricks = false;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;

@@ -137,6 +137,12 @@ typedef struct {
     float hold_below;
     float hold_until;
 
+    /* Shake loose when something holds it still, such as a robot that has it against a
+     * wall. Grip control and steer_flat_rpm leave it hardly any push at that speed, so
+     * drop both, rock from wheel to wheel for a moment, push with both, and repeat until
+     * it turns. See app_jam_step(). */
+    bool  shake;
+
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */
     float rpm_med;            /* SPEED_MED target RPM */
@@ -171,6 +177,8 @@ typedef struct {
     float wobbled_s;      /* s that has lasted; WOBBLE_MAX_S once given up */
     bool  holding;        /* no steering until it has spun up: see hold_below */
     float held_s;         /* s that has lasted; HOLD_MAX_S once given up */
+    float jammed_s;       /* s without turning, though told to; past JAM_WAIT_S it shakes */
+    float freed_s;        /* s that it has turned again */
 } app_state_t;
 
 /* How fast the trim stick moves the heading reference, rad/s at full stick. */
@@ -224,6 +232,22 @@ void app_wobble_step(app_state_t *state, const app_config_t *cfg,
  * steering until the robot has spun up. See hold_below. */
 void app_hold_step(app_state_t *state, const app_config_t *cfg,
                    const app_command_t *cmd, const heading_estimate_t *est, float dt);
+
+/* Held still: slower than JAM_OMEGA for JAM_WAIT_S, though spinning up from rest takes
+ * it past that in half the time. Free again: faster than FREE_OMEGA for FREE_S. */
+#define JAM_OMEGA    25.0f        /* about 240 rpm */
+#define JAM_WAIT_S   0.25f
+#define FREE_OMEGA   40.0f        /* about 380 rpm */
+#define FREE_S       0.1f
+#define SHAKE_THROTTLE 0.75f
+#define SHAKE_BRAKE  0.002f       /* the least an ESC acts on */
+#define SHAKE_SWAP_S 0.06f        /* on each wheel */
+#define SHAKE_ROCK_S 0.4f         /* from wheel to wheel, then as long with both */
+
+/* Once per control tick, before app_control_tick(): notice that the robot is being
+ * held still. See shake. */
+void app_jam_step(app_state_t *state, const app_config_t *cfg,
+                  const app_command_t *cmd, const heading_estimate_t *est, float dt);
 
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call

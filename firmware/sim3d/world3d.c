@@ -783,6 +783,8 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     const mjtNum *gyro = d->sensordata + w->gyro_s;
     app_wobble_step(&w->state, &w->cfg, &w->est, (float)gyro[0], (float)gyro[1], (float)TICK_S);
     app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
+    app_jam_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
+    if (tricks_busy(&w->tricks)) w->state.jammed_s = 0.0f;
     trick_sense_t sense = {
         .gyro_z = clampf((float)gyro[2], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
         .rpm_a = (float)fabs(d->qvel[w->wheel_v[0]]) * RAD_S_TO_RPM,

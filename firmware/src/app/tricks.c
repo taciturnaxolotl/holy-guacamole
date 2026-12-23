@@ -17,6 +17,7 @@
 #define COIN_DRIFT     0.35f    /* rad: it slides this far round from where it steers */
 #define COIN_OVER      0.0f     /* of COIN_FROM_RPM, still turning about its own axis */
 #define COIN_STAND_MAX_S 60.0f
+#define COIN_LIE_S     6.0f     /* lying down again takes no longer than this */
 #define COIN_FLAT_RPM  1500.0f  /* turning about its own axis this fast, it lies flat */
 
 /* The car. Throttles are fractions of full. */
@@ -31,6 +32,15 @@
 #define CAR_SLOW_RADS  4.0f     /* let go of the motors below this spin */
 #define CAR_RUNAWAY    20.0f    /* rad/s: this is spinning, not driving */
 #define CAR_RUNAWAY_S  0.1f
+/* Blocked: a wheel turns much slower than the speed asked for. Then shove. */
+#define CAR_BLOCKED    0.6f     /* of the wheel speed asked for */
+#define CAR_BLOCKED_MPS 0.4f    /* asked for, at least */
+#define CAR_BLOCKED_S  0.1f
+#define CAR_SHOVE      0.75f
+#define CAR_SHOVE_S    0.4f     /* for this long after it last was */
+#define CAR_SHOVE_MAX_S 2.0f    /* then rest the motors, which hardly turn, */
+#define CAR_REST_S     0.5f     /* for this long */
+#define WHEEL_R_M      0.0205f
 #define CAR_BEHIND     1.75f    /* rad: a stick this far off the front means backwards */
 #define CAR_BRAKE_MAX_S 1.5f
 /* The slowest an ESC can report is still 0.4 m/s, and with the motors off it would roll on
@@ -51,6 +61,7 @@
 static void enter(tricks_t *t, trick_phase_t phase) {
     t->phase = phase;
     t->phase_s = t->still_s = t->wrong_s = 0.0f;
+    t->blocked_s = t->shove_s = t->shoved_s = t->rest_s = 0.0f;
     t->frames = 0;
 }
 
@@ -135,9 +146,33 @@ static int which_to_reverse(tricks_t *t, const app_config_t *cfg, const app_comm
     return t->ahead == usual_turn(cfg, state) ? 1 : 2;
 }
 
+/* Shoving at something: a robot, or the wall it is being held against. */
+static bool shoving(tricks_t *t, const trick_sense_t *s, float dt) {
+    float asked = t->speed / WHEEL_R_M * RAD_S_TO_RPM;
+    float slower = s->rpm_a < s->rpm_b ? s->rpm_a : s->rpm_b;
+    bool blocked = t->phase == CAR_DRIVE && t->speed > CAR_BLOCKED_MPS && slower >= 0.0f &&
+                   slower < CAR_BLOCKED * asked;
+    t->blocked_s = blocked ? t->blocked_s + dt : 0.0f;
+    if (t->rest_s > 0.0f) {
+        t->rest_s -= dt;
+        return false;
+    }
+    if (t->blocked_s >= CAR_BLOCKED_S) t->shove_s = CAR_SHOVE_S;
+    if (t->phase != CAR_DRIVE || t->shove_s <= 0.0f) {
+        t->shove_s = t->shoved_s = 0.0f;
+        return false;
+    }
+    t->shove_s -= dt;
+    t->shoved_s += dt;
+    if (t->shoved_s < CAR_SHOVE_MAX_S) return true;
+    t->shove_s = t->shoved_s = 0.0f;
+    t->rest_s = CAR_REST_S;
+    return false;
+}
+
 static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, const app_state_t *state,
-                              float gyro_z, float dt) {
+                              const trick_sense_t *sense, float dt) {
     float want = 0.0f, r = hypotf(cmd->stick_x, cmd->stick_y);
     if (t->phase == CAR_DRIVE && stick_aim(cmd, state, &t->aim)) want = CAR_SPEED * (r > 1.0f ? 1.0f : r);
     float off = wrap_pi(t->aim - front(t, est, state));
@@ -150,11 +185,13 @@ static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_co
     /* Let go once it stands and faces the right way: a motor cannot hold still. */
     if (t->phase == CAR_DRIVE && t->speed < 0.02f && fabsf(off) < 0.15f) return (app_motors_t){ 0 };
 
+    if (shoving(t, sense, dt)) return (app_motors_t){ CAR_SHOVE, CAR_SHOVE };
+
     /* The throttle that holds this speed, and what it takes to change it. */
     float rolling = t->speed / (cfg->omega_free * WHEEL_OUT_M);
     float push = CAR_PUSH * clamp((t->speed - was) / (CAR_ACCEL * dt), -1.0f, 1.0f);
     float rate = clamp(CAR_TURN_GAIN * off, -CAR_TURN_RATE, CAR_TURN_RATE);
-    float turn = clamp(CAR_RATE_GAIN * (rate - gyro_z), -CAR_TURN_MOST, CAR_TURN_MOST);
+    float turn = clamp(CAR_RATE_GAIN * (rate - sense->gyro_z), -CAR_TURN_MOST, CAR_TURN_MOST);
     /* The motor that still turns as usual pushes the robot round as usual. */
     float a = (t->reversed == 1 ? -1.0f : 1.0f) * usual_turn(cfg, state) * turn;
     return (app_motors_t){ .throttle_a = clamp(rolling + push + a, BRAKE, 1.0f),
@@ -188,6 +225,10 @@ static trick_out_t at_rest(tricks_t *t, const heading_estimate_t *est,
     return out;
 }
 
+bool tricks_busy(const tricks_t *t) {
+    return (t->phase != TRICKS_IDLE && t->phase != TRICKS_DONE) || t->on_rim_s > 0.0f;
+}
+
 trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                         const heading_estimate_t *est, const app_state_t *state,
                         const trick_sense_t *sense, float dt) {
@@ -203,12 +244,16 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     if (cmd->trick == TRICK_NONE) t->seen_off = true;
     trick_t want = t->seen_off ? cmd->trick : TRICK_NONE;
     float rpm = fabsf(est->omega) * RAD_S_TO_RPM, aim;
+    if (t->phase == COIN_ROCK) t->on_rim_s = COIN_LIE_S;
+    else if (rpm > COIN_FLAT_RPM) t->on_rim_s = 0.0f;
+    else if (t->phase != COIN_STAND) t->on_rim_s -= dt;
 
     switch (t->phase) {
     case TRICKS_IDLE:
         /* Armed again before the last disarm could turn a motor back. */
         if (t->reversed) enter(t, CAR_PARK);
-        else if (want != TRICK_NONE) {
+        /* It cannot drive on its edge: let it spin up and lie down first. */
+        else if (want != TRICK_NONE && !(want == TRICK_CAR && t->on_rim_s > 0.0f)) {
             t->trick = want;
             enter(t, want == TRICK_COIN ? COIN_SLOW : CAR_SLOW);
         }
@@ -288,7 +333,7 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
         }
         return out;
     case CAR_DRIVE: case CAR_BRAKE:
-        out.motors = car_drive(t, cfg, cmd, est, state, sense->gyro_z, dt);
+        out.motors = car_drive(t, cfg, cmd, est, state, sense, dt);
         /* Both motors push it round: the ESC never took the command. */
         t->wrong_s = fabsf(sense->gyro_z) > CAR_RUNAWAY ? t->wrong_s + dt : 0.0f;
         if (t->wrong_s > CAR_RUNAWAY_S) {
