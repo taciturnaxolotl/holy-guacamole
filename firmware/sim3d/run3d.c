@@ -152,15 +152,16 @@ static void record(const char *what) {
     } else {
         /* The first run that shows it. */
         bool flip = strcmp(what, "flip") == 0;
+        double rpm = flip ? 0.0 : 3500.0;
         for (long s = 1; ; s++) {
             if (s > 200) {
                 fprintf(stderr, "no such run\n");
                 exit(1);
             }
-            set_up_hit(3500.0, 1.0, s, false);
+            set_up_hit(rpm, 1.0, s, false);
             hit_result_t r = run_hit(2.0);
             if (flip ? r.inverted : !r.inverted && r.thrown > 0.15) {
-                set_up_hit(3500.0, 1.0, s, false);
+                set_up_hit(rpm, 1.0, s, false);
                 break;
             }
         }
@@ -216,6 +217,40 @@ static double notices_after(void) {
     return w.d->time - t0;
 }
 
+/* The most energy gained in one tick while flying free, spinning and tilted,
+ * with the motors off, J. */
+static double flight_gain(void) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, false);
+    w.d->qpos[w.melty_q + 2] = 0.3;
+    w.d->qvel[w.melty_v + 2] = 1.0;
+    w.d->qvel[w.melty_v + 3] = 40.0;
+    w.power = false;
+    double before = 0.0, first = 0.0;
+    for (int i = 0; i < 400; i++) {
+        mj_energyPos(w.m, w.d);
+        mj_energyVel(w.m, w.d);
+        before = w.d->energy[0] + w.d->energy[1];
+        if (i == 0) first = before;
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    }
+    return before - first;
+}
+
+/* Share of two seconds at full stick, from speed, spent off the floor. */
+static double hopping(void) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 3000.0, 0.0, false);
+    int off = 0, n = 4000;
+    for (int i = 0; i < n; i++) {
+        world3d_tick(&w, 0.0f, 1.0f, world3d_trim(&w));
+        off += w.d->qpos[w.melty_q + 2] > 0.0235;
+    }
+    return (double)off / n;
+}
+
 static int check(void) {
     world3d_reset(&w);
     world3d_open_floor(&w);
@@ -228,6 +263,19 @@ static int check(void) {
     double off = world3d_rpm(&w) / 9.549297 - (double)w.est.omega;
     expect("the heading filter knows the spin within 1 rad/s", fabs(off) < 1.0, off);
     w.tyre_mu = 1.0;
+
+    /* Any step has to keep the robot's clock and the world's together. */
+    double step = w.m->opt.timestep;
+    w.m->opt.timestep = 4e-5;
+    world3d_reset(&w);
+    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    double drift = w.d->time / (1000 * TICK_S) - 1.0;
+    expect("the world keeps the robot's time, share off", fabs(drift) < 1e-6, drift);
+    double hop = hopping();
+    expect("stays on the floor at full stick, share off it", hop < 0.05, hop);
+    double flown = flight_gain();
+    expect("flying free adds no energy, J", flown < 0.05, flown);
+    w.m->opt.timestep = step;
 
     double gain = 0.0;
     for (long s = 1; s <= 4; s++) gain = fmax(gain, energy_gained(s));

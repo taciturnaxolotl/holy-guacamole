@@ -384,6 +384,8 @@ chain.
   available for pushing.
 - **Grip control** (`slip_margin`) is on in simulated fights and off in the
   firmware's defaults. See [driving.md](driving.md).
+- **Steering cut** (`steer_slip_max`) is on in 3D matches and off in the
+  firmware's defaults. It reads both motors' telemetry in `app_wheels_step()`.
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

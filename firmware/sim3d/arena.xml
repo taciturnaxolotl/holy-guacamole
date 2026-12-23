@@ -5,8 +5,11 @@
        21 mm at the wheel axles. Its teeth are on body y, its wheels on body x.
        Contact softness is a guess: about 0.2 ms, bouncing back at a third of the
        speed, for steel on printed nylon. -->
+  <!-- Not Euler or implicitfast: they leave out how gyroscopic forces change over
+       a step, which feeds energy to anything spinning this fast and throws it
+       about. implicit takes a little away instead. -->
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="2e-5" integrator="implicitfast" cone="elliptic" impratio="10" gravity="0 0 -9.80665">
+  <option timestep="2e-5" integrator="implicit" cone="elliptic" impratio="10" gravity="0 0 -9.80665">
     <flag eulerdamp="disable"/>
   </option>
   <size njmax="800" nconmax="150"/>

@@ -36,7 +36,8 @@ bool match3d_won(end_t e) {
 
 void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0,
-                             .tyre_mu = 1.0, .tread = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1 };
+                             .tyre_mu = 1.0, .tread = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .wheel_inertia = 1.0,
+                             .battery_a = 5.0, .steer_slip_max = 0.2, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1 };
 }
 
 double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
@@ -52,6 +53,10 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     if (!world3d_init(&m->w, xml, c->tyre_mu)) return false;
     world3d_t *w = &m->w;
     w->m->opt.timestep = c->step_s;
+    world3d_contacts(w, c->contact_s, c->contact_damping);
+    if (c->wheel_inertia != 1.0) world3d_wheel_inertia(w, c->wheel_inertia);
+    w->battery_limit_a = (float)c->battery_a;
+    w->cfg.steer_slip_max = (float)c->steer_slip_max;
     w->weapon_full = foes[c->opponent].full;
     w->weapon_torque = foes[c->opponent].torque;
     for (int k = 0; k < 2; k++) w->m->pair_solref[mjNREF * k] /= sqrt(c->tread);
@@ -96,7 +101,7 @@ static void drivers(match3d_t *m) {
         .opp_type = o->wedge ? FOE_WEDGE : o->weapon_type == WEAPON_VERTICAL ? FOE_VERTICAL
                   : o->weapon_type == WEAPON_BAR ? FOE_BAR : FOE_PLAIN,
         .opp_weapon_slow = o->weapon < 0.4f,
-        .opp_stunned = f[2] > 0.05 || world3d_foe_up(w) * world3d_foe_up(w) < 0.5,
+        .opp_stunned = match3d_time(m) < m->stunned_until || f[2] > 0.05 || world3d_foe_up(w) * world3d_foe_up(w) < 0.5,
         .led_error = w->led_error,
     };
     pilot_step(&m->pilot, &s, (float)1.22);
@@ -112,6 +117,7 @@ static void drivers(match3d_t *m) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
     }
+    if (match3d_time(m) < m->stunned_until) o->cmd_speed = o->cmd_turn = 0.0f;
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
 }
 
@@ -132,6 +138,8 @@ static void score_hits(match3d_t *m) {
         m->hurt_foe += m->hit_foe;
         m->hits_foe++;
         m->biggest_foe = fmax(m->biggest_foe, m->hit_foe);
+        m->stunned_until = fmax(m->stunned_until,
+                                match3d_time(m) + m->cfg.stun_s_per_j * m->hit_foe);
     }
     m->hit_melty = m->hit_foe = 0.0;
 }

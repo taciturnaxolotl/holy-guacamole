@@ -6,7 +6,9 @@
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
  * sim/pilot.c), seed, tough (J), mu, tread, camera (0 or 1), step (s),
- * head_start (s).
+ * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
+ * default), amps (per motor),
+ * steer (stop steering past this wheelspin, 0 = never).
  * Run it from firmware/, or set FOES_DIR.
  */
 
@@ -45,6 +47,12 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("tread") && x > 0) c->tread = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
     else if (IS("head_start") && x >= 0) c->head_start_s = x;
+    else if (IS("contact") && x > 0) c->contact_s = x;
+    else if (IS("damping") && x > 0) c->contact_damping = x;
+    else if (IS("stun") && x >= 0) c->stun_s_per_j = x;
+    else if (IS("wheels") && x > 0) c->wheel_inertia = x;
+    else if (IS("amps") && x > 0) c->battery_a = x;
+    else if (IS("steer") && x >= 0) c->steer_slip_max = x;
     else if (IS("camera")) c->camera = x != 0;
     else return false;
 #undef IS

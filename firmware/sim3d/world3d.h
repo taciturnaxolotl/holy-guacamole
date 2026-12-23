@@ -29,6 +29,8 @@ typedef struct {
     float led_error;       /* the heading LED's dot against straight ahead, rad */
     float shown_prev;
 
+    float battery_limit_a, phase_limit_a;   /* each motor's */
+
     double tyre_mu;
     int melty_body, foe_body;
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
@@ -54,6 +56,12 @@ void world3d_free(world3d_t *w);
 void world3d_reset(world3d_t *w);
 /* No walls and no opponent, until the next reset. */
 void world3d_open_floor(world3d_t *w);
+
+/* Change the model after loading: how long hard contacts take (s) and how much
+ * they damp (1 = no bounce), and the wheels' and rotors' inertia, times the
+ * default. */
+void world3d_contacts(world3d_t *w, double time_s, double damping);
+void world3d_wheel_inertia(world3d_t *w, double times);
 
 /* Place the melty at (x, y) spinning at `rpm`, turned to `heading`, upside down
  * or not. */

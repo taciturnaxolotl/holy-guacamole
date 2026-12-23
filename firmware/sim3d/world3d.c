@@ -87,6 +87,8 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->weapon_torque = 0.08;
     w->weapon_brake = 0.03;
     w->accel_gain = 1.0f;
+    w->battery_limit_a = BATTERY_LIMIT_A;
+    w->phase_limit_a = PHASE_LIMIT_A;
     w->wheel_v[0] = m->jnt_dofadr[joint(m, "wheel_a")];
     w->wheel_v[1] = m->jnt_dofadr[joint(m, "wheel_b")];
 
@@ -99,6 +101,23 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->cfg.slip_margin = 0.18f;
     world3d_reset(w);
     return true;
+}
+
+void world3d_contacts(world3d_t *w, double time_s, double damping) {
+    mjModel *m = w->m;
+    for (int g = 0; g < m->ngeom; g++) {
+        mjtNum *ref = m->geom_solref + mjNREF * g;
+        if (ref[0] > 1e-3) continue;             /* tyres stay as they are */
+        ref[0] = time_s;
+        ref[1] = damping;
+    }
+}
+
+void world3d_wheel_inertia(world3d_t *w, double times) {
+    for (int k = 0; k < 2; k++)
+        w->m->body_inertia[3 * w->m->geom_bodyid[w->tyre_geom[k]]] *= times;
+    mj_setConst(w->m, w->d);
+    world3d_reset(w);
 }
 
 void world3d_reset(world3d_t *w) {
@@ -232,13 +251,13 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
         float amps = 0.0f;
         if (w->duty[i] >= 0.001f) {
             amps = (w->duty[i] * w->volts - MOTOR_K * (float)w->d->qvel[w->wheel_v[i]]) / MOTOR_R;
-            amps = clampf(amps, -PHASE_LIMIT_A, PHASE_LIMIT_A);
+            amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
         w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] = MOTOR_K * amps;
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
-        w->ceil[i] = clampf(w->ceil[i] + LIMIT_GAIN * (BATTERY_LIMIT_A - w->amps[i]) * dt,
+        w->ceil[i] = clampf(w->ceil[i] + LIMIT_GAIN * (w->battery_limit_a - w->amps[i]) * dt,
                             0.05f, 1.0f);
     }
     w->volts = BATTERY_V - total * BATTERY_R;
@@ -326,15 +345,21 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     mjModel *m = w->m;
     mjData *d = w->d;
     const double fine = m->opt.timestep;
-    int substeps = (int)(TICK_S / fine + 0.5);
+    const int near = m->opt.integrator;
+    /* A whole number of steps, or the robot's clock runs at the wrong speed and
+     * its heading turns with it. */
+    int substeps = (int)ceil(TICK_S / fine - 1e-6);
     if (all_clear(w)) {
-        m->opt.timestep = fine * FAR_STEPS;
-        substeps /= FAR_STEPS;
+        m->opt.integrator = mjINT_RK4;       /* loses no spin over long steps */
+        substeps = substeps > FAR_STEPS ? substeps / FAR_STEPS : 1;
     }
+    m->opt.timestep = TICK_S / substeps;
     app_command_t cmd = { .armed = w->power, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
+    double wheels = 0.5 * (fabs(d->qvel[w->wheel_v[0]]) + fabs(d->qvel[w->wheel_v[1]]));
+    app_wheels_step(&w->state, &w->cfg, &w->est, (float)wheels * RAD_S_TO_RPM, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {
@@ -359,6 +384,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     }
 
     m->opt.timestep = fine;
+    m->opt.integrator = near;
 
     mat_t z;
     measure(acc, d->sensordata[gyro_adr + 2], w->accel_gain, &z);

@@ -34,6 +34,11 @@ typedef struct {
     double tyre_mu;
     double tread;             /* vertical tread stiffness, times the default */
     double head_start_s;      /* the opponent waits while we spin up in place */
+    double contact_s, contact_damping;   /* hard contacts: see world3d_contacts() */
+    double stun_s_per_j;      /* the opponent stops driving this long after a hit */
+    double wheel_inertia;     /* times the default */
+    double battery_a;         /* each motor's current limit */
+    double steer_slip_max;    /* no steering past this wheelspin; 0 = always steer */
     double step_s;            /* physics step near contact */
     double speed_cal_error;
     bool  camera;             /* drive through the simulated camera */
@@ -55,6 +60,7 @@ typedef struct {
     int    hits_melty, hits_foe;
     double foe_down_s;                  /* lying on its back */
     double melty_slow_s, foe_mark_x, foe_mark_y, foe_mark_t, foe_wants_s;
+    double stunned_until;
     double pinned_s;
     int    pins, flips_melty, flips_foe;
     bool   over_melty, over_foe;

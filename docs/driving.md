@@ -5,8 +5,9 @@ v3.4h dimensions, an 8 ft arena and a simulated driver with 0.22 s reactions.
 The robot has not spun yet, so the numbers are predictions. The guesses behind
 them are marked in [firmware.md](firmware.md) section 5.
 
-The simulated fights use grip control (below), which is **off** in the firmware
-until it has been tried on the robot.
+The simulated fights use grip control (below), and the 3D ones also cut the
+steering when the wheels slip. Both are **off** in the firmware until they have
+been tried on the robot.
 
 ## Do this
 
@@ -203,7 +204,7 @@ Time to finish the opponent, light stick, 24 fights each:
 |---|---|---|
 | Rammer | 51 s | 24 s |
 | Waits | 49 s | 27 s |
-| Parked | 36 s | 25 s |
+| Parked | 37 s | 25 s |
 
 The gain comes from more hits; the average hit is slightly weaker against
 moving opponents. It still helped with different tyre stiffness, wheel inertia,
@@ -250,45 +251,56 @@ than the flat sim, so use it for those questions and the flat sim for tuning.
 **Whole matches.** `fights3d` puts the all-in-one driver and the opponents'
 drivers in the 3D arena for two minutes. A robot loses when it has taken 150 J,
 when it is counted out after 10 s, or on damage when time runs out. Wins at
-tyre grip 1.0:
+tyre grip 1.0, all-in-one driver, with and without the steering cut below:
 
-| Opponent | 3D, all-in-one driver | 3D, light stick straight in | Flat sim, all-in-one driver |
-|---|---|---|---|
-| Vertical spinner | 8 of 8 | 5 of 8 | 50% |
-| Wedge | 7 of 8 | 6 of 8 | 96% |
-| Rammer | 5 of 8 | 5 of 8 | 100% |
-| Horizontal bar | 0 of 8 | 0 of 8 | 80% |
-| Drum | 0 of 8 | 0 of 8 | 86% |
+| Opponent | Steering cut on | Off |
+|---|---|---|
+| Vertical spinner | 8 of 8 | 8 of 8 |
+| Wedge | 8 of 8 | 8 of 8 |
+| Rammer | 8 of 8 | 8 of 8 |
+| Drum | 8 of 8 | 4 of 8 |
+| Horizontal bar | 3 of 8 | 2 of 8 |
+| Average match | 37 s | 102 s |
+| Average spin | 1,870 rpm | 910 rpm |
 
-With 8 matches per box, only large differences mean anything.
+An earlier version of this page had 20 wins of 40 and a robot that bounced for
+most of the match. Two mistakes caused that. MuJoCo's `implicitfast` integrator
+feeds energy to a body spinning this fast, and the matches' time step did not
+divide the control period, so the robot's clock ran 4% off and it steered the
+wrong way. Both are fixed, and `run3d check` tests for them.
 
-- **It spends the match trying to spin up.** Average spin was 430 to 1,210 rpm,
-  against 1,190 to 2,200 in the flat sim, so its hits are weak. The flat sim
-  stuns an opponent for 0.06 s per joule after a hit. In 3D nothing does, and it
-  is back before we have spun up. Which is nearer the truth is not known, but it
-  is a reason to distrust the flat sim's win rates.
-- **More grip or a head start did not fix it.** Grip 1.2 won 10 of 20, and 3 s to
-  spin up before the opponent moves won 9 of 20, against 20 of 40 without.
-- **Walls and floor cost more spin than the opponent does.** The body and teeth
-  scraping the arena took more energy per match than all the hits either way.
-- **The vertical spinner beats itself.** Every one it lost to the all-in-one
-  driver was a count-out on its back. This one cannot right itself; many can.
+![How high the robot was in a match, before and after the fixes](hopping.png)
+
+- **Don't steer while the wheels run away.** `steer_slip_max` in `app_config_t`
+  stops steering while the motors' telemetry shows the wheels turning that much
+  faster than the spin explains, which means they are off the floor or spinning
+  on it. Steering a robot that is hopping keeps it hopping. At 0.2 the matches
+  end almost three times sooner. At speed it does nothing: full stick from 3,000 rpm
+  travels at 0.38 m/s either way. It is off in the firmware until tried.
+- **The result does not hang on the guesses tried.** With the cut on, 17 to 20 of
+  20 matches were won with half or twice the damage limit, softer contacts, less
+  bouncy contacts, and opponents stunned for 0.05 s per joule.
+- **Changing the robot made little difference.** Wheels 30% lighter won 18 of
+  20, 8 A motors 18, grip 1.2 won 17 and grip 0.8 won 16, against 18 as it is.
+- **Tactics made none.** The light stick straight in won 18 of 20 too.
+- **The horizontal bar is the opponent to worry about.**
+- **The vertical spinner is flattering.** It cannot right itself; many can.
+
+To try the steering cut on the robot: log both motors' rpm and the spin with it
+off. The wheels should turn 2.74 times per turn of the body when gripping. Set
+`wheel_per_body` to what you see, then `steer_slip_max` to 0.2.
 
 **Hits.** A vertical spinner (25 J) drives in at 2 m/s, 40 runs each, followed
 for two seconds:
 
 | Our spin | Thrown, average | Thrown, most | Ends upside down |
 |---|---|---|---|
-| stopped | 3 cm | 16 cm | 0 of 40 |
-| 1,000 rpm | 6 cm | 33 cm | 0 of 40 |
-| 2,000 rpm | 8 cm | 39 cm | 1 of 40 |
-| 3,500 rpm | 19 cm | 56 cm | 2 of 40 |
+| stopped | 3 cm | 31 cm | 3 of 40 |
+| 1,000 rpm | 5 cm | 34 cm | 0 of 40 |
+| 2,000 rpm | 9 cm | 55 cm | 0 of 40 |
+| 3,500 rpm | 20 cm | 56 cm | 0 of 40 |
 
-An earlier version of this page said that spin keeps the robot from flipping.
-That came from an opponent whose skid dragged on the floor, and it did not
-survive the fix. In whole matches our robot turned over 9 to 44 times. That is
-probably more than a real one would, since the contacts are hard and nothing
-bends.
+So spin does seem to keep it upright, though 3 flips is a small number.
 
 **Upside down, steering has to be mirrored.** The robot still spins the same
 way seen from above, but backwards in its own frame. Without a correction the
@@ -317,8 +329,8 @@ where the stick points (90°):
 
 | Tread stiffness | 0.25x | 0.5x | 1x | 2x | 4x |
 |---|---|---|---|---|---|
-| Speed, m/s | 1.25 | 1.06 | 0.53 | 0.15 | 0.18 |
-| Direction | 121° | 107° | 91° | 127° | 82° |
+| Speed, m/s | 1.19 | 1.01 | 0.47 | 0.19 | 0.37 |
+| Direction | 119° | 104° | 89° | 183° | 201° |
 
 The flat sim says 0.93 m/s, and needs `drift_phase` 0.70 where this one needs
 -0.15. The real stiffness is not known, so take neither

@@ -51,19 +51,20 @@ th{color:var(--ink);font-weight:500}
 <p>Drag to look around.</p>
 
 <h2>Results of 80 matches</h2>
-<p>Two minutes each, 8 per box. A robot loses when it has taken 150 J, when it is counted out, or on damage when time runs out.</p>
+<p>Up to two minutes each, 8 per box. A robot loses when it has taken 150 J, when it is counted out, or on damage when time runs out. The steering cut stops steering while the wheels turn faster than the spin explains.</p>
 <table>
-<tr><th>Opponent</th><th>All-in-one driver</th><th>Straight in, light stick</th></tr>
-<tr><td>Vertical spinner</td><td>8 of 8</td><td>5 of 8</td></tr>
-<tr><td>Wedge</td><td>7 of 8</td><td>6 of 8</td></tr>
-<tr><td>Rammer</td><td>5 of 8</td><td>5 of 8</td></tr>
-<tr><td>Horizontal bar</td><td>0 of 8</td><td>0 of 8</td></tr>
-<tr><td>Drum</td><td>0 of 8</td><td>0 of 8</td></tr>
+<tr><th>Opponent</th><th>Steering cut on</th><th>Off</th></tr>
+<tr><td>Vertical spinner</td><td>8 of 8</td><td>8 of 8</td></tr>
+<tr><td>Wedge</td><td>8 of 8</td><td>8 of 8</td></tr>
+<tr><td>Rammer</td><td>8 of 8</td><td>8 of 8</td></tr>
+<tr><td>Drum</td><td>8 of 8</td><td>4 of 8</td></tr>
+<tr><td>Horizontal bar</td><td>3 of 8</td><td>2 of 8</td></tr>
+<tr><td>Average match</td><td>37 s</td><td>102 s</td></tr>
 </table>
-<p>The vertical spinner always lost by ending up on its back, because this one cannot get up again. Many real ones can.</p>
+<p>This one's vertical spinner cannot get up when it lands on its back. Many real ones can. An earlier version of this page showed the robot bouncing and losing half its matches, which was a fault in the simulator.</p>
 
 <h2>What is a guess</h2>
-<p>How hard and bouncy the contacts are, how much damage a robot takes, the tread's stiffness and grip, and the opponents' shapes and weapons. The robots probably tumble more than real ones. Nothing bends or breaks. The heading filter and drive control are the robot's own firmware.</p>
+<p>How hard and bouncy the contacts are, how much damage a robot takes, the tread's stiffness and grip, and the opponents' shapes and weapons. Nothing bends or breaks. The heading filter and drive control are the robot's own firmware.</p>
 </main>
 <script>@@THREE@@</script>
 <script>@@ORBIT@@</script>
@@ -73,7 +74,7 @@ const CLIPS = @@CLIPS@@;
 const MATCHES = @@MATCHES@@;
 const ABOUT = {
   hit: ["Thrown by a vertical spinner", "The spinner catches the ring and throws the robot, which lands the right way up."],
-  flip: ["Flipped", "A hit at full spin that turns it over. In 160 test hits this happened 3 times, all at 2,000 rpm or more."],
+  flip: ["Flipped", "A hit while the robot is stopped. That turned it over in 3 of 40 test hits, and in none of 120 when it was spinning."],
   drive: ["Upside down, before the fix", "Without the fix, the trim stick works in reverse on its back. The simulated driver tries to bring the orange light to the front (the far wall) and it settles at the back instead. The stick is then pushed towards the far wall."],
   "drive-aware": ["Upside down, with the fix", "The same start, with steering and trim mirrored when the firmware sees that the robot is spinning backwards. The light comes to the front and it handles as it does upright. It still slides to one side, as it does the right way up."],
 };
