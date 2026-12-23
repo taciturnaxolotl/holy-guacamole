@@ -5,7 +5,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
-  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem").split(" ");
+  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem " +
+  "usX usY usZ usJ themX themY themZ themJ").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
 // `weapon` is what it swings and `full` how fast, rad/s. The first seven exist: see docs/opponents.md.
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
@@ -421,51 +422,79 @@ function tumble(dt) {
   }
 }
 
-// Damage. Every real hit leaves a gouge where it landed and knocks chips off; worn parts
-// smoke, crack or hang loose. The wear itself comes from the match.
-const decal = draw => new THREE.MeshStandardMaterial({ map: canvas(128, 128, draw), roughness: .5, metalness: .3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-const jag = (g, x, y, a, l, w, turn = .9) => {      // a crooked line, thinning out
-  for (let i = 0; i < 7; i++) { const nx = x + Math.cos(a) * l / 7, ny = y + Math.sin(a) * l / 7; g.lineWidth = w * (1 - i / 8); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a += (Math.random() - .5) * turn; }
+// Damage. Every real hit marks the robot where the sim says it landed, in the shape of what
+// made it. How worn each part is comes from the match too.
+const MARK = {
+  cut: canvas(128, 32, g => {           // a slot torn in plastic: dark inside, a pale lip
+    const edge = (y, k) => { for (let i = 0; i <= 16; i++) { const t = i / 16, x = 6 + 116 * (k > 0 ? t : 1 - t); g.lineTo(x, 16 + k * y * Math.sin(Math.PI * t) ** .6 * (.8 + .4 * Math.random())); } };
+    g.fillStyle = "#fff"; g.beginPath(); edge(13, 1); edge(11, -1); g.fill();
+    g.fillStyle = "#080808"; g.beginPath(); edge(7, 1); edge(8, -1); g.fill();
+  }),
+  scratch: canvas(128, 32, g => {       // fine parallel lines, fading at the ends
+    const c = g.createLinearGradient(4, 0, 124, 0); c.addColorStop(0, "#fff0"); c.addColorStop(.25, "#fffc"); c.addColorStop(1, "#fff0"); g.strokeStyle = c;
+    for (let i = 0; i < 5; i++) { const y = 6 + 5 * i; g.lineWidth = 1 + 1.6 * Math.random(); g.beginPath(); g.moveTo(4 + 30 * Math.random(), y); g.lineTo(80 + 44 * Math.random(), y + 2 * Math.random() - 1); g.stroke(); }
+  }),
+  crack: canvas(256, 64, g => {         // one hairline, wandering in from an edge
+    for (const [c, w, off] of [["#ffffff66", 3.5, 1.5], ["#050505", 2.4, 0]]) {
+      g.strokeStyle = c; let a = 0; g.beginPath(); g.moveTo(0, 32 + off);
+      for (let i = 1; i <= 14; i++) { a += Math.sin(i * 2.7) * 9 - a * .3; g.lineWidth = w; g.lineTo(i * 17, 32 + a + off); } g.stroke();
+      g.lineWidth = w * .7; g.beginPath(); g.moveTo(102, 32 + off); g.lineTo(140, 14 + off); g.lineTo(178, 9 + off); g.stroke();
+    }
+  }),
+  scorch: canvas(64, 64, g => { const c = g.createRadialGradient(32, 32, 2, 32, 32, 31); c.addColorStop(0, "#fff"); c.addColorStop(1, "#fff0"); g.fillStyle = c; g.fillRect(0, 0, 64, 64); }),
 };
-const GOUGE = [0, 1, 2].map(() => decal(g => {
-  g.lineCap = "round";
-  for (let i = 0; i < 16; i++) { g.strokeStyle = i % 3 ? "#f1eee4" : "#a5a198"; jag(g, 14 + Math.random() * 30, 40 + Math.random() * 48, (Math.random() - .5) * .5, 45 + Math.random() * 60, 3 + Math.random() * 7, .4); }
-  g.fillStyle = "#0b0a09"; g.beginPath();
-  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, k = .65 + Math.random() * .5; g.lineTo(62 + Math.cos(a) * 34 * k, 64 + Math.sin(a) * 13 * k); }
-  g.fill();
-}));
-const CRACK = [0, 1].map(() => decal(g => {
-  const n = 5, first = Math.random() * 6; g.lineCap = "round";
-  for (const [c, w, off] of [["#e9e4d8", 9, 2], ["#050505", 6, 0]]) { g.strokeStyle = c; for (let i = 0; i < n; i++) jag(g, 64 + off, 64 + off, first + i * 6.283 / n, 42 + 6 * i, w, .7); }
-}));
-const SCORCH = decal(g => { const c = g.createRadialGradient(64, 64, 4, 64, 64, 62); c.addColorStop(0, "#050403f2"); c.addColorStop(.45, "#120c08b0"); c.addColorStop(1, "#1a100800"); g.fillStyle = c; g.fillRect(0, 0, 128, 128); });
-const patch = new THREE.PlaneGeometry(1, 1), scars = [], eyeRay = new THREE.Raycaster();
-let stale = false, worn = {}, puffAt = 0;
-
-// Put a mark where a line from `from` towards `to` first meets the robot.
-function scar(robot, from, to, mat, long, wide = long, turn = Math.random() * 6.283) {
-  robot.updateMatrixWorld(true);
-  const shown = robot === melty ? body : robot;
-  eyeRay.set(from, new THREE.Vector3().subVectors(to, from).normalize());
-  const hit = eyeRay.intersectObject(shown, true).find(h => h.object.geometry !== patch && h.object.parent !== sweep && h.face);
-  if (!hit) return;
-  const home = hit.object.parent, o = new THREE.Mesh(patch, mat), n = hit.face.normal.clone().applyQuaternion(hit.object.quaternion);
-  o.position.copy(home.worldToLocal(hit.point.clone())).addScaledVector(n, .0003);
-  o.quaternion.setFromUnitVectors(Z, n); o.rotateZ(turn); o.scale.set(long, wide, 1); o.receiveShadow = true;
-  home.add(o); scars.push(o); if (scars.length > 90) scars.shift().removeFromParent();
+const looks = {};                       // one material for each kind of mark and colour
+const skin = (kind, color, opacity = 1) => looks[kind + color] ||= new THREE.MeshStandardMaterial({ map: MARK[kind], color, opacity, roughness: .7, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const pale = c => "#" + new THREE.Color(c).lerp(new THREE.Color("#fff"), .45).getHexString();
+const patch = new THREE.PlaneGeometry(1, 1), scars = [], feel = new THREE.Raycaster(), ALONG = new THREE.Vector3(), OUT = new THREE.Vector3();
+let stale = false, worn = {}, puffAt = 0, sore = {};
+const spot = (robot, x, y, z) => robot.localToWorld(new THREE.Vector3(x, y, z));
+const shape = robot => robot === melty ? body : robot;
+const touch = (robot, from, way, reach) => {
+  feel.set(from, way); feel.far = reach;
+  return feel.intersectObject(shape(robot), true).find(h => h.object.geometry !== patch && h.object.parent !== sweep && h.face);
+};
+// The robot's surface nearest a point on it, given in its own frame.
+function surface(robot, at) {
+  const p = spot(robot, ...at), flatOut = Math.hypot(at[0], at[1]) || 1; let best = null, off = .009;
+  for (const d of [[at[0] / flatOut, at[1] / flatOut, 0], [0, 0, 1], [0, 0, -1], [1, 0, 0], [0, 1, 0], [0, -1, 0]]) {
+    const way = new THREE.Vector3(...d).applyQuaternion(robot.quaternion), h = touch(robot, p.clone().addScaledVector(way, .04), way.negate(), .06);
+    if (h && h.point.distanceTo(p) < off) { off = h.point.distanceTo(p); best = h; }
+  }
+  return best;
+}
+// Lay a mark on the surface, its length along `along` (world), kept on the surface.
+function lay(robot, hit, mat, along, long, wide) {
+  const home = hit.object.parent; OUT.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+  ALONG.copy(along).addScaledVector(OUT, -along.dot(OUT)); if (ALONG.lengthSq() < .01) return; ALONG.normalize();
+  const mid = hit.point.clone(), on = k => touch(robot, mid.clone().addScaledVector(ALONG, k * long / 2).addScaledVector(OUT, .005), OUT.clone().negate(), .008);
+  for (; long > .005; long *= .8) {       // a hit on an edge marks the side of it that is there
+    const a = on(1), b = on(-1); if (a && b) break;
+    if (a || b) mid.addScaledVector(ALONG, (a ? 1 : -1) * long / 4);
+  }
+  const o = new THREE.Mesh(patch, mat), axes = new THREE.Matrix4().makeBasis(ALONG, new THREE.Vector3().crossVectors(OUT, ALONG), OUT);
+  o.position.copy(home.worldToLocal(mid.addScaledVector(OUT, .0003)));
+  o.quaternion.setFromRotationMatrix(axes).premultiply(home.getWorldQuaternion(new THREE.Quaternion()).invert());
+  o.scale.set(long, wide, 1); o.receiveShadow = true; home.add(o);
+  scars.push(o); if (scars.length > 70) scars.shift().removeFromParent();
   if (robot === melty) stale = true;
 }
-const spot = (robot, x, y, z) => robot.localToWorld(new THREE.Vector3(x, y, z));
-function struck(robot, other, joules) {
-  const r = robot === melty ? .076 : .06, at = robot.position.clone(), from = other.position.clone();
-  if (from.distanceTo(at) < .02) return;
-  const size = Math.min(.045, .012 + .0065 * Math.sqrt(joules)), v = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(.022);
-  if (robot === melty) {       // seen from above, so mark the lid's edge as well as the side
-    const d = melty.worldToLocal(from.clone()).setZ(0).normalize(), a = Math.atan2(d.y, d.x) + (Math.random() - .5) * .5, k = .058 + Math.random() * .012;
-    for (const z of [1, -1]) scar(melty, spot(melty, k * Math.cos(a), k * Math.sin(a), .1 * z), spot(melty, k * Math.cos(a), k * Math.sin(a), 0), GOUGE[scars.length % 3], size, .7 * size, z * a + Math.PI / 2);
-  }
-  scar(robot, from.add(v.clone().setZ(.4 * v.z)), at.add(v), GOUGE[scars.length % 3], size, .8 * size);
-  chip(robot, from.lerp(robot.position, 1 - r / Math.max(r, from.distanceTo(robot.position))), Math.min(9, joules / 4));
+const metal = m => m.metalness > .5;
+// `at`: where it was struck, in its own frame.
+function struck(robot, at, joules) {
+  robot.updateMatrixWorld(true);
+  const hit = surface(robot, at); if (!hit) return;
+  sore[robot === melty ? "us" : "them"] = at;
+  // Our teeth and flat blades cut level, 5 and 3 mm deep in the robot's height. Upright discs
+  // and drums cut up and down. Wedges and frames only scuff.
+  const armed = foeInfo.weapon, level = robot === foe || armed === "bar" || !armed;
+  const over = new THREE.Vector3(0, 0, 1).applyQuaternion(robot.quaternion), out = spot(robot, ...at).sub(robot.position);
+  const along = level ? new THREE.Vector3().crossVectors(over, out).normalize() : over.clone().addScaledVector(out.normalize(), .5);
+  const steelHit = metal(hit.object.material), cut = !steelHit && joules >= 4 && (robot === foe || armed);
+  const long = Math.min(.034, .008 + .0046 * Math.sqrt(joules)), base = robot === melty ? "#8b8e93" : pale("#" + hit.object.material.color.getHexString());
+  if (cut) lay(robot, hit, skin("cut", base), along, long, Math.min(.008, .004 + .00015 * joules));
+  else lay(robot, hit, skin("scratch", steelHit ? "#ffffff" : base, .8), along, long, .007);
+  if (cut) chip(robot, hit.point, Math.min(5, joules / 8));
 }
 
 // Chips lie where they fall until the next match.
@@ -500,28 +529,37 @@ function puff(at, thick) {
 }
 // Where each part sits, so it can smoke and scorch: robot, then x, y, z on it.
 const SEAT = { motorA: [melty, -.0575, 0, .015], motorB: [melty, .0575, 0, .015], boardUs: [melty, 0, .02, .015], boardThem: [foe, -.02, 0, .015] };
+const SMOKES = 2.5;       // s after a part burns out
 function wear(dt) {
-  if ((puffAt -= dt) < 0) {
-    puffAt = .07;
-    for (const k in SEAT) { const w = s[k], [robot, ...at] = SEAT[k]; if (w > .55 && Math.random() < (w >= 1 ? .8 : (w - .5) * .7)) puff(spot(robot, ...at), w >= 1 ? .5 : .28); }
-    if (s.blade >= 1 && Math.random() < .4) puff(mount.getWorldPosition(new THREE.Vector3()), .35);
+  puffAt -= dt;
+  for (const k in SEAT) if (s[k] >= 1) {
+    const [robot, x, y, z] = SEAT[k];
+    if (worn[k] === undefined) {
+      worn[k] = s.time; robot.updateMatrixWorld(true);
+      const h = touch(robot, spot(robot, .8 * x, y, .08), new THREE.Vector3(0, 0, -1).applyQuaternion(robot.quaternion), .1);
+      if (h) lay(robot, h, skin("scorch", "#0c0906", .75), new THREE.Vector3(1, 0, 0).applyQuaternion(robot.quaternion), .026, .026);
+    }
+    if (puffAt < 0 && s.time - worn[k] < SMOKES) puff(spot(robot, x, y, z), .2 * (1 - (s.time - worn[k]) / SMOKES));
   }
+  if (puffAt < 0) puffAt = .12;
   for (const o of smoke) if (o.visible) {
-    o.t += dt; o.visible = o.t < 1.5; o.position.x += o.lean[0] * dt; o.position.y += o.lean[1] * dt; o.position.z += .2 * dt;
-    o.scale.setScalar(.03 + .11 * o.t); o.material.opacity = o.thick * Math.min(1, o.t * 8) * (1 - o.t / 1.5);
+    o.t += dt; o.visible = o.t < 1.1; o.position.x += o.lean[0] * dt; o.position.y += o.lean[1] * dt; o.position.z += .16 * dt;
+    o.scale.setScalar(.02 + .06 * o.t); o.material.opacity = o.thick * Math.min(1, o.t * 8) * (1 - o.t / 1.1);
   }
-  // Marks that come once a part has worn so far.
-  const reach = (k, w) => { const id = k + w; if (!(s[k] >= w) || worn[id]) return false; return worn[id] = true; };
-  const top = (robot, x, y, mat, size) => { for (const z of robot === melty ? [.1, -.1] : [.1]) scar(robot, spot(robot, x, y, z), spot(robot, x, y, 0), mat, size); };
-  for (const k in SEAT) for (const w of [.55, 1]) if (reach(k, w)) { const [robot, x, y] = SEAT[k]; top(robot, x * .85, y, SCORCH, w < 1 ? .03 : .05); }
-  for (const [k, robot] of [["frameUs", melty], ["frameThem", foe]]) for (const w of [.4, .7, 1]) if (reach(k, w)) {
-    const a = Math.random() * 6.283, d = robot === melty ? .035 : .018; top(robot, d * Math.cos(a) - (robot === foe ? .015 : 0), d * Math.sin(a), CRACK[+(w > .5)], robot === melty ? .05 + .03 * w : .035 + .025 * w);
+  // A worn frame cracks inwards from where it was last struck.
+  for (const [k, robot, who] of [["frameUs", melty, "us"], ["frameThem", foe, "them"]]) for (const w of [.65, 1]) if (s[k] >= w && !worn[k + w] && sore[who]) {
+    worn[k + w] = true; robot.updateMatrixWorld(true);
+    const at = sore[who], r = Math.hypot(at[0], at[1]) || 1, q = robot === melty ? .05 / r : .45, inward = new THREE.Vector3(-at[0], -at[1], 0).normalize().applyQuaternion(robot.quaternion);
+    for (const z of robot === melty ? [1, -1] : [1]) {
+      const h = touch(robot, spot(robot, q * at[0], q * at[1], .08 * z), new THREE.Vector3(0, 0, -z).applyQuaternion(robot.quaternion), .1);
+      if (h) lay(robot, h, skin("crack", "#ffffff"), inward, robot === melty ? .045 : .035, robot === melty ? .012 : .01);
+    }
   }
-  mount.rotation.x = foeInfo.weapon ? .22 * Math.max(0, s.blade >= 1 ? 1 : (s.blade - .5) * .5) : 0;    // a weapon coming off its mounts
-  wheels.forEach((w, k) => { w.rotation.z = .3 * Math.min(1, k ? s.wheelR : s.wheelL) ** 2; });           // and a bent axle
+  mount.rotation.x = foeInfo.weapon && s.blade >= 1 ? .2 : 0;                                          // a weapon off its mounts
+  wheels.forEach((w, k) => { w.rotation.z = .2 * Math.max(0, (k ? s.wheelR : s.wheelL) - .5); });       // and a bent axle
 }
 function mend() {
-  for (const o of scars) o.removeFromParent(); if (scars.length) stale = true; scars.length = chips.length = chipped.count = 0; worn = {}; puffAt = 0;
+  for (const o of scars) o.removeFromParent(); if (scars.length) stale = true; scars.length = chips.length = chipped.count = 0; worn = {}; sore = {}; puffAt = 0;
   for (const o of smoke) o.visible = false; mount.rotation.x = 0;
 }
 
@@ -729,7 +767,9 @@ function broken() {
 }
 // Hits, as the damage totals move.
 let open = null;
+let hits = {};      // the hardest contact on each robot in the blow going on
 function notice() {
+  for (const [k, x, y, z, j] of [["us", s.usX, s.usY, s.usZ, s.usJ], ["them", s.themX, s.themY, s.themZ, s.themJ]]) if (j > 0 && !(hits[k]?.j > j)) hits[k] = { at: [x, y, z], j };
   knocks("us", s.x, s.y, s.z, .021); knocks("them", s.fx, s.fy, s.fz, .02);
   const them = s.hurtThem - seen.them, us = s.hurtUs - seen.us;
   if (them > .05 || us > .05) {
@@ -747,7 +787,8 @@ function notice() {
       if (them >= 4) shout(x, y, .06, `${Math.round(them)} J`, "#dff07a");
       if (us >= 4) shout(s.x, s.y, .06, `${Math.round(us)} J`, "#ff8d7c");
       if (j >= 4) bigAt = t;
-      if (them >= 2) struck(foe, melty, them); if (us >= 2) struck(melty, foe, us);
+      if (them >= 1.5 && hits.them) struck(foe, hits.them.at, them); if (us >= 1.5 && hits.us) struck(melty, hits.us.at, us);
+      hits = {};
     }
   }
   broken();

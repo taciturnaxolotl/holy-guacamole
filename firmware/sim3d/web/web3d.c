@@ -121,11 +121,11 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[49];
+static float view[57];
 
-/* Must match FIELDS in index.html. */
+/* Must match FIELDS in game.js. */
 static const float *look(void) {
-    const world3d_t *w = &m.w;
+    world3d_t *w = &m.w;
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q, *v = w->d->qvel + w->melty_v;
     int n = 0;
     for (int i = 0; i < 7; i++) view[n++] = (float)q[i];
@@ -154,6 +154,11 @@ static const float *look(void) {
         view[n++] = (float)m.cards[i].damage;
     }
     for (int k = 0; k < PART_COUNT; k++) view[n++] = (float)m.wear[k];
+    for (int i = 0; i < 2; i++) {          /* where each was struck since the last look */
+        for (int k = 0; k < 3; k++) view[n++] = (float)w->hit_at[i][k];
+        view[n++] = (float)w->hit_most[i];
+        w->hit_most[i] = 0.0;
+    }
     return view;
 }
 
