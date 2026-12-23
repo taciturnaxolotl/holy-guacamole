@@ -4,20 +4,21 @@
 :root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e4e4e2;--s1:#257de0;--s2:#f47230;--bad:#dc3c3d;--mid:#efefef}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101010;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--bad:#dc3c3d;--mid:#383838}}
 body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
-main{max-width:1080px;margin:auto}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0}p{margin:2px 0 0;color:var(--soft)}
+main{max-width:1080px;margin:auto}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0}h3{grid-column:1/-1;font-size:16px;margin:12px 0 -6px}p{margin:2px 0 0;color:var(--soft)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px;margin-top:20px}
 section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
 section.wide{grid-column:1/-1}@media(min-width:1430px){section.two{grid-column:span 2}}svg{display:block;width:100%;margin-top:8px;overflow:visible}
-text{fill:var(--soft);font-size:12px}.key{display:flex;gap:16px;margin-top:6px;color:var(--soft)}
+#tops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;margin-top:16px}
+#tops h2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}.big{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;margin-top:6px}.big b{font-size:48px;line-height:1.1;font-weight:600}.big span{font-size:16px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:14px 0 12px}.facts b{display:block;font-size:20px;line-height:1.2;font-weight:600}.facts span{color:var(--soft)}
+text{fill:var(--soft);font-size:12px}.key{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;color:var(--soft)}
 .key i{display:inline-block;width:16px;height:2px;margin-right:6px;vertical-align:middle}
 #tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;box-shadow:0 2px 8px #0003;display:none}
 details{margin-top:20px;color:var(--soft)}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 12px 2px 0;text-align:right}
 .scroll{overflow-x:auto}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pair figure{margin:8px 0 0}.pair figcaption{color:var(--soft)}
-.cells{width:100%;margin-top:10px;border-collapse:separate;border-spacing:2px;table-layout:fixed}.cells td,.cells th{padding:4px 2px;text-align:center;font-weight:400;border-radius:3px}
-.cells th{color:var(--soft);font-size:12px}.cells tr>:first-child{width:112px;text-align:left}.cells tr>:nth-child(2){border-right:10px solid var(--card)}
 </style>
-<main><h1>Guac training</h1><p id="now"></p><div class="grid" id="grid"></div>
+<main><h1>Guac training</h1><p id="now"></p><div id="tops"></div><div class="grid" id="grid"></div>
 <details><summary>All the numbers</summary><div class="scroll"><table id="table"></table></div></details><!--MATCHES--></main><div id="tip"></div>
 <script>
 const data = /*DATA*/null;
@@ -31,27 +32,46 @@ const hover = (e, lines) => {
 };
 const called = id => ({ddt: "DDT", forked_vert: "Forked spinner", vertical: "Vertical spinner", bar: "Horizontal bar"})[id] || (id[0].toUpperCase() + id.slice(1)).replace("_", " ");
 function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); html(s, "h2", title); html(s, "p", note); return s; }
-function byFoe({foes, edges, count}, of) {
-  if (count.length < 2) return;
-  const FEW = 5, sec = card("Matches won by opponent" + of, `Blue wins more than the rules do, red fewer. Expect noise: 15 matches are only good to about 25 points either way, 60 to about 12. Point at a cell for its count. Cells with under ${FEW} are blank.`, true);
-  const scroll = html(sec, "div", null, "scroll"), t = html(scroll, "table", null, "cells"), top = html(t, "tr");
-  t.style.minWidth = 180 + 52 * count.length + "px";
-  html(top, "th", "Opponent"); html(top, "th", "rules"); count.slice(1).forEach((_, k) => html(top, "th", ms(edges[k]) + "+"));
-  const line = (name, at) => {
-    const r = html(t, "tr"), sum = c => at.reduce(([n, w], f) => [n + c[f][0], w + c[f][1]], [0, 0]), [n0, w0] = sum(count[0]); html(r, "td", name);
-    count.forEach((c, k) => {
-      const [n, w] = sum(c), d = html(r, "td", n >= FEW ? Math.round(100 * w / n) + "%" : ""), by = w / n - w0 / n0;
-      if (n >= FEW) d.style.background = k && n0 >= FEW ? `color-mix(in oklab, var(${by > 0 ? "--s1" : "--bad"}) ${Math.min(65, Math.abs(by) * 160)}%, var(--mid))` : "var(--mid)";
-      d.onpointermove = e => hover(e, [`${name}, ${k ? ms(edges[k - 1]) + " to " + ms(edges[k]) + " moments" : "the rules alone"}`, `won ${w} of ${n}`]);
-      d.onpointerleave = () => tip.style.display = "none";
-    });
-  };
-  foes.forEach((f, i) => line(called(f), [i])); line("All", foes.map((_, i) => i));
+const points = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + +Math.abs(100 * v).toFixed(Math.abs(v) < .02 ? 1 : 0);
+const phi = z => { const t = 1 / (1 + .3275911 * Math.abs(z) / Math.SQRT2), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2); return (1 + Math.sign(z) * e) / 2; };
+function headline(r, color, tall) {
+  const s = html(tall, "section"), last = r.rows[r.rows.length - 1], q = r.study || {}, n = q.pairs || 0, top = html(s, "h2"); html(top, "i").style.background = color; top.append(r.name || "This run");
+  const lead = n ? (q.gained - q.lost) / n : 0, se = n ? Math.sqrt(((q.gained + q.lost) / n - lead * lead) / n) : 0, ok = n >= 20 && se > 0, sure = ok ? phi(lead / se) : .5;
+  const big = html(s, "div", null, "big"); html(big, "b", ok ? points(lead) : "\u2013"); html(big, "span", ok ? "points ahead of the rules" : "too few matches yet to compare");
+  if (ok) {
+    html(s, "p", `${sure > .975 ? "Clearly ahead" : sure < .025 ? "Clearly behind" : "Too close to call"}: the true lead is probably between ${points(lead - 1.96 * se)} and ${points(lead + 1.96 * se)}.`);
+    const f = html(s, "div", null, "facts"), fact = (v, t) => { const d = html(f, "div"); html(d, "b", v); html(d, "span", t); };
+    fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses");
+  }
+  html(s, "p", last ? `${last.hours.toFixed(1)} h of training, ${ms(last.moments)} moments played, ${ms(last.updates)} learning steps` : "Playing its first matches.");
 }
-function arena({done, taken, half}, of) {
+function byFoe(runs, colors) {
+  const has = runs.map((r, i) => ({...r, c: colors[i]})).filter(r => r.study && r.study.recent && r.study.recent.some(x => x[0])); if (!has.length) return;
+  const foes = has[0].study.foes.map((id, f) => ({name: called(id), rules: has.reduce(([n, w], r) => [n + r.study.rules[f][0], w + r.study.rules[f][1]], [0, 0]), f})).filter(x => x.rules[0]).sort((a, b) => b.rules[1] / b.rules[0] - a.rules[1] / a.rules[0] || a.f - b.f);
+  const sec = card("Win rate by opponent", "Latest 40 matches against each, easiest first. A filled dot is probably a real change from the rules, a hollow one could be luck."); sec.className = "two";
+  const k = html(sec, "div", null, "key"), key = (c, t, w) => { const d = html(k, "span"), i = html(d, "i"); i.style.cssText = `background:${c};${w}`; d.append(t); };
+  key("var(--soft)", "the rules", "width:3px;height:14px"); has.forEach(r => key(r.c, r.name || "the network", "width:10px;height:10px;border-radius:50%"));
+  const W = Math.max(300, sec.clientWidth - 32), C = 46, L = 116, R = C * has.length + 14, row = 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
+  for (const v of [0, .25, .5, .75, 1]) { el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": "middle"}, 100 * v + "%"); }
+  has.forEach((r, i) => el(svg, "text", {x: W - C * (has.length - 1 - i), y: 12, "text-anchor": "end"}, has.length > 1 ? r.name : "change"));
+  foes.forEach(({name, rules: [n0, w0], f}, j) => {
+    const y = T + row * (j + .5), p0 = w0 / n0, tell = [name, `the rules won ${w0} of ${n0}`];
+    el(svg, "text", {x: 0, y: y + 4, style: "fill:var(--ink)"}, name);
+    has.forEach((r, i) => {
+      const [n, w] = r.study.recent[f]; if (n < 5) return;
+      // Two shares, with a match won and one lost added to each so 0 of 5 isn't certain.
+      const p = w / n, q = (a, b) => (a + 1) / (b + 2), a = q(w, n), b = q(w0, n0), clear = Math.abs(a - b) > 1.96 * Math.sqrt(a * (1 - a) / (n + 2) + b * (1 - b) / (n0 + 2)), Y = y + (has.length > 1 ? 10 * i - 5 : 0);
+      el(svg, "line", {x1: x(p0), x2: x(p), y1: Y, y2: Y, stroke: r.c, "stroke-width": 2}); el(svg, "circle", {cx: x(p), cy: Y, r: 4.5, stroke: r.c, "stroke-width": 2, style: `fill:${clear ? r.c : "var(--card)"}`});
+      el(svg, "text", {x: W - C * (has.length - 1 - i), y: y + 4, "text-anchor": "end", style: clear ? "fill:var(--ink);font-weight:600" : ""}, points(p - p0)); tell.push(`${r.name || "the network"} won ${w} of its last ${n}`);
+    });
+    el(svg, "line", {x1: x(p0), x2: x(p0), y1: y - 10, y2: y + 10, stroke: "var(--soft)", "stroke-width": 3, "stroke-linecap": "round"});
+    const hit = el(svg, "rect", {x: 0, y: y - row / 2, width: W, height: row, fill: "transparent"}); hit.onpointermove = e => hover(e, tell); hit.onpointerleave = () => tip.style.display = "none";
+  });
+}
+function arena({done, taken, half}, of, own) {
   const all = m => m.flat().reduce((a, b) => a + b, 0); if (!all(done) && !all(taken)) return;
   const sec = card("Where the damage happens" + of, "The arena from above, by where guac was. Stronger color is a bigger share. Recent matches."), pair = html(sec, "div", null, "pair"); sec.className = "two";
-  for (const [m, name, c] of [[done, "Done by guac", "var(--s1)"], [taken, "Taken by guac", "var(--s2)"]]) {
+  for (const [m, name, c] of [[done, "Done by guac", own || "var(--s1)"], [taken, "Taken by guac", own || "var(--s2)"]]) {
     const f = html(pair, "figure"), svg = el(f, "svg", {viewBox: "0 0 200 200", role: "img", "aria-label": name}), n = m.length, total = all(m) || 1, most = Math.max(...m.flat()) || 1, s = 200 / n;
     html(f, "figcaption", name);
     m.forEach((row, y) => row.forEach((v, x) => {
@@ -60,11 +80,11 @@ function arena({done, taken, half}, of) {
     }));
   }
 }
-function learned({steer, reach}, of) {
+function learned({steer, reach}, of, own = "var(--s2)") {
   const [n, rx, ry, bx, by] = steer, ok = n.flat().filter(v => v >= 15).length; if (!ok) return;
   const sec = card("What it has learned" + of, "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Recent matches.");
   const add = (x, y) => [bx[y][x] - rx[y][x], by[y][x] - ry[y][x]], sizes = n.flatMap((r, y) => r.map((v, x) => v < 15 ? 0 : Math.hypot(...add(x, y)))), up = 1 / Math.max(.05, ...sizes);
-  const k = html(sec, "div", null, "key"); for (const [c, t] of [["var(--soft)", "where the rules steer"], ["var(--s2)", `what the network adds, drawn ${up.toFixed(0)} times as long`]]) { const d = html(k, "span"); html(d, "i").style.background = c; d.append(t); }
+  const k = html(sec, "div", null, "key"); for (const [c, t] of [["var(--soft)", "where the rules steer"], [own, `what the network adds, drawn ${up.toFixed(0)} times as long`]]) { const d = html(k, "span"); html(d, "i").style.background = c; d.append(t); }
   const S = 360, N = n.length, s = S / N, svg = el(sec, "svg", {viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Average steering around the opponent", style: "max-width:460px;margin-inline:auto"});
   for (let i = 0; i <= N; i++) { el(svg, "line", {x1: i * s, x2: i * s, y1: 0, y2: S, stroke: "var(--line)"}); el(svg, "line", {y1: i * s, y2: i * s, x1: 0, x2: S, stroke: "var(--line)"}); }
   const arrow = (x, y, dx, dy, c, w) => {
@@ -74,7 +94,7 @@ function learned({steer, reach}, of) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     if (n[y][x] < 15) continue;
     const X = (x + .5) * s, Y = S - (y + .5) * s;
-    arrow(X, Y, rx[y][x], ry[y][x], "var(--soft)", 1.25); const [ax, ay] = add(x, y); arrow(X, Y, ax * up, ay * up, "var(--s2)", 2.25);
+    arrow(X, Y, rx[y][x], ry[y][x], "var(--soft)", 1.25); const [ax, ay] = add(x, y); arrow(X, Y, ax * up, ay * up, own, 2.25);
     const r = el(svg, "rect", {x: x * s, y: S - (y + 1) * s, width: s, height: s, fill: "transparent"}), size = v => v.toFixed(2);
     r.onpointermove = e => hover(e, [`${Math.round(n[y][x] / 10)} s of match here`, `rules ${size(Math.hypot(rx[y][x], ry[y][x]))} of full stick`, `the network adds ${size(Math.hypot(ax, ay))}`]);
     r.onpointerleave = () => tip.style.display = "none";
@@ -88,9 +108,9 @@ const of = r => many ? `: ${r.name}` : "";
 const lines = (pick, s) => many ? [runs.flatMap((r, i) => pick(r).map(d => ({moments: d.moments, ["v" + i]: d[s.k], ["e" + i]: d[s.e]}))).sort((a, b) => a.moments - b.moments),
   runs.map((r, i) => ({k: "v" + i, e: s.e && "e" + i, n: r.name, c: colors[i]}))] : [pick(runs[0]), [{c: colors[0], ...s}]];
 const paced = r => r.rows.map((d, i) => { const p = r.rows[i - 5], h = p && d.hours - p.hours; return h > 0 ? {moments: d.moments, play: (d.moments - p.moments) / h, learn: (d.updates - p.updates) / h} : {moments: d.moments}; });
+const tops = document.getElementById("tops"); tops.replaceChildren(); runs.forEach((r, i) => headline(r, colors[i], tops));
 grid.replaceChildren(); document.getElementById("table").replaceChildren(); tip.style.display = "none";
-const last = rows[rows.length - 1];
-document.getElementById("now").textContent = many ? runs.map(r => { const l = r.rows[r.rows.length - 1]; return l ? `${r.name}: ${l.hours.toFixed(1)} h, ${ms(l.moments)} moments, ${ms(l.updates)} learning steps` : `${r.name}: playing its first matches`; }).join(". ") + (live ? ". Updates by itself." : "") : last ? `${last.hours.toFixed(1)} h, ${ms(last.moments)} moments of match played, ${ms(last.updates)} learning steps` + (live ? ". Updates by itself." : "") : "Playing the first matches.";
+document.getElementById("now").textContent = "The network against the rules it started from, on the same matches." + (live ? " Updates by itself." : "");
 function ticks(lo, hi) {
   const raw = (hi - lo) / 6, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw), out = [];
   for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + s * 1e-6; v += s) out.push(Math.abs(v) < s / 1e6 ? 0 : v);
@@ -101,7 +121,7 @@ function chart(title, note, data, series, o = {}) {
   if (!data.length) return;
   const sec = html(grid, "section", null, o.wide ? "wide" : ""); html(sec, "h2", title); html(sec, "p", note);
   if (series.length > 1) { const k = html(sec, "div", null, "key"); for (const s of series) { const d = html(k, "span"); html(d, "i").style.background = s.c; d.append(s.n); } }
-  const W = Math.max(280, sec.clientWidth - 32), H = o.wide ? 260 : 190, L = 44, R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
+  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), L = 44, R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
   const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title});
   const all = data.flatMap(r => series.flatMap(s => { const e = s.e ? r[s.e] || 0 : 0; return [r[s.k] - e, r[s.k] + e]; })).filter(Number.isFinite);
   if (o.zero != null) all.push(o.zero);
@@ -114,7 +134,9 @@ function chart(title, note, data, series, o = {}) {
   for (const s of series) {
     const d = data.filter(r => Number.isFinite(r[s.k])), path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
     if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + (r[s.e] || 0), d) + path(r => r[s.k] - (r[s.e] || 0), [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
-    el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
+    let was; const calm = new Map(d.map(r => [r, was = was == null ? r[s.k] : .8 * was + .2 * r[s.k]]));      // as W&B's smoothing slider does
+    if (o.smooth) el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 1, opacity: .35});
+    el(svg, "path", {d: path(r => o.smooth ? calm.get(r) : r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
     if (o.dots) for (const r of d) { if (s.e) el(svg, "line", {x1: sx(r.moments), x2: sx(r.moments), y1: sy(r[s.k] - r[s.e]), y2: sy(r[s.k] + r[s.e]), stroke: s.c, "stroke-width": 2}); el(svg, "circle", {cx: sx(r.moments), cy: sy(r[s.k]), r: 5, fill: s.c, stroke: "var(--card)", "stroke-width": 2}); }
   }
   const hair = el(svg, "line", {y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"});
@@ -128,21 +150,26 @@ function chart(title, note, data, series, o = {}) {
   svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); });
 }
 const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
-const both = "Same matches played by each. Above zero beats the rules. Bars are 95% ranges.";
 const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, line), o);
-plot("Tested against the rules", both, r => r.tests, {k: "lead", e: "range", n: "more matches won than the rules"}, {zero: 0, f: pc, wide: 1, dots: 1});
-plot("Ahead of the rules", "Paired matches during training, last 300 pairs, no practice noise. Shading is the 95% range.", r => r.rows, {k: "lead", e: "range", n: "more matches won than the rules"}, {zero: 0, f: pc, wide: 1});
-for (const r of runs) if (r.study) byFoe(r.study, of(r));
-plot("Practice matches won", "Last 300, with random noise added to try new things. Lower with --focus, which picks harder opponents.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
+const t = document.getElementById("table"), cols = [...new Set(rows.flatMap(Object.keys))], apart = many ? " Runs that score differently can't be compared here." : "";
+html(grid, "h3", "Results");
+plot("Final tests, points ahead of the rules", "New matches, played by both. Bars are 95% ranges.", r => r.tests, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1, dots: 1});
+plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => r.rows, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
+byFoe(runs, colors);
+plot("Running score", "Up one when it wins a match the rules lost, down one for the reverse. Climbing means it's the better driver.", r => r.study && r.study.score || [], {k: "score", n: "matches ahead"}, {zero: 0, h: 380});
+html(grid, "h3", "How it drives");
+plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
 if (many) plot("Damage per practice match, J", "Dealt less taken.", r => r.rows.map(d => ({moments: d.moments, net: d.dealt - d.taken})), {k: "net"}, {zero: 0});
 else chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
-plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
-plot("Prediction error", "How wrong it is about what comes next. Should fall, then hold." + (many ? " Runs that score differently can't be compared here." : ""), r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1});
-const t = document.getElementById("table"), cols = [...new Set(rows.flatMap(Object.keys))];
+plot("Practice matches won", "Last 300, with random moves added and harder opponents picked more often, so expect less than in real matches.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
+runs.forEach((r, i) => { if (r.study) { const own = many ? colors[i] : undefined; learned(r.study, of(r), own); arena(r.study, of(r), own); } });
+html(grid, "h3", "Training health");
+plot("Prediction error", "Critic loss. Should fall, then hold." + apart, r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1, smooth: 1});
+plot("Expected score", "Mean Q value: what it thinks the rest of a match is worth. A climb that never stops is a warning." + apart, r => r.rows.slice(1), {k: "q", n: "expected"}, {smooth: 1});
+plot("Reward for trying new things", "Entropy coefficient. It sets itself, and usually settles low.", r => r.rows.slice(1), {k: "alpha", n: "coefficient"}, {floor: 1});
 // Over about five minutes. It dips where a run was stopped and carried on.
 plot("Playing speed", "Moments of match an hour.", paced, {k: "play", n: "moments an hour"}, {f: ms, floor: 1});
 plot("Learning speed", "Learning steps an hour. The aim is one for each moment played.", paced, {k: "learn", n: "steps an hour"}, {f: ms, floor: 1});
-for (const r of runs) if (r.study) { learned(r.study, of(r)); arena(r.study, of(r)); }
 const h = html(t, "tr"); cols.forEach(c => html(h, "th", c));
 rows.forEach(r => { const q = html(t, "tr"); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); });
 }

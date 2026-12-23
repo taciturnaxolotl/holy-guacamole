@@ -53,6 +53,7 @@ class Study:
     """What the matches add up to: wins by opponent, where the damage is done, and
     what the network changes, by where it is around the opponent."""
     ARENA, AROUND, HALF, REACH = 10, 9, 1.22, 0.9     # cells across, metres each way
+    RECENT = 40                                       # matches an opponent, for its latest wins
     KEEP = 0.997                                      # the maps forget older networks
 
     def __init__(self, folder, names):
@@ -93,13 +94,12 @@ class Study:
             self.save()
 
     def pairs(self):
-        """The network and the rules on the same matches, which newer runs write down."""
-        out, book = [], self.folder / "pairs.csv"
-        if book.exists():
-            for r in csv.DictReader(open(book)):
-                foe = self.names.index(r["foe"])
-                out += [(-1, foe, int(r["rules"])), (float(r["moments"]), foe, int(r["network"]))]
-        return out
+        """Matches the network and the rules both played, which newer runs write down."""
+        book = self.folder / "pairs.csv"
+        if not book.exists():
+            return []
+        return [(float(r["moments"]), self.names.index(r["foe"]), int(r["rules"]), int(r["network"]))
+                for r in csv.DictReader(open(book))]
 
     def save(self):
         self.saved = time.time()
@@ -112,17 +112,19 @@ class Study:
     def sum(self):
         """Small enough for the page."""
         # Pairs are the fair comparison, so once a run writes them nothing else counts.
-        wins = self.pairs() or self.wins
-        # Stretches of the run with about as many matches in each, and enough to say something.
-        when = sorted(w[0] for w in wins if w[0] >= 0)
-        cols = min(10, max(1, len(when) // (15 * len(self.names)))) if when else 0
-        edges = [when[len(when) * k // cols] for k in range(cols)] + when[-1:]
-        count = np.zeros((cols + 1, len(self.names), 2), int)           # the rules, then those
-        for moments, foe, won in wins:
-            col = 0 if moments < 0 else int(np.searchsorted(edges[1:-1], moments, side="right")) + 1
-            count[col, foe] += (1, won)
+        pairs = self.pairs()
+        wins = [w for t, foe, rules, network in pairs for w in ((-1, foe, rules), (t, foe, network))] or self.wins
+        tally = lambda won: [len(won), int(sum(won))]
+        of = lambda foe, ours: [w[2] for w in wins if w[1] == foe and (w[0] >= 0) == ours]
+        foes = range(len(self.names))
+        total = np.cumsum([p[3] - p[2] for p in pairs])
+        some = np.unique(np.linspace(0, len(pairs) - 1, 200).astype(int)) if pairs else []
+        last = [p[3] - p[2] for p in pairs[-300:]]
         n = np.maximum(self.steer[0], 1e-9)
-        return {"foes": self.names, "edges": edges, "count": count.tolist(),
+        return {"foes": self.names, "rules": [tally(of(f, False)) for f in foes],
+                "recent": [tally(of(f, True)[-self.RECENT:]) for f in foes],
+                "score": [{"moments": pairs[i][0], "score": int(total[i])} for i in some],
+                "gained": last.count(1), "lost": last.count(-1), "pairs": len(last),
                 "done": self.maps[0].round(3).tolist(), "taken": self.maps[1].round(3).tolist(), "half": self.HALF,
                 "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
 
