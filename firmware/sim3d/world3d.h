@@ -14,6 +14,7 @@
 #include <stdbool.h>
 
 #define TICK_S 0.0005
+#define FATIGUE 6.4     /* electronics' life against the size of a shake: see world3d.c */
 
 /* What the melty is made like, for asking what a better one would be. Times the
  * real robot's, except where it says. It always weighs 454 g. */
@@ -31,6 +32,21 @@ typedef struct {
     bool   feet;           /* low-friction feet front and back */
 } build3d_t;
 extern const build3d_t build3d_default;
+
+/* A circuit board on its mounts, as a weight on springs: it swings when its robot
+ * is struck, and the bending cracks its joints. Seen from its robot. */
+#define MAX_GEOMS 64
+typedef struct {
+    int    body, v;        /* the robot's body, and where its speed starts in qvel */
+    mjtNum at[3];          /* where on that body, m */
+    double rate[3];        /* how fast it swings along each axis, rad/s */
+    double breaks[3];      /* one full swing this fast breaks it, m/s */
+    bool   ready;
+    mjtNum before[3];      /* its mounts' speed one step ago, m/s */
+    double off[3], speed[3], far[3];   /* from its mounts, and the most this half swing */
+    double worst;          /* fastest swing yet, m/s */
+} board_t;
+enum { BOARD_MAIN, BOARD_ESC, BOARD_FOE, BOARDS };
 
 typedef struct {
     mjModel *m;
@@ -55,7 +71,7 @@ typedef struct {
     double tyre_mu;
     double tread_k, tread_c;                /* N/m and N s/m, each tyre */
     int melty_body, foe_body;
-    int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
+    int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom, frame_geom;
     int motor_u[2], foe_wheel_u[2], weapon_u, arm_u;   /* where each motor sits in ctrl */
     int gyro_s, acc_s[3];                              /* and each sensor in sensordata */
     bool has_weapon;
@@ -70,11 +86,28 @@ typedef struct {
     float accel_gain;      /* what the accelerometers read against the truth */
 
     /* Energy lost in contacts between the robots since the last read, J, by who
-     * was struck. */
+     * took it. */
     double hurt_melty, hurt_foe;
-    /* The share of that which landed on a part that can break. */
-    double hurt_motor[2], hurt_foe_wheel[2], hurt_weapon;
+    /* The share of that which landed on a part that can break. Our shell is the
+     * nylon, not the steel ring round it. */
+    double hurt_motor[2], hurt_foe_wheel[2], hurt_weapon, hurt_shell;
+    double cut[2];         /* and what went into slicing nylon off us and them */
+    /* Where the hardest contact between the robots landed since the last read, seen
+     * from us (0) and from them (1), m, and the energy that side took, J. Whoever
+     * reads it sets hit_most back to 0. */
+    double hit_at[2][3], hit_most[2];
     bool   motor_dead[2], foe_wheel_dead[2], weapon_dead;
+    /* How well a damaged part still works, 0 to 1. */
+    double motor_left[2], foe_wheel_left[2], weapon_left;
+    int    tooth[2][2], teeth[2];       /* what slices: our two, and theirs */
+    int    nylon[2][MAX_GEOMS], nylons[2];   /* and what each robot has to slice */
+    double give[MAX_GEOMS];   /* how much of a hit each shape soaks up, relatively */
+
+    board_t board[BOARDS];
+    /* Life used up by each robot's electronics since the last read, 1 = all of it,
+     * and the part of it that came from the arena and not the other robot. */
+    double tired_melty, tired_foe, tired_melty_arena;
+    double since_foe;         /* s since the robots touched */
     /* And lost by the melty scraping its body or teeth on the arena. */
     double lost_wall, lost_floor;
 } world3d_t;

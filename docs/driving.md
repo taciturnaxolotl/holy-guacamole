@@ -303,28 +303,99 @@ off. The wheels should turn 2.74 times per turn of the body when gripping. Set
 Then film it from the side at full stick while it is still spinning up. If it
 tips, set `steer_flat_rpm` to 3500.
 
-**Damage by part.** Each robot is hurt by the share of a hit's lost energy that
-the other one brought, going by how fast the two surfaces were moving. A hit is
-split into its separate blows, a few milliseconds each. A blow below a part's
-limit does nothing, because the part springs back; only what is past the limit
-wears it out. That follows
+**Damage by part.** Rebuilt on 2026-12-23, when both a fight's length and what broke
+looked wrong. Four things decide it now.
+
+*A hit's energy goes to the softer side.* Both robots feel the same force, so the one
+that gives way more takes more of the energy, whoever was moving. Each shape has a
+yield strength in its model (`user` in the XML), and its mounts add some give of their
+own. A steel drum against our nylon shell leaves us 87%; tooth against titanium
+bar is about even. Before, the slower robot
+took most of it even if it was struck on steel.
+
+*Parts bend, then break.* A hit is split into its separate blows, a few milliseconds
+each. A blow below a part's limit springs back; only what is past it wears the part
+out. That follows
 [the RioBotz tutorial](https://issuu.com/coldteck/docs/riobotz_combot_tutorial/164),
-where damage comes from the energy an impact loses to bending and breaking.
+where damage comes from the energy an impact loses to bending and breaking. A worn
+part works worse on the way: just before breaking, a motor gives half its torque, a
+weapon runs at 65% speed and an opponent's wheel at half speed.
 
 | Part | Limit per blow | Breaks after this much past it |
 |---|---|---|
-| Our motors | 4 J | 15 J |
-| Their wheels | 5 J | 25 J |
-| Their weapon | 10 J | 60 J |
-| Our frame, inside a hardened steel ring | 12 J | 90 J |
-| Their frame | 8 J | 70 J |
-| Electronics, either robot | 6 m/s sudden change of speed | 12 m/s |
+| Our motors | 4 J | 45 J |
+| Their wheels | 5 J | 75 J |
+| Their weapon | 10 J | 180 J |
+| Our frame, struck on the steel ring | 12 J | 270 J |
+| Our frame, struck on bare nylon by something blunt | each joule counts 2.5 times | |
+| Their frame | 8 J | 210 J |
 
-A broken frame, dead electronics or no wheels left stops a robot. The electronics
-limit is the 800 g case in [spec.md](spec.md), about 4 m/s in half a millisecond,
-plus its 1.5 safety factor. The rest are guesses, set so that matches last about
-a minute, and each part is up to a quarter stronger or weaker per match.
-`strength` scales them all. Knocks from the walls and floor do no damage.
+*Steel slices into nylon.* A tooth does not bounce off nylon. It pushes through against
+40 MPa times the area it is cutting, and the sim remembers what is gone. One pass of the
+Viper bar 1.5 to 6 mm deep takes 2 to 20 J and moves us well under 1 m/s, where the rigid
+frame took about 50 J and moved us 5.7. A
+separate, much more detailed simulation of that hit gave 1.4 to 22 J and 0.05 to 0.5 m/s.
+Cuts wear a frame without any limit per blow, but slowly: ours takes 1,300 J of them and
+an opponent's 600 J. That is a guess that a robot can lose a twentieth of its nylon, at the
+5 mm³ per joule of the detailed simulation, and it decides the horizontal spinners: at
+270 J the Viper bar won 16 of 16, at 1,300 J it won 10.
+
+Our frame's top and bottom edges are domed as in the CAD. That alone changed nothing.
+
+*Electronics are shaken to death.* Each robot's boards are weights on springs that
+swing when their robot is knocked, by the other robot, a wall, the floor or the roof.
+A swing's speed is its size times its rate, the usual measure of how badly a shock
+strains something; [100 inches per second](https://blog.vibrationdata.com/?p=5604),
+2.5 m/s, is a common limit below which electronics need no shock test. Life goes as speed
+to the power 6.4, and Steinberg allows six times the 20-million-cycle bend for a shock
+([summary](https://www.vibrationdata.com/tutorials2/electronic_rd_n.pdf)), which
+makes one full swing at 2.3 times the shock limit fatal:
+
+| Board | Swings at | One full swing breaks it |
+|---|---|---|
+| Our main board, up and down | 550 Hz | 7.2 m/s |
+| Our main board, sideways | 1,500 Hz | 22 m/s |
+| Our ESC | 1,500 Hz | 22 m/s |
+| Theirs, small boards in tape or foam | 250 Hz | 22 m/s |
+
+7.2 is worked out for the XIAO, 21 mm long and soldered at its edges, 13 mm from the
+middle of a 1.6 mm board held 69 mm apart. A 28 mm ESC
+board works out at 17 to 23, swinging at 1,500 to 2,000 Hz, and the rest borrow its 22. The rates are estimates. So a kick from below is what
+our electronics mind most.
+
+![Share of fights that end within two minutes, real and simulated](damage-early.png)
+
+*How tough parts are* is set from real fights. At
+[NHRL's October 2026 event](https://brettzone.nhrl.io/brettZone/v2/t/nhrl_oct26_3lb/fights)
+59 of 128 fights, 46%, were won by knockout or tap-out within two minutes. Those are 3 lb robots
+in three-minute fights, the nearest record found. The old model ended 97% of its matches by
+then, so the breaking points above were tripled. The chart has the six opponents run on both
+models; the seeds, judging and driver settings differ. New matches, seeds 9000 to 9015,
+`play_out=1`, 16 each:
+
+| Opponent | Wins | Ended early | Average | What broke on us |
+|---|---|---|---|---|
+| Drum | 12 | 7 | 93 s | electronics 4 |
+| Viper drum | 13 | 10 | 106 s | electronics 3 |
+| Vertical spinner | 13 | 16 | 82 s | electronics 3 |
+| Forked vertical | 13 | 15 | 72 s | electronics 3 |
+| Viper wedge | 15 | 8 | 106 s | electronics 1 |
+| Viper lifter | 15 | 1 | 116 s | electronics 1 |
+| Horizontal bar | 12 | 12 | 78 s | electronics 4 |
+| Viper bar | 6 | 13 | 90 s | electronics 7, frame 3 |
+| Helix | 6 | 10 | 91 s | electronics 5, frame 3 |
+| All | 105 of 144 | 92 (64%) | 92 s | |
+
+Sixteen matches a row is too few to compare opponents or settings. The made-up wedge and
+rammer and DDT were not rerun.
+
+About 40% of the wear on our electronics came from walls, floor and roof, which used to
+do none.
+
+Still guesses: how the limits compare between parts, the 2.5, the twentieth, the boards' rates, and that
+hard contacts take about 0.2 ms. A cut frame gets no weaker and keeps its shape for
+everything but teeth. Each part is up to a quarter stronger or weaker per match, and
+`strength` scales them all.
 
 The bar robot's driver was also at fault. After a hit it often stood on its edge,
 held up by its own spinning bar like a gyroscope, and faced us only 10% of the
@@ -339,7 +410,7 @@ round, so it can push the same way once a turn. In the sim it crosses the floor 
 about half the speed and takes 3.3 s instead of 1.8 to reach 3,000 rpm at cruise
 throttle. The dead motor is taken to turn freely; one that is shorted would drag.
 
-All-in-one driver with all of this, steering cut and limit on, `play_out=1`, 8
+Older results, from before that rebuild. All-in-one driver, steering cut and limit on, `play_out=1`, 8
 matches each:
 
 | Vertical spinner | Wedge | Rammer | Drum | Horizontal bar | All |
@@ -348,6 +419,23 @@ matches each:
 
 The wedge used to be beaten by many small hits adding up. Now most of them do
 nothing, and it wins on points by shoving us about.
+
+**The made-up wedge always wins, and it isn't a bug.** 0 of 12, against 12 of 12 for
+the Viper wedge. It is steel, 30 degrees and the full 454 g; Viper's is plastic, 52
+degrees and 313 g. Small batches of 4 to 6, changing the made-up one towards the Viper:
+
+| Wedge | Wins |
+|---|---|
+| Lighter, plastic or slower, one at a time | 0 of 18 |
+| Steeper | 1 of 6 |
+| Steeper and slower | 0 of 4 |
+| Steeper, lighter and slower | 1 of 4 |
+| Steeper and plastic | 2 of 4 |
+| Steeper, plastic and lighter | 9 of 10 |
+
+Its floor friction (0.05, 0.2 or 0.35) and the page's finer time step (0 of 4) change
+nothing. The judges have it right: the wedge has our robot spun down, tipped or thrown
+for 43 to 59 s of a match. Batches this small only show the pattern.
 
 With the older damage, where every joule counted, the bar was beaten in 31 of 80
 matches at the faster settings. A lighter stick (11 of 40 against 12) and waiting for 3,000 rpm before steering (35
@@ -402,6 +490,13 @@ So get round it, or hit it again while its blade is slow. The robot rarely can: 
 tried 25 sticks a second ahead in a rough model and took the best one won 16 of
 40 against the wedge and bar, the same as the rules. With the extra 0.3 g it did
 worse, 7 of 30 against 20. It is not in the code.
+
+**Attacking a guarded front.** The all-in-one driver used to strike a vertical spinner,
+drum or wedge head on only above 3,890 rpm, which it hardly ever reached, so it hung back
+next to them. It now strikes as soon as it has spun back up, 2,180 rpm. That won 108 of
+112 matches against 104 over seven such opponents, so it is bolder and no worse. With
+the newer damage model it won 49 of 72 against 47. Going
+back in even earlier, at 1,700 rpm, won 101.
 
 **Assists for a person driving.** Measured before "Damage by part"; rerun
 with an earlier version of that, 30 matches each, the steering cut won 21 against
@@ -654,8 +749,8 @@ plain disc rides instead. The arena has a roof at 1.2 m.
 ## Not in the model
 
 The flat sim, which every result outside "In 3D" comes from, has nothing out of
-plane, and a robot breaks after 150 J in it. Parts break in the 3D sim but nothing
-bends. A wedge lifts us only as lost
+plane, and a robot breaks after 150 J in it. In the 3D sim a worn part works
+worse and then breaks, but its shape never changes. A wedge lifts us only as lost
 grip for a moment. The opponents' weapon energies are typical figures, not
 measurements of a real robot.
 

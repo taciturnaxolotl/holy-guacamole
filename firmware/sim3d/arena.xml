@@ -4,7 +4,8 @@
        Units: metres, kg, s. z up. The melty is the v3.4h puck, resting height
        21 mm at the wheel axles. Its teeth are on body y, its wheels on body x.
        Contact softness is a guess: about 0.2 ms, bouncing back at a third of the
-       speed, for steel on printed nylon. -->
+       speed, for steel on printed nylon. user is a shape's yield strength in MPa, which
+       shares out a hit's energy; without one it is nylon, about 50. -->
   <!-- Not Euler or implicitfast: they leave out how gyroscopic forces change over
        a step, which feeds energy to anything spinning this fast and throws it
        about. implicit takes a little away instead. -->
@@ -14,7 +15,7 @@
   </option>
   <size njmax="800" nconmax="150"/>
   <default>
-    <geom condim="3" solref="0.0002 0.32" solimp="0.95 0.99 0.0005" friction="0.3 0.002 0.0001"/>
+    <geom condim="3" conaffinity="9" solref="0.0002 0.32" solimp="0.95 0.99 0.0005" friction="0.3 0.002 0.0001"/>
     <default class="tyre"><geom solref="0.003 0.7" priority="1" friction="1 0.002 0.0001"/></default>
     <!-- Skids: without a priority the floor's higher friction would win. -->
     <default class="skid"><geom priority="1" friction="0.05 0 0"/></default>
@@ -23,24 +24,31 @@
     <!-- Bits: 1 is anything solid. 2 is a weapon's teeth, which only bite the
          melty: let into the floor or a wall they would spend the whole weapon
          on one kick and throw their robot metres high. 4 is a plain disc in
-         their place, which only the arena feels. -->
+         their place, which only the arena feels. 8 is our own teeth. Whatever is
+         nylon leaves out the bits of the other robot's teeth: they do not bounce
+         off it but slice in, which world3d.c works out. -->
     <!-- 8 ft square and 4 ft high. -->
-    <geom name="floor" type="plane" size="1.22 1.22 0.1" conaffinity="5"/>
-    <geom name="roof" type="plane" pos="0 0 1.22" size="1.22 1.22 0.1" euler="3.1415927 0 0" conaffinity="5"/>
-    <geom name="wall_e" conaffinity="5" type="box" pos=" 1.24 0 0.61" size="0.02 1.26 0.61"/>
-    <geom name="wall_w" conaffinity="5" type="box" pos="-1.24 0 0.61" size="0.02 1.26 0.61"/>
-    <geom name="wall_n" conaffinity="5" type="box" pos="0  1.24 0.61" size="1.26 0.02 0.61"/>
-    <geom name="wall_s" conaffinity="5" type="box" pos="0 -1.24 0.61" size="1.26 0.02 0.61"/>
+    <geom name="floor" type="plane" size="1.22 1.22 0.1" conaffinity="13"/>
+    <geom name="roof" type="plane" pos="0 0 1.22" size="1.22 1.22 0.1" euler="3.1415927 0 0" conaffinity="13"/>
+    <geom name="wall_e" conaffinity="13" type="box" pos=" 1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_w" conaffinity="13" type="box" pos="-1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_n" conaffinity="13" type="box" pos="0  1.24 0.61" size="1.26 0.02 0.61"/>
+    <geom name="wall_s" conaffinity="13" type="box" pos="0 -1.24 0.61" size="1.26 0.02 0.61"/>
 
     <body name="melty" pos="0 0 0.0211">
       <freejoint name="melty"/>
       <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis. -->
       <inertial pos="0 0 0" mass="0.404" diaginertia="6.4e-4 6.4e-4 1.22e-3"/>
       <!-- The priority lets the teeth grip a wedge, which only the floor finds slippery. -->
-      <geom name="frame" priority="1" conaffinity="3" type="cylinder" size="0.0725 0.0145"/>
-      <geom name="ring" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
-      <geom name="tooth_n" priority="1" conaffinity="3" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
-      <geom name="tooth_s" priority="1" conaffinity="3" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <!-- The frame's top and bottom edges are domed: steps through the CAD's outline. -->
+      <geom name="frame" priority="1" conaffinity="1" type="cylinder" size="0.0725 0.0095"/>
+      <geom name="frame_1" priority="1" conaffinity="1" type="cylinder" size="0.0712 0.012"/>
+      <geom name="frame_2" priority="1" conaffinity="1" type="cylinder" size="0.0697 0.0133"/>
+      <geom name="frame_3" priority="1" conaffinity="1" type="cylinder" size="0.068 0.0141"/>
+      <geom name="frame_4" priority="1" conaffinity="1" type="cylinder" size="0.066 0.0145"/>
+      <geom name="ring" user="1300" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
+      <geom name="tooth_n" user="1300" priority="1" contype="8" conaffinity="2" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <geom name="tooth_s" user="1300" priority="1" contype="8" conaffinity="2" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
       <!-- Low-friction feet front and back, half a millimetre up. Not on the real
            robot, so world3d.c switches them off unless world3d_build() asks for them. -->
       <geom name="foot_n" class="skid" type="sphere" pos="0  0.055 -0.0155" size="0.005"/>

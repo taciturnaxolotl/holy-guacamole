@@ -5,7 +5,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
-  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem").split(" ");
+  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem " +
+  "usX usY usZ usJ themX themY themZ themJ").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
 // `weapon` is what it swings and `full` how fast, rad/s. The first seven exist: see docs/opponents.md.
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
@@ -31,7 +32,7 @@ const FOES = [
   { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a", weapon: "bar", full: 838,
     about: "Made up. Swings a flat steel bar at 8,000 rpm." },
   { id: "wedge", kind: 4, name: "Wedge", c: "#e58ab0",
-    about: "Made up. No weapon, just a steep steel wedge." },
+    about: "Made up. No weapon, just a heavy, shallow steel wedge." },
   { id: "rammer", kind: 0, name: "Rammer", c: "#d9d3c4",
     about: "Made up. No weapon and no plan. It charges." },
 ];
@@ -153,16 +154,19 @@ for (const [name, [v, f]] of Object.entries(ROBOT)) {
 // Motion blur. The robot turns up to a whole turn between two pictures, so it is drawn as a
 // flat photo of its top, smeared round by as far as it turned.
 const smear = { value: 0 };      // radians, trailing the way it turns
+let retake;
 {
   const N = 1024, R = .092, flatLight = new THREE.Scene(), eye = new THREE.OrthographicCamera(-R, R, R, -R, .1, 1);
   const lamp = new THREE.DirectionalLight("#fff", .6); lamp.position.set(.3, .4, 1);
   flatLight.add(new THREE.HemisphereLight("#fff", "#777", 1.15), lamp);
-  const photo = under => {
-    const shot = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+  const film = () => new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+  const shots = [film(), film()], photo = under => {
+    const shot = shots[+under], shown = body.visible; body.visible = true;
     flatLight.add(body); body.rotation.x = under ? Math.PI : 0; eye.position.z = .5;
     gl.setRenderTarget(shot); gl.setClearColor(0, 0); gl.clear(); gl.render(flatLight, eye); gl.setRenderTarget(null);
-    body.rotation.x = 0; melty.add(body); return shot.texture;
+    body.rotation.x = 0; melty.add(body); body.visible = shown; return shot.texture;
   };
+  retake = () => { photo(false); photo(true); };
   const smeared = (map, turn, r0, r1, z, side) => {
     const m = new THREE.MeshStandardMaterial({ map, roughness: .6, metalness: .1, envMapIntensity: .6, transparent: r1 > .076, depthWrite: r1 < .076, side });
     m.onBeforeCompile = sh => {
@@ -382,7 +386,7 @@ function burst(x, y, z, joules, ax = 0, ay = 0) {
   dust.slice(0, Math.min(14, 3 + joules / 3)).forEach(o => { const a = Math.random() * 6.283, v = .15 + Math.random() * .5; o.position.set(x, y, .012); o.v = [Math.cos(a) * v, Math.sin(a) * v]; o.t = 0; o.visible = true; });
 }
 function effects(dt) {
-  tumble(dt);
+  tumble(dt); fall(dt); if (phase !== "menu" && phase !== "count") wear(dt);
   for (let i = sparks.length; i--;) {
     const q = sparks[i]; q.t += dt; if (q.t > q.last) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); continue; }
     q.v[2] -= 9.8 * dt; for (let k = 0; k < 3; k++) { q.v[k] *= 1 - 1.4 * dt; q.p[k] += q.v[k] * dt; }
@@ -416,6 +420,147 @@ function tumble(dt) {
     if (o.position.z < .009) { o.position.z = .009; o.v[2] *= -.45; o.v[0] *= .75; o.v[1] *= .75; o.w *= .6; if (Math.abs(o.v[2]) < .25) { o.v = null; o.rotation.set(Math.PI / 2, 0, 0); } }
     if (o.v) for (const [n, i] of [["x", 0], ["y", 1]]) if (Math.abs(o.position[n]) > 1.2) { o.position[n] = Math.sign(o.position[n]) * 1.2; o.v[i] *= -.5; }
   }
+}
+
+// Damage. Every real hit marks the robot where the sim says it landed, in the shape of what
+// made it. How worn each part is comes from the match too.
+const MARK = {
+  cut: canvas(128, 32, g => {           // a slot torn in plastic: dark inside, a pale lip
+    const edge = (y, k) => { for (let i = 0; i <= 16; i++) { const t = i / 16, x = 6 + 116 * (k > 0 ? t : 1 - t); g.lineTo(x, 16 + k * y * Math.sin(Math.PI * t) ** .6 * (.8 + .4 * Math.random())); } };
+    g.fillStyle = "#fff"; g.beginPath(); edge(13, 1); edge(11, -1); g.fill();
+    g.fillStyle = "#080808"; g.beginPath(); edge(7, 1); edge(8, -1); g.fill();
+  }),
+  scratch: canvas(128, 32, g => {       // fine parallel lines, fading at the ends
+    const c = g.createLinearGradient(4, 0, 124, 0); c.addColorStop(0, "#fff0"); c.addColorStop(.25, "#fffc"); c.addColorStop(1, "#fff0"); g.strokeStyle = c;
+    for (let i = 0; i < 5; i++) { const y = 6 + 5 * i; g.lineWidth = 1 + 1.6 * Math.random(); g.beginPath(); g.moveTo(4 + 30 * Math.random(), y); g.lineTo(80 + 44 * Math.random(), y + 2 * Math.random() - 1); g.stroke(); }
+  }),
+  crack: canvas(256, 64, g => {         // one hairline, wandering in from an edge
+    for (const [c, w, off] of [["#ffffff66", 3.5, 1.5], ["#050505", 2.4, 0]]) {
+      g.strokeStyle = c; let a = 0; g.beginPath(); g.moveTo(0, 32 + off);
+      for (let i = 1; i <= 14; i++) { a += Math.sin(i * 2.7) * 9 - a * .3; g.lineWidth = w; g.lineTo(i * 17, 32 + a + off); } g.stroke();
+      g.lineWidth = w * .7; g.beginPath(); g.moveTo(102, 32 + off); g.lineTo(140, 14 + off); g.lineTo(178, 9 + off); g.stroke();
+    }
+  }),
+  scorch: canvas(64, 64, g => { const c = g.createRadialGradient(32, 32, 2, 32, 32, 31); c.addColorStop(0, "#fff"); c.addColorStop(1, "#fff0"); g.fillStyle = c; g.fillRect(0, 0, 64, 64); }),
+};
+const looks = {};                       // one material for each kind of mark and colour
+const skin = (kind, color, opacity = 1) => looks[kind + color] ||= new THREE.MeshStandardMaterial({ map: MARK[kind], color, opacity, roughness: .7, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const pale = c => "#" + new THREE.Color(c).lerp(new THREE.Color("#fff"), .45).getHexString();
+const patch = new THREE.PlaneGeometry(1, 1), scars = [], feel = new THREE.Raycaster(), ALONG = new THREE.Vector3(), OUT = new THREE.Vector3();
+let stale = false, worn = {}, puffAt = 0, sore = {};
+const spot = (robot, x, y, z) => robot.localToWorld(new THREE.Vector3(x, y, z));
+const shape = robot => robot === melty ? body : robot;
+const touch = (robot, from, way, reach) => {
+  feel.set(from, way); feel.far = reach;
+  return feel.intersectObject(shape(robot), true).find(h => h.object.geometry !== patch && h.object.parent !== sweep && h.face);
+};
+// The robot's surface nearest a point on it, given in its own frame.
+function surface(robot, at) {
+  const p = spot(robot, ...at), flatOut = Math.hypot(at[0], at[1]) || 1; let best = null, off = .009;
+  for (const d of [[at[0] / flatOut, at[1] / flatOut, 0], [0, 0, 1], [0, 0, -1], [1, 0, 0], [0, 1, 0], [0, -1, 0]]) {
+    const way = new THREE.Vector3(...d).applyQuaternion(robot.quaternion), h = touch(robot, p.clone().addScaledVector(way, .04), way.negate(), .06);
+    if (h && h.point.distanceTo(p) < off) { off = h.point.distanceTo(p); best = h; }
+  }
+  return best;
+}
+// Lay a mark on the surface, its length along `along` (world), kept on the surface.
+function lay(robot, hit, mat, along, long, wide) {
+  const home = hit.object.parent; OUT.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+  ALONG.copy(along).addScaledVector(OUT, -along.dot(OUT)); if (ALONG.lengthSq() < .01) return; ALONG.normalize();
+  const mid = hit.point.clone(), on = k => touch(robot, mid.clone().addScaledVector(ALONG, k * long / 2).addScaledVector(OUT, .005), OUT.clone().negate(), .008);
+  for (; long > .005; long *= .8) {       // a hit on an edge marks the side of it that is there
+    const a = on(1), b = on(-1); if (a && b) break;
+    if (a || b) mid.addScaledVector(ALONG, (a ? 1 : -1) * long / 4);
+  }
+  const o = new THREE.Mesh(patch, mat), axes = new THREE.Matrix4().makeBasis(ALONG, new THREE.Vector3().crossVectors(OUT, ALONG), OUT);
+  o.position.copy(home.worldToLocal(mid.addScaledVector(OUT, .0003)));
+  o.quaternion.setFromRotationMatrix(axes).premultiply(home.getWorldQuaternion(new THREE.Quaternion()).invert());
+  o.scale.set(long, wide, 1); o.receiveShadow = true; home.add(o);
+  scars.push(o); if (scars.length > 70) scars.shift().removeFromParent();
+  if (robot === melty) stale = true;
+}
+const metal = m => m.metalness > .5;
+// `at`: where it was struck, in its own frame.
+function struck(robot, at, joules) {
+  robot.updateMatrixWorld(true);
+  const hit = surface(robot, at); if (!hit) return;
+  sore[robot === melty ? "us" : "them"] = at;
+  // Our teeth and flat blades cut level, 5 and 3 mm deep in the robot's height. Upright discs
+  // and drums cut up and down. Wedges and frames only scuff.
+  const armed = foeInfo.weapon, level = robot === foe || armed === "bar" || !armed;
+  const over = new THREE.Vector3(0, 0, 1).applyQuaternion(robot.quaternion), out = spot(robot, ...at).sub(robot.position);
+  const along = level ? new THREE.Vector3().crossVectors(over, out).normalize() : over.clone().addScaledVector(out.normalize(), .5);
+  const steelHit = metal(hit.object.material), cut = !steelHit && joules >= 4 && (robot === foe || armed);
+  const long = Math.min(.034, .008 + .0046 * Math.sqrt(joules)), base = robot === melty ? "#8b8e93" : pale("#" + hit.object.material.color.getHexString());
+  if (cut) lay(robot, hit, skin("cut", base), along, long, Math.min(.008, .004 + .00015 * joules));
+  else lay(robot, hit, skin("scratch", steelHit ? "#ffffff" : base, .8), along, long, .007);
+  if (cut) chip(robot, hit.point, Math.min(5, joules / 8));
+}
+
+// Chips lie where they fall until the next match.
+const CHIPS = 120, chips = [], chipped = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.0055), paint("#ffffff", .6), CHIPS), still = new THREE.Object3D();
+chipped.castShadow = true; chipped.frustumCulled = false; chipped.count = 0; scene.add(chipped);
+function chip(robot, at, n) {
+  const colours = robot === melty ? ["#25272a", "#25272a", "#f07a22", "#7fb23c"] : [foeInfo.c, foeInfo.c, "#1d1e20", "#d5d9dc"];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, v = .5 + 2.2 * Math.random(), k = chips.length < CHIPS ? chips.length : Math.random() * CHIPS | 0;
+    chips[k] = { p: [at.x, at.y, at.z + .01], v: [v * Math.cos(a), v * Math.sin(a), .6 + 1.8 * Math.random()], r: [Math.random() * 6, Math.random() * 6], w: 30 * Math.random(), size: .5 + 1.1 * Math.random(), fresh: true };
+    chipped.setColorAt(k, new THREE.Color(colours[Math.random() * 4 | 0]));
+  }
+  chipped.count = chips.length; if (chipped.instanceColor) chipped.instanceColor.needsUpdate = true;
+}
+function fall(dt) {
+  chips.forEach((c, k) => {
+    if (!c.v && !c.fresh) return;
+    c.fresh = false;
+    if (c.v) {
+      c.v[2] -= 9.8 * dt; for (let i = 0; i < 3; i++) c.p[i] += c.v[i] * dt; c.r[0] += c.w * dt; c.r[1] += .7 * c.w * dt;
+      for (let i = 0; i < 2; i++) if (Math.abs(c.p[i]) > 1.21) { c.p[i] = Math.sign(c.p[i]) * 1.21; c.v[i] *= -.4; }
+      if (c.p[2] < .002) { c.p[2] = .002; if (Math.abs(c.v[2]) < .4) c.v = null; else { c.v[2] *= -.35; c.v[0] *= .6; c.v[1] *= .6; c.w *= .5; } }
+    }
+    still.position.set(...c.p); still.rotation.set(c.r[0], c.r[1], 0); still.scale.set(c.size, c.size, .45 * c.size); still.updateMatrix(); chipped.setMatrixAt(k, still.matrix); chipped.instanceMatrix.needsUpdate = true;
+  });
+}
+
+const smoke = Array.from({ length: 36 }, () => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: "#3a3632", transparent: true, depthWrite: false })); o.visible = false; scene.add(o); return o; });
+function puff(at, thick) {
+  const o = smoke.find(q => !q.visible); if (!o) return;
+  o.position.copy(at); o.t = 0; o.thick = thick; o.lean = [(Math.random() - .5) * .12, (Math.random() - .5) * .12]; o.visible = true;
+}
+// Where each part sits, so it can smoke and scorch: robot, then x, y, z on it.
+const SEAT = { motorA: [melty, -.0575, 0, .015], motorB: [melty, .0575, 0, .015], boardUs: [melty, 0, .02, .015], boardThem: [foe, -.02, 0, .015] };
+const SMOKES = 2.5;       // s after a part burns out
+function wear(dt) {
+  puffAt -= dt;
+  for (const k in SEAT) if (s[k] >= 1) {
+    const [robot, x, y, z] = SEAT[k];
+    if (worn[k] === undefined) {
+      worn[k] = s.time; robot.updateMatrixWorld(true);
+      const h = touch(robot, spot(robot, .8 * x, y, .08), new THREE.Vector3(0, 0, -1).applyQuaternion(robot.quaternion), .1);
+      if (h) lay(robot, h, skin("scorch", "#0c0906", .75), new THREE.Vector3(1, 0, 0).applyQuaternion(robot.quaternion), .026, .026);
+    }
+    if (puffAt < 0 && s.time - worn[k] < SMOKES) puff(spot(robot, x, y, z), .2 * (1 - (s.time - worn[k]) / SMOKES));
+  }
+  if (puffAt < 0) puffAt = .12;
+  for (const o of smoke) if (o.visible) {
+    o.t += dt; o.visible = o.t < 1.1; o.position.x += o.lean[0] * dt; o.position.y += o.lean[1] * dt; o.position.z += .16 * dt;
+    o.scale.setScalar(.02 + .06 * o.t); o.material.opacity = o.thick * Math.min(1, o.t * 8) * (1 - o.t / 1.1);
+  }
+  // A worn frame cracks inwards from where it was last struck.
+  for (const [k, robot, who] of [["frameUs", melty, "us"], ["frameThem", foe, "them"]]) for (const w of [.65, 1]) if (s[k] >= w && !worn[k + w] && sore[who]) {
+    worn[k + w] = true; robot.updateMatrixWorld(true);
+    const at = sore[who], r = Math.hypot(at[0], at[1]) || 1, q = robot === melty ? .05 / r : .45, inward = new THREE.Vector3(-at[0], -at[1], 0).normalize().applyQuaternion(robot.quaternion);
+    for (const z of robot === melty ? [1, -1] : [1]) {
+      const h = touch(robot, spot(robot, q * at[0], q * at[1], .08 * z), new THREE.Vector3(0, 0, -z).applyQuaternion(robot.quaternion), .1);
+      if (h) lay(robot, h, skin("crack", "#ffffff"), inward, robot === melty ? .045 : .035, robot === melty ? .012 : .01);
+    }
+  }
+  mount.rotation.x = foeInfo.weapon && s.blade >= 1 ? .2 : 0;                                          // a weapon off its mounts
+  wheels.forEach((w, k) => { w.rotation.z = .2 * Math.max(0, (k ? s.wheelR : s.wheelL) - .5); });       // and a bent axle
+}
+function mend() {
+  for (const o of scars) o.removeFromParent(); if (scars.length) stale = true; scars.length = chips.length = chipped.count = 0; worn = {}; sore = {}; puffAt = 0;
+  for (const o of smoke) o.visible = false; mount.rotation.x = 0;
 }
 
 // Marks that a match leaves on the floor.
@@ -473,7 +618,7 @@ $("sets").addEventListener("submit", e => e.preventDefault());
 
 let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, auto = false, called = "";
 let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
-const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false;
+const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false, padHold = false, padBack = false;
 
 const START = { frameUs: 0, frameThem: 0, boardUs: 0, boardThem: 0, motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
 const read = view => {
@@ -511,6 +656,7 @@ function choose(f) {
   for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
 }
 function menu() {
+  mend();
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
   choose(foeInfo);
@@ -527,8 +673,18 @@ function begin() {
   sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick);
   read(sim.run(1, 0, 0, 0, 0));
   tuned = false;
-  phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
+  phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); mend(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
+}
+// Leave a match early. It doesn't go on the record.
+function quit() {
+  if (phase === "after") return result();       // it is already decided
+  if (phase !== "fight" && phase !== "count") return;
+  pause(false); drag = null; $("thumb").hidden = true;
+  sparks.length = 0; for (const o of bits) o.visible = false;
+  document.querySelectorAll(".hit").forEach(e => e.remove());
+  wipe(); trailUs.clear(); trailThem.clear();
+  menu(); $("fight").focus({ preventScroll: true });
 }
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
@@ -560,7 +716,10 @@ function sticks() {
     if (Math.hypot(rx, ry) > .12) { x = rx; y = -ry; }
     if (Math.abs(lx) > .15) trim = lx;
     if (fire && !padFire && (phase === "menu" || phase === "result")) begin();
-    padFire = fire;
+    const hold = pad.buttons[9]?.pressed, back = pad.buttons[8]?.pressed;
+    if (hold && !padHold && phase === "fight") pause(!paused);
+    if (back && !padBack) quit();
+    padFire = fire; padHold = hold; padBack = back;
   }
   return { x, y, trim };
 }
@@ -621,7 +780,9 @@ function broken() {
 }
 // Hits, as the damage totals move.
 let open = null;
+let hits = {};      // the hardest contact on each robot in the blow going on
 function notice() {
+  for (const [k, x, y, z, j] of [["us", s.usX, s.usY, s.usZ, s.usJ], ["them", s.themX, s.themY, s.themZ, s.themJ]]) if (j > 0 && !(hits[k]?.j > j)) hits[k] = { at: [x, y, z], j };
   knocks("us", s.x, s.y, s.z, .021); knocks("them", s.fx, s.fy, s.fz, .02);
   const them = s.hurtThem - seen.them, us = s.hurtUs - seen.us;
   if (them > .05 || us > .05) {
@@ -639,6 +800,8 @@ function notice() {
       if (them >= 4) shout(x, y, .06, `${Math.round(them)} J`, "#dff07a");
       if (us >= 4) shout(s.x, s.y, .06, `${Math.round(us)} J`, "#ff8d7c");
       if (j >= 4) bigAt = t;
+      if (them >= 1.5 && hits.them) struck(foe, hits.them.at, them); if (us >= 1.5 && hits.us) struck(melty, hits.us.at, us);
+      hits = {};
     }
   }
   broken();
@@ -806,6 +969,7 @@ function frame(now) {
       e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
     $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
   }
+  if (stale) { stale = false; retake(); }
   gl.render(scene, cam);
 }
 
@@ -816,6 +980,7 @@ $("who").addEventListener("click", e => { const b = e.target.closest("button"); 
 $("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
+$("quit").addEventListener("click", quit);
 let held = false;
 for (const b of document.querySelectorAll(".set")) b.addEventListener("click", () => { held = paused; if (phase === "fight") pause(true); $("settings").showModal(); });
 $("done").addEventListener("click", () => $("settings").close());
@@ -827,6 +992,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
   if (k === "t" && playing) driver(!auto);
+  if (k === "x" && !e.repeat) quit();
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
   if (k === "enter" && (phase === "menu" || phase === "result") && document.activeElement?.tagName !== "BUTTON") begin();
   keys.add(k);

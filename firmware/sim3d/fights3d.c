@@ -100,7 +100,7 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
     int won = 0, ends[END_VOID + 1] = {0}, hits_us = 0, hits_them = 0, flips_us = 0,
         flips_them = 0, pins = 0, broke[PART_COUNT] = {0};
     double t = 0, dealt = 0, taken = 0, rpm = 0, path = 0, air = 0, big_us = 0, big_them = 0,
-           wall = 0, floor = 0;
+           wall = 0, floor = 0, wear[PART_COUNT] = {0}, arena = 0, shook_us = 0, shook_them = 0;
     for (int i = 0; i < fights; i++) {
         match3d_config_t k = *c;
         k.seed += (unsigned)i;
@@ -118,7 +118,13 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
         flips_us += m.flips_melty;
         flips_them += m.flips_foe;
         pins += m.pins;
-        for (int k = 0; k < PART_COUNT; k++) broke[k] += m.wear[k] >= 1.0;
+        for (int k = 0; k < PART_COUNT; k++) {
+            broke[k] += m.wear[k] >= 1.0;
+            wear[k] += m.wear[k] / fights;
+        }
+        arena += m.board_arena;
+        shook_us = fmax(shook_us, fmax(m.w.board[BOARD_MAIN].worst, m.w.board[BOARD_ESC].worst));
+        shook_them = fmax(shook_them, m.w.board[BOARD_FOE].worst);
         wall += m.w.lost_wall;
         floor += m.w.lost_floor;
         air = fmax(air, m.air_max);
@@ -136,9 +142,14 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
     for (int e = END_WE_BROKE; e <= END_VOID; e++)
         if (ends[e]) printf(" %s %d", match3d_end_name((end_t)e), ends[e]);
     printf("; broke: our motors %d, frame %d, electronics %d; their wheels %d, weapon %d, frame %d, "
-           "electronics %d\n", broke[PART_MOTOR_A] + broke[PART_MOTOR_B], broke[PART_FRAME],
+           "electronics %d; wear: our motors %.2f %.2f, frame %.2f, electronics %.2f (arena %.2f, worst "
+           "%.1f m/s); their wheels %.2f %.2f, weapon %.2f, frame %.2f, electronics %.2f (worst %.1f)\n",
+           broke[PART_MOTOR_A] + broke[PART_MOTOR_B], broke[PART_FRAME],
            broke[PART_BOARD], broke[PART_FOE_L] + broke[PART_FOE_R], broke[PART_WEAPON],
-           broke[PART_FOE_FRAME], broke[PART_FOE_BOARD]);
+           broke[PART_FOE_FRAME], broke[PART_FOE_BOARD],
+           wear[PART_MOTOR_A], wear[PART_MOTOR_B], wear[PART_FRAME], wear[PART_BOARD], arena / fights, shook_us,
+           wear[PART_FOE_L], wear[PART_FOE_R], wear[PART_WEAPON], wear[PART_FOE_FRAME],
+           wear[PART_FOE_BOARD], shook_them);
     return 0;
 }
 

@@ -13,7 +13,7 @@
 #define MATCH3D_S 120.0
 #define BIG_HIT3D_J 1.0       /* smaller hits do no damage */
 #define HIT3D_GAP_S 0.15      /* contacts closer together are one hit */
-#define BLOW_GAP_S 0.003      /* and closer than this, one blow of it */
+#define BLOW_GAP_S 0.0015     /* and closer than this, one blow of it: a fast bar is back in 2.7 ms */
 #define COUNT_OUT_S 10.0
 #define PIN3D_S 5.0           /* a referee parts them after this */
 
@@ -85,8 +85,8 @@ typedef struct {
     double hurt_melty, hurt_foe;        /* J, from hits of BIG_HIT3D_J or more */
     double hit_melty, hit_foe, since_contact;
     double wear[PART_COUNT];            /* 1 = broken */
-    double blow[PART_COUNT];            /* the blow being struck: J, or m/s for boards */
-    double since_blow, before_us[3], before_foe[3];
+    double blow[PART_COUNT];            /* the blow being struck, J */
+    double since_blow, board_arena;     /* our electronics' wear from walls, floor and roof */
     double biggest_melty, biggest_foe;
     int    hits_melty, hits_foe;
     double foe_down_s;                  /* lying on its back */

@@ -33,6 +33,33 @@
 #define FAR_M 0.24                                  /* apart: nothing hard can touch */
 #define FAR_STEPS 5                                 /* bigger steps then */
 
+/* Electronics. Joints fail by fatigue: life goes as the size of a swing to the
+ * power FATIGUE (Steinberg). docs/driving.md, "Damage by part", works the speeds out. */
+#define BOARD_DAMPING 0.05
+#define SWING_STEP_S 4e-5
+static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
+    /* Held at its two ends, so it bends easily up and down but not sideways. */
+    [BOARD_MAIN] = { { 0.0, 0.013, 0.0 }, { 1500, 1500, 550 }, { 22.0, 22.0, 7.2 } },
+    /* Small, standing on edge against the bay wall. */
+    [BOARD_ESC]  = { { 0.0, -0.040, 0.0 }, { 1500, 1500, 1500 }, { 22.0, 22.0, 22.0 } },
+    /* Small boards wrapped in tape or foam. */
+    [BOARD_FOE]  = { { -0.02, 0.0, 0.0 }, { 250, 250, 250 }, { 22.0, 22.0, 22.0 } },
+};
+
+/* Yield strength, MPa, of shapes whose model gives none. The softer side of a hit
+ * crushes further under the same force, so it takes more of the energy. */
+#define NYLON 50.0
+#define CUT_PA 40e6           /* pushing a steel edge through nylon: see docs/driving.md */
+#define CUT_CELL_M 0.002      /* an edge is felt at points this far apart, and removes cubes this big */
+#define CUT_WIDE 88           /* cubes across a robot */
+#define CUT_HIGH 28           /* and up it */
+#define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
+#define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
+#define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
+
+/* How much of each cube of nylon has been cut away, 255 = all of it, for us and them. */
+static unsigned char gone[2][CUT_HIGH][CUT_WIDE][CUT_WIDE];
+
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
@@ -47,7 +74,7 @@ static void set_walls(mjModel *m, int solid) {
     for (int i = 0; i < 5; i++) {
         int g = mj_name2id(m, mjOBJ_GEOM, wall[i]);
         m->geom_contype[g] = solid;
-        m->geom_conaffinity[g] = solid ? 5 : 0;     /* see arena.xml */
+        m->geom_conaffinity[g] = solid ? 13 : 0;     /* see arena.xml */
     }
 }
 
@@ -83,6 +110,7 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->tyre_geom[0] = mj_name2id(m, mjOBJ_GEOM, "tyre_a");
     w->tyre_geom[1] = mj_name2id(m, mjOBJ_GEOM, "tyre_b");
     w->floor_geom = mj_name2id(m, mjOBJ_GEOM, "floor");
+    w->frame_geom = mj_name2id(m, mjOBJ_GEOM, "frame");
     static const char *const motor[] = { "motor_a", "motor_b" }, *const side[] = { "foe_l", "foe_r" };
     for (int i = 0; i < 2; i++) {
         w->motor_u[i] = mj_name2id(m, mjOBJ_ACTUATOR, motor[i]);
@@ -132,6 +160,24 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
         w->foe_reach = hypot(at[0], at[1]) + m->geom_size[3 * sweep];
     }
     m->opt.enableflags |= mjENBL_ENERGY;
+    if (m->ngeom > MAX_GEOMS) {
+        fprintf(stderr, "more than %d shapes\n", MAX_GEOMS);
+        world3d_free(w);
+        return false;
+    }
+    for (int g = 0; g < m->ngeom; g++) {
+        double yield = m->nuser_geom ? m->geom_user[g * m->nuser_geom] : 0.0;
+        w->give[g] = 1.0 / (yield > 0.0 ? yield : NYLON) + 1.0 / MOUNTS;
+        int them = m->body_rootid[m->geom_bodyid[g]] == w->foe_body, bits = m->geom_conaffinity[g];
+        if (m->geom_bodyid[g] == 0) continue;
+        if (m->geom_type[g] == mjGEOM_BOX && m->geom_contype[g] == (them ? 2 : 8) && w->teeth[them] < 2)
+            w->tooth[them][w->teeth[them]++] = g;
+        /* Nylon is what leaves out the other's teeth. */
+        if ((m->geom_type[g] == mjGEOM_BOX || m->geom_type[g] == mjGEOM_CYLINDER) &&
+            m->geom_contype[g] == 1 && !(bits & (them ? 8 : 2)) && yield <= 0.0 &&
+            m->geom_bodyid[g] == (them ? w->foe_body : w->melty_body))
+            w->nylon[them][w->nylons[them]++] = g;
+    }
 
     set_feet(m, false);
     app_config_default(&w->cfg);
@@ -182,9 +228,11 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
     w->tread_k *= b->tread;
     w->tread_c *= sqrt(b->tread);
     int frame = mj_name2id(m, mjOBJ_GEOM, "frame"), ring = mj_name2id(m, mjOBJ_GEOM, "ring");
-    m->geom_size[3 * frame] *= b->size;
+    for (int k = 0; k < FRAME_STEPS; k++) {
+        m->geom_size[3 * (frame + k)] *= b->size;
+        m->geom_rbound[frame + k] *= b->size;
+    }
     m->geom_size[3 * ring] *= b->size;
-    m->geom_rbound[frame] *= b->size;
     m->geom_rbound[ring] *= b->size;
     static const char *const tooth[] = { "tooth_n", "tooth_s" };
     for (int k = 0; k < 2; k++) {
@@ -215,11 +263,15 @@ void world3d_foe_wheel(world3d_t *w, int k, bool on) {
     int body = w->m->dof_bodyid[w->foe_wheel_v[k]];
     w->foe_wheel_dead[k] = !on;
     for (int g = w->m->body_geomadr[body], n = w->m->body_geomnum[body]; n > 0; g++, n--)
-        w->m->geom_contype[g] = w->m->geom_conaffinity[g] = on;
+        {
+            w->m->geom_contype[g] = on;
+            w->m->geom_conaffinity[g] = on ? 9 : 0;     /* see arena.xml */
+        }
 }
 
 void world3d_reset(world3d_t *w) {
     mj_resetData(w->m, w->d);
+    memset(gone, 0, sizeof gone);
     set_walls(w->m, 1);
     w->state = (app_state_t){0};
     w->est = (heading_estimate_t){0};
@@ -231,10 +283,25 @@ void world3d_reset(world3d_t *w) {
     w->led_error = w->shown_prev = 0.0f;
     w->power = w->motors = true;
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
+    w->cut[0] = w->cut[1] = w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
+    w->hit_most[0] = w->hit_most[1] = 0.0;
+    w->since_foe = 1.0;
     w->weapon_dead = false;
+    w->weapon_left = 1.0;
+    for (int k = 0; k < BOARDS; k++) {
+        board_t *b = &w->board[k];
+        *b = (board_t){ .body = k == BOARD_FOE ? w->foe_body : w->melty_body,
+                        .v = k == BOARD_FOE ? w->foe_v : w->melty_v };
+        for (int i = 0; i < 3; i++) {
+            b->at[i] = boards[k].at[i];
+            b->rate[i] = 6.283185307 * boards[k].hz[i];
+            b->breaks[i] = boards[k].breaks[i];
+        }
+    }
     for (int k = 0; k < 2; k++) {
         w->hurt_motor[k] = w->hurt_foe_wheel[k] = 0.0;
         w->motor_dead[k] = false;
+        w->motor_left[k] = w->foe_wheel_left[k] = 1.0;
     }
     for (int k = 0; k < 2; k++) world3d_foe_wheel(w, k, true);
     world3d_drive_foe(w, 0.0, 0.0);
@@ -264,6 +331,7 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
     v[5] = inverted ? -spin : spin;
     w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * w->wheel_out / w->wheel_r;
     ekf_init(&w->ekf, (float)v[5]);
+    w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;   /* moving it is no knock */
     mj_forward(w->m, w->d);
 }
 
@@ -276,6 +344,7 @@ void world3d_turn_over(world3d_t *w) {
     mju_mulQuat(q + 3, now, half);
     v[4] = -v[4];
     v[5] = -v[5];
+    w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;
     mj_forward(w->m, w->d);
 }
 
@@ -285,6 +354,7 @@ void world3d_place_foe(world3d_t *w, double x, double y, double heading, double 
     q[0] = x;  q[1] = y;  q[2] = w->foe_wheel_r + 0.0001;
     q[3] = cos(0.5 * heading);  q[4] = q[5] = 0;  q[6] = sin(0.5 * heading);
     mju_zero(v, 6);
+    w->board[BOARD_FOE].ready = false;
     v[0] = speed * cos(heading);
     v[1] = speed * sin(heading);
     w->d->qvel[w->foe_wheel_v[0]] = w->d->qvel[w->foe_wheel_v[1]] = speed / w->foe_wheel_r;
@@ -323,7 +393,7 @@ void world3d_drive_foe(world3d_t *w, double speed, double turn) {
         double v = (ahead + (k ? across : -across)) / w->foe_wheel_r;
         /* A dead motor turns freely: ask for the speed it already has. */
         w->d->ctrl[w->foe_wheel_u[k]] =
-            w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v;
+            w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v * w->foe_wheel_left[k];
     }
 }
 
@@ -360,7 +430,8 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
             amps = (w->duty[i] * w->volts - w->motor_k * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
-        w->d->ctrl[w->motor_u[i]] = w->motor_k * amps;
+        w->d->ctrl[w->motor_u[i]] =
+            w->motor_k * amps * (amps > 0.0f ? (float)w->motor_left[i] : 1.0f);
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
@@ -425,18 +496,47 @@ static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out)
     for (int k = 0; k < 3; k++) out[k] = R[k] * from[0] + R[3 + k] * from[1] + R[6 + k] * from[2];
 }
 
-/* How fast a body's surface moves at a point, just before this step. */
-static double speed_at(const mjModel *m, const mjData *d, int body, const mjtNum *point) {
-    const mjtNum *turn = d->cvel + 6 * body, *move = turn + 3;
-    const mjtNum *about = d->subtree_com + 3 * m->body_rootid[body];
-    double x = point[0] - about[0], y = point[1] - about[1], z = point[2] - about[2];
-    double vx = move[0] + turn[1] * z - turn[2] * y, vy = move[1] + turn[2] * x - turn[0] * z,
-           vz = move[2] + turn[0] * y - turn[1] * x;
-    return sqrt(vx * vx + vy * vy + vz * vz);
+/* A hit between the robots took `lost` J at a point, `ours` of it from us. */
+static void tally(world3d_t *w, const mjtNum *point, double lost, double ours) {
+    w->since_foe = 0.0;
+    w->hurt_melty += ours * lost;
+    w->hurt_foe += (1.0 - ours) * lost;
+    for (int k = 0; k < 2; k++) {
+        double took = (k ? 1.0 - ours : ours) * lost;
+        if (took <= w->hit_most[k]) continue;
+        w->hit_most[k] = took;
+        in_body(w->d, k ? w->foe_body : w->melty_body, point, w->hit_at[k]);
+    }
 }
 
-/* Energy lost where the robots touch. Each is hurt by the share that the other
- * brought, going by how fast the two surfaces were moving. */
+/* And which parts felt it, if it did not just slice in. `on_us` and `on_foe` are
+ * the shapes that met. */
+static void share_out(world3d_t *w, int on_us, int on_foe, const mjtNum *point, double lost, double ours) {
+    const mjModel *m = w->m;
+    const mjData *d = w->d;
+    int struck_us = m->geom_bodyid[on_us], struck = m->geom_bodyid[on_foe];
+    tally(w, point, lost, ours);
+    if (on_us >= w->frame_geom && on_us < w->frame_geom + FRAME_STEPS) w->hurt_shell += ours * lost;
+
+    /* A hit near one end of the axle shakes the motor there, and one on the
+     * wheel goes straight into it. */
+    mjtNum at[3];
+    in_body(d, w->melty_body, point, at);
+    double along = at[0] / (hypot(at[0], at[1]) + 1e-9);
+    if (fabs(along) > 0.7)
+        w->hurt_motor[along > 0.0] += (struck_us == w->melty_body ? 0.5 : 1.0) * ours * lost;
+    /* Theirs: a wheel if that is what was struck, and the weapon takes
+     * what lands on it and half of what lands on the arms that hold it. */
+    int dof = m->body_dofadr[struck];
+    in_body(d, w->foe_body, point, at);
+    if (dof == w->foe_wheel_v[0] || dof == w->foe_wheel_v[1])
+        w->hurt_foe_wheel[dof == w->foe_wheel_v[1]] += (1.0 - ours) * lost;
+    else if (w->has_weapon && struck == m->dof_bodyid[w->weapon_v]) w->hurt_weapon += (1.0 - ours) * lost;
+    else if (w->has_weapon && at[0] > 0.02) w->hurt_weapon += 0.5 * (1.0 - ours) * lost;
+}
+
+/* Energy lost where the robots touch. Both feel the same force, so each takes a
+ * share by how easily what was struck gives way, whoever was moving. */
 static void count_damage(world3d_t *w) {
     const mjModel *m = w->m;
     const mjData *d = w->d;
@@ -464,25 +564,155 @@ static void count_damage(world3d_t *w) {
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
-        double fast_us = speed_at(m, d, b[us], c->pos);
-        double fast_foe = speed_at(m, d, b[1 - us], c->pos);
-        double ours = fast_foe / (fast_us + fast_foe + 1e-9);
-        w->hurt_melty += ours * lost;
-        w->hurt_foe += (1.0 - ours) * lost;
+        double soft_us = w->give[c->geom[us]], soft_foe = w->give[c->geom[1 - us]];
+        double ours = soft_us / (soft_us + soft_foe);
+        share_out(w, c->geom[us], c->geom[1 - us], c->pos, lost, ours);
+    }
+}
 
-        /* A hit near one end of the axle shakes the motor there. */
-        mjtNum at[3];
-        in_body(d, w->melty_body, c->pos, at);
-        double along = at[0] / (hypot(at[0], at[1]) + 1e-9);
-        if (fabs(along) > 0.7) w->hurt_motor[along > 0.0] += 0.5 * ours * lost;
-        /* Theirs: a wheel if that is what was struck, and the weapon takes
-         * what lands on it and half of what lands on the arms that hold it. */
-        int struck = b[1 - us], dof = m->body_dofadr[struck];
-        in_body(d, w->foe_body, c->pos, at);
-        if (dof == w->foe_wheel_v[0] || dof == w->foe_wheel_v[1])
-            w->hurt_foe_wheel[dof == w->foe_wheel_v[1]] += (1.0 - ours) * lost;
-        else if (weapon) w->hurt_weapon += (1.0 - ours) * lost;
-        else if (w->has_weapon && at[0] > 0.02) w->hurt_weapon += 0.5 * (1.0 - ours) * lost;
+static unsigned char *cube_at(const world3d_t *w, int whose, const mjtNum *p) {
+    static unsigned char outside;
+    mjtNum at[3];
+    in_body(w->d, whose ? w->foe_body : w->melty_body, p, at);
+    int x = (int)floor(at[0] / CUT_CELL_M) + CUT_WIDE / 2, y = (int)floor(at[1] / CUT_CELL_M) + CUT_WIDE / 2,
+        z = (int)floor(at[2] / CUT_CELL_M) + CUT_HIGH / 2;
+    if (x < 0 || y < 0 || z < 0 || x >= CUT_WIDE || y >= CUT_WIDE || z >= CUT_HIGH) return &outside;
+    return &gone[whose][z][y][x];
+}
+
+/* Whether a point is inside a robot's nylon. */
+static bool in_nylon(const world3d_t *w, int whose, const mjtNum *p) {
+    const mjModel *m = w->m;
+    for (int i = 0; i < w->nylons[whose]; i++) {
+        int g = w->nylon[whose][i];
+        const mjtNum *R = w->d->geom_xmat + 9 * g, *half = m->geom_size + 3 * g;
+        mjtNum from[3], at[3];
+        mju_sub3(from, p, w->d->geom_xpos + 3 * g);
+        for (int k = 0; k < 3; k++) at[k] = R[k] * from[0] + R[3 + k] * from[1] + R[6 + k] * from[2];
+        if (m->geom_type[g] == mjGEOM_CYLINDER
+                ? fabs(at[2]) < half[1] && at[0] * at[0] + at[1] * at[1] < half[0] * half[0]
+                : fabs(at[0]) < half[0] && fabs(at[1]) < half[1] && fabs(at[2]) < half[2])
+            return true;
+    }
+    return false;
+}
+
+/* Steel teeth in nylon. It cannot stop them dead: it pushes back with its strength
+ * times the area being pushed through it, and that work is what it loses. Every
+ * leading face of a tooth is felt cell by cell, and what it has cut away is gone. */
+static void slice(world3d_t *w) {
+    const mjModel *m = w->m;
+    mjData *d = w->d;
+    for (int whose = 0; whose < 2; whose++) {              /* whose teeth */
+        int other = whose ? w->melty_body : w->foe_body;
+        for (int i = 0; i < w->teeth[whose]; i++) {
+            int g = w->tooth[whose][i], body = m->geom_bodyid[g];
+            const mjtNum *mid = d->geom_xpos + 3 * g, *R = d->geom_xmat + 9 * g, *half = m->geom_size + 3 * g;
+            mjtNum gap[3], v[6], u[6], total[3] = { 0 }, where[3] = { 0 };
+            mju_sub3(gap, mid, d->xpos + 3 * other);
+            if (mju_norm3(gap) > m->geom_rbound[g] + 0.12) continue;
+            mj_objectVelocity(m, d, mjOBJ_XBODY, body, v, 0);
+            mj_objectVelocity(m, d, mjOBJ_XBODY, other, u, 0);
+            double weight = 0.0, work = 0.0;
+            for (int axis = 0; axis < 3; axis++) {
+                int a = (axis + 1) % 3, b = (axis + 2) % 3;
+                int na = (int)ceil(2.0 * half[a] / CUT_CELL_M), nb = (int)ceil(2.0 * half[b] / CUT_CELL_M);
+                double cell = 4.0 * half[a] * half[b] / (na * nb);
+                for (int c = 0; c < 2 * na * nb; c++) {
+                    double side = c < na * nb ? 1.0 : -1.0;
+                    mjtNum in[3], p[3], arm[3], turn[3], fast[3], f[3];
+                    in[axis] = side * half[axis];
+                    in[a] = half[a] * ((2 * (c % na) + 1.0) / na - 1.0);
+                    in[b] = half[b] * ((2 * (c / na % nb) + 1.0) / nb - 1.0);
+                    for (int k = 0; k < 3; k++)
+                        p[k] = mid[k] + R[3 * k] * in[0] + R[3 * k + 1] * in[1] + R[3 * k + 2] * in[2];
+                    if (!in_nylon(w, !whose, p)) continue;
+                    mju_sub3(arm, p, d->xpos + 3 * body);
+                    mju_cross(turn, v, arm);
+                    mju_add3(fast, v + 3, turn);
+                    mju_sub3(arm, p, d->xpos + 3 * other);
+                    mju_cross(turn, u, arm);
+                    for (int k = 0; k < 3; k++) fast[k] -= u[3 + k] + turn[k];
+                    double speed = mju_norm3(fast);
+                    double into = side * (R[axis] * fast[0] + R[3 + axis] * fast[1] + R[6 + axis] * fast[2]);
+                    if (into <= 0.0) continue;             /* a trailing face */
+                    unsigned char *cube = cube_at(w, !whose, p);
+                    if (*cube == 255) continue;
+                    double push = CUT_PA * cell * into / (speed + CUT_SLOW_M_S);
+                    /* A fast tooth passes more than one cube in a step. */
+                    double moved = speed * m->opt.timestep / CUT_CELL_M;
+                    *cube = (unsigned char)fmin(255.0, *cube + 255.0 * fmin(moved, 1.0) + 0.5);
+                    if (moved > 1.0) {
+                        mju_scl3(arm, fast, -CUT_CELL_M / speed);
+                        mju_add3(arm, p, arm);
+                        cube = cube_at(w, !whose, arm);
+                        *cube = (unsigned char)fmin(255.0, *cube + 255.0 * fmin(moved - 1.0, 1.0));
+                    }
+                    mju_scl3(f, fast, -push / (speed + 1e-9));
+                    for (int k = 0; k < 3; k++) {
+                        total[k] += f[k];
+                        where[k] += push * p[k];
+                    }
+                    weight += push;
+                    work += push * speed * m->opt.timestep;
+                }
+            }
+            if (weight <= 0.0) continue;
+            for (int k = 0; k < 3; k++) where[k] /= weight;
+            mj_applyFT(m, d, total, NULL, where, body, d->qfrc_applied);
+            mju_scl3(total, total, -1.0);
+            mj_applyFT(m, d, total, NULL, where, other, d->qfrc_applied);
+            tally(w, where, work, whose ? 1.0 : 0.0);
+            w->cut[!whose] += work;
+        }
+    }
+}
+
+/* Swing the boards on their mounts through one physics step, and add up the wear
+ * of each half swing. */
+static void shake_boards(world3d_t *w) {
+    const double dt = w->m->opt.timestep;
+    const int parts = (int)ceil(dt / SWING_STEP_S - 1e-6);
+    const double h = dt / parts;
+    w->since_foe += dt;
+    for (int k = 0; k < BOARDS; k++) {
+        board_t *b = &w->board[k];
+        const mjtNum *u = w->d->qvel + b->v, *R = w->d->xmat + 9 * b->body;
+        mjtNum swing[3], now[3], push[3];
+        mju_cross(swing, u + 3, b->at);
+        for (int i = 0; i < 3; i++)
+            now[i] = u[i] + R[3 * i] * swing[0] + R[3 * i + 1] * swing[1] + R[3 * i + 2] * swing[2];
+        if (!b->ready) {
+            mju_copy(b->before, now, 3);
+            for (int i = 0; i < 3; i++) b->off[i] = b->speed[i] = b->far[i] = 0.0;
+            b->ready = true;
+        }
+        for (int i = 0; i < 3; i++)          /* the mounts' acceleration, along the board's axes */
+            push[i] = (R[i] * (now[0] - b->before[0]) + R[3 + i] * (now[1] - b->before[1]) +
+                       R[6 + i] * (now[2] - b->before[2])) / dt;
+        mju_copy(b->before, now, 3);
+        double used = 0.0;
+        for (int i = 0; i < 3; i++) {
+            double n = b->rate[i];
+            for (int j = 0; j < parts; j++) {
+                double was = b->off[i];
+                b->speed[i] -= h * (push[i] + 2.0 * BOARD_DAMPING * n * b->speed[i] + n * n * was);
+                b->off[i] += h * b->speed[i];
+                if (was * b->off[i] <= 0.0) {          /* back through the middle */
+                    double fast = n * b->far[i];
+                    b->worst = fmax(b->worst, fast);
+                    /* Anything gentler would take a million swings. */
+                    if (fast > 0.12 * b->breaks[i]) used += 0.5 * pow(fast / b->breaks[i], FATIGUE);
+                    b->far[i] = 0.0;
+                }
+                b->far[i] = fmax(b->far[i], fabs(b->off[i]));
+            }
+        }
+        if (k == BOARD_FOE) w->tired_foe += used;
+        else {
+            w->tired_melty += used;
+            if (w->since_foe > 0.01) w->tired_melty_arena += used;
+        }
     }
 }
 
@@ -526,7 +756,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {
-        double short_by = (w->weapon_dead ? 0.0 : w->weapon_target) - d->qvel[w->weapon_v];
+        double short_by = (w->weapon_dead ? 0.0 : w->weapon_target * w->weapon_left) - d->qvel[w->weapon_v];
         d->ctrl[w->weapon_u] =
             !w->power ? 0.0
             : w->weapon_target < 0.0 ? mju_clip(1e-3 * short_by, -w->weapon_torque, w->weapon_brake)
@@ -542,8 +772,10 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     for (int s = 0; s < substeps; s++) {
         drive_motors(w, &u, (float)m->opt.timestep);
         tyres(w);
+        slice(w);
         mj_step(m, d);
         count_damage(w);
+        shake_boards(w);
         for (int i = 0; i < IMU_COUNT_GEOM; i++)
             for (int k = 0; k < 3; k++)
                 acc[i][k] += d->sensordata[w->acc_s[i] + k] / substeps;

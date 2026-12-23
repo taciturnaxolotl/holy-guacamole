@@ -6,9 +6,9 @@
     <body name="foe" pos="0.8 0 0.0201">
       <freejoint name="foe"/>
       <inertial pos="0.01 0 0.008" mass="0.34" diaginertia="6e-4 7e-4 1.1e-3"/>
-      <geom name="foe_box" type="box" pos="-0.01 0 0.006" size="0.045 0.05 0.018"/>
-      <geom name="foe_fork_l" type="box" pos="0.045 0.035 0.022" size="0.02 0.005 0.012"/>
-      <geom name="foe_fork_r" type="box" pos="0.045 -0.035 0.022" size="0.02 0.005 0.012"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.01 0 0.006" size="0.045 0.05 0.018"/>
+      <geom name="foe_fork_l" user="275" type="box" pos="0.045 0.035 0.022" size="0.02 0.005 0.012"/>
+      <geom name="foe_fork_r" user="275" type="box" pos="0.045 -0.035 0.022" size="0.02 0.005 0.012"/>
       <geom name="foe_skid" class="skid" type="sphere" pos="0.04 0 -0.014" size="0.006"/>
       <body name="foe_wl" pos="-0.045 0.062 0">
         <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
@@ -22,10 +22,10 @@
         <joint name="weapon" axis="0 -1 0"/>
         <!-- 25 J at 12,000 rpm -->
         <inertial pos="0 0 0" mass="0.054" diaginertia="1.8e-5 3.17e-5 1.8e-5"/>
-        <geom name="weapon_disc" priority="1" friction="0.1 0 0" type="cylinder" size="0.031 0.006" euler="1.5707963 0 0"/>
-        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.04 0.005" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
-        <geom name="bite_1" contype="2" conaffinity="0" type="box" pos=" 0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
-        <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
+        <geom name="weapon_disc" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.031 0.006" euler="1.5707963 0 0"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.04 0.005" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos=" 0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
       </body>
     </body>
   </worldbody>

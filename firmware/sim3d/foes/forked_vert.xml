@@ -10,14 +10,14 @@
     <body name="foe" pos="0.8 0 0.0351">
       <freejoint name="foe"/>
       <inertial pos="0.015 0 0" mass="0.276" diaginertia="2.8e-4 5.5e-4 7e-4"/>
-      <geom name="foe_box" type="box" pos="-0.005 0 0" size="0.035 0.04 0.0155"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.005 0 0" size="0.035 0.04 0.0155"/>
       <!-- X-shaped plates either side of the weapon, the same both ways up. -->
-      <geom name="foe_fork_l" type="box" pos="0.045 0.019 0" size="0.018 0.0016 0.011"/>
-      <geom name="foe_fork_r" type="box" pos="0.045 -0.019 0" size="0.018 0.0016 0.011"/>
-      <geom name="foe_toe_l" class="skid" type="box" pos="0.0775 0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
-      <geom name="foe_toe_r" class="skid" type="box" pos="0.0775 -0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
-      <geom name="foe_toe_top_l" class="skid" type="box" pos="0.0775 0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
-      <geom name="foe_toe_top_r" class="skid" type="box" pos="0.0775 -0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
+      <geom name="foe_fork_l" user="1300" type="box" pos="0.045 0.019 0" size="0.018 0.0016 0.011"/>
+      <geom name="foe_fork_r" user="1300" type="box" pos="0.045 -0.019 0" size="0.018 0.0016 0.011"/>
+      <geom name="foe_toe_l" user="1300" class="skid" type="box" pos="0.0775 0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
+      <geom name="foe_toe_r" user="1300" class="skid" type="box" pos="0.0775 -0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
+      <geom name="foe_toe_top_l" user="1300" class="skid" type="box" pos="0.0775 0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
+      <geom name="foe_toe_top_r" user="1300" class="skid" type="box" pos="0.0775 -0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
       <body name="foe_wl" pos="-0.015 0.056 0">
         <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
         <geom class="tyre" type="cylinder" size="0.035 0.0125" euler="1.5707963 0 0" mass="0.012"/>
@@ -30,10 +30,10 @@
         <joint name="weapon" axis="0 -1 0"/>
         <!-- Blade and 45 g of motor bell. -->
         <inertial pos="0 0 0" mass="0.085" diaginertia="1.2e-5 1.99e-5 1.2e-5"/>
-        <geom name="weapon_disc" priority="1" friction="0.1 0 0" type="cylinder" size="0.014 0.015" euler="1.5707963 0 0"/>
-        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.0285 0.003" pos="0 0.008 0" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
-        <geom name="bite_1" contype="2" conaffinity="0" type="box" pos=" 0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
-        <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
+        <geom name="weapon_disc" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.014 0.015" euler="1.5707963 0 0"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.0285 0.003" pos="0 0.008 0" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos=" 0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
       </body>
     </body>
   </worldbody>
