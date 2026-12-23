@@ -152,7 +152,7 @@ static const float *look(void) {
     for (int i = 0; i < 7; i++) view[n++] = (float)f[i];
     int swings = w->has_weapon ? w->weapon_q : w->arm_q;
     view[n++] = swings >= 0 ? (float)fmod(w->d->qpos[swings], 6.283185307179586) : 0.0f;
-    view[n++] = (float)world3d_rpm(w);
+    view[n++] = (float)world3d_rpm(w) * w->cfg.spin_dir;     /* + is counter-clockwise from above */
     view[n++] = w->led_error;
     view[n++] = (float)hypot(v[0], v[1]);
     view[n++] = (float)(m.hurt_melty + (m.hit_melty >= BIG_HIT3D_J ? m.hit_melty : 0.0));
@@ -195,6 +195,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     c.tyre_mu = mu;
     c.play_out = true;
     c.seed = seed;
+    c.spin_dir = SPIN_CW;       /* like the real robot, so its ring is as drawn */
     if (quick) {
         c.step_s = 1e-4;
         c.contact_s = 5e-4;
