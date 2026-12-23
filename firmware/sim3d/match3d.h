@@ -30,8 +30,14 @@ typedef enum {
     END_VOID                  /* the physics blew up: try a smaller step */
 } end_t;
 
+/* Real robots to fight instead of a made-up one. */
+typedef enum { ROBOT_NONE = 0, ROBOT_VIPER_WEDGE, ROBOT_VIPER_BAR, ROBOT_VIPER_DRUM,
+               ROBOT_DDT, ROBOT_COUNT } robot_t;
+
 typedef struct {
     opponent_kind_t opponent;
+    robot_t robot;            /* if set, used instead of `opponent` */
+    double blade_z;           /* m, a real robot's weapon this much higher */
     int   tactic;             /* index into tactics[] */
     double strength;          /* of every part, times the default; 0 = nothing breaks */
     double tyre_mu;
@@ -113,3 +119,4 @@ bool match3d_won(end_t e);
 const char *match3d_end_name(end_t e);
 /* Name used for files and on the command line, or NULL. */
 const char *match3d_foe_name(opponent_kind_t k);
+const char *match3d_robot_name(robot_t r);     /* NULL for ROBOT_NONE */

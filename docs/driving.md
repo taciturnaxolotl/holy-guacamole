@@ -542,5 +542,6 @@ pip install trimesh fast-simplification    # packs the robot's CAD into the page
 nix develop .#web --command sim3d/web/build.sh   # playable matches in build-web/
 ```
 
-`sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents. To drive the fight from other code, fill in a
+`sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents, and [opponents.md](opponents.md)
+the ones modelled on real robots. To drive the fight from other code, fill in a
 `pilot_out_t` and call `match_step()`.

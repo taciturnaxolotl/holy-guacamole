@@ -55,6 +55,7 @@ typedef struct {
     int melty_body, foe_body;
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
     bool has_weapon;
+    double foe_wheel_r, foe_track;   /* m, read from its model */
     double weapon_full;    /* rad/s at full speed */
     double weapon_torque;  /* N m */
     double weapon_target;  /* rad/s */
@@ -85,6 +86,9 @@ void world3d_open_floor(world3d_t *w);
 void world3d_contacts(world3d_t *w, double time_s, double damping);
 /* Make the melty some other way. Call once, before the match. */
 void world3d_build(world3d_t *w, const build3d_t *b);
+
+/* Move the opponent's weapon up its body, m. */
+void world3d_raise_weapon(world3d_t *w, double z);
 
 /* Place the melty at (x, y) spinning at `rpm`, turned to `heading`, upside down
  * or not. */
