@@ -19,6 +19,7 @@
 #define ACTIONS 3        /* stick towards them, stick to their left, brake */
 #define OBS 38
 #define PRIV (31 + FOES)
+#define BRAKE_REST 0.3f
 #define PILOT_TICKS ((unsigned long)(PILOT_PERIOD_S / TICK_S + 0.5))
 #define FOES (OPP_KIND_COUNT + ROBOT_COUNT)
 
@@ -78,7 +79,8 @@ static double theirs(void) {
 
 /* How the match stands, about -1 to 1. Half is how close each is to being broken, the
  * rest every part's wear, since one dead wheel or weapon counts too, and what else the
- * judges score. Only its changes are rewarded, so there is nothing to gain by stalling. */
+ * judges score. That part grows with the clock, or the first few seconds of chasing would
+ * move it more than all the rest. Only its changes are rewarded. */
 static double score(void) {
     double w[PART_COUNT];
     for (int k = 0; k < PART_COUNT; k++) w[k] = fmin(m.wear[k], 1.0);
@@ -87,7 +89,7 @@ static double score(void) {
                                           w[PART_FOE_R] + w[PART_WEAPON]) / 5.0;
     double chase = (m.chase_us + 1.0) / (m.chase_us + m.chase_them + 2.0);
     double hold = (m.hold_us + 2.0) / (m.hold_us + m.hold_them + 4.0);
-    return them - us + 0.2 * (chase - 0.5) + 0.2 * (hold - 0.5);
+    return them - us + 0.2 * (chase - 0.5 + hold - 0.5) * fmin(match3d_time(&m) / MATCH3D_S, 1.0);
 }
 
 static float ahead(const brain_track_t *t, float *y) {
@@ -227,9 +229,11 @@ int env_step(const float *a, int looks, float scale, float *obs, float *priv, fl
         h.stick_y += scale * (a[0] * uy + a[1] * ux);
         float n = hypotf(h.stick_x, h.stick_y);
         if (n > 1.0f) { h.stick_x /= n; h.stick_y /= n; }
-        /* The brake for a share of the time, so that a little more does a little more. */
-        if ((float)i < fabsf(a[2]) * (float)ticks) h.brake = a[2] > 0.0f;
-        match3d_step(&m, same || m.tick == 0 ? NULL : &h);
+        /* The brake for a share of the time, so that a little more does a little more. But
+         * a small push does nothing, or practice noise would keep cutting the motors. */
+        float share = (fabsf(a[2]) - BRAKE_REST) / (1.0f - BRAKE_REST);
+        if ((float)i < share * (float)ticks) h.brake = a[2] > 0.0f;
+        match3d_step(&m, same ? NULL : &h);
         film_frame();
     }
     memcpy(last, a, sizeof last);

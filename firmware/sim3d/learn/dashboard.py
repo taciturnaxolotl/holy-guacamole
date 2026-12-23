@@ -185,7 +185,8 @@ def performer(build, actor, robot, want, stage, always):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("run", help="the folder train.py is writing")
-    a.add_argument("--beside", metavar="RUN", help="an older run's folder, to draw on the same graphs")
+    a.add_argument("--beside", metavar="RUN", nargs="+", default=[],
+                   help="one or two older runs' folders, to draw on the same graphs")
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--players", type=int, default=1, help="cores to play on")
     a.add_argument("--port", type=int, default=8008)
@@ -203,17 +204,17 @@ def main():
         ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat, args.spin),
                                                          want, stage, k == 0)).start()
     ready, asked, lock, study = {}, set(), threading.Lock(), Study(folder, names)
-    beside = Study(Path(args.beside), names) if args.beside else None
+    beside = [Study(Path(b), names) for b in args.beside]
 
     def data():
-        others = [train.numbers(beside.folder) | {"name": beside.folder.name}] if beside else []
+        others = [train.numbers(b.folder) | {"name": b.folder.name} for b in beside]
         page = max((train.HERE / n).stat().st_mtime for n in ("graphs.html", "matches.html"))
         return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others, "page": page}
 
     def keep_up():
         while True:             # train.py adds to pairs.csv all the time
-            for s in (study, beside):
-                if s and s.folder.exists():
+            for s in (study, *beside):
+                if s.folder.exists():
                     with lock:
                         s.save(watching=s is study)
             time.sleep(20)

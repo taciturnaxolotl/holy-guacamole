@@ -33,6 +33,11 @@ practice noise. When its shading stays above zero, check with matches it has nev
 python3 sim3d/learn/train.py test runs/night1 --fights 40
 ```
 
+Guac spins clockwise, as the real one does; `--spin 1`, before `train` or `test`, turns it
+the other way. A network from one way drives the other with `test --mirror`, which swaps
+left and right. That is exact against robots that are the same on both sides, and a guess
+against ones with a weapon that turns flat, like Helix or a bar.
+
 `--rock 0.01 --flat 2000`, before `train` or `test`, turns on the reaction wheel steering
 from docs/driving.md. Test with the same settings you trained with. `learning` times the
 network alone, to pick `--width`, `--batch` and `--players`.
@@ -92,7 +97,7 @@ adds to the steering from each place around the opponent, and where the damage i
 done. Wins come from the matches train.py plays both ways to compare, in `pairs.csv`.
 Runs from before it wrote that keep one core at low priority playing instead.
 
-`--beside` with an older run's folder draws both runs on the same graphs.
+`--beside` with one or two older runs' folders draws them all on the same graphs.
 
 A run from before `pairs.csv` can have those matches played afterwards, with the networks
 it saved: `python3 sim3d/learn/backfill.py runs/a --flat 4000`.
