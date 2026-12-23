@@ -466,7 +466,8 @@ worse, 7 of 30 against 20. It is not in the code.
 **Attacking a guarded front.** The all-in-one driver used to strike a vertical spinner,
 drum or wedge head on only above 3,890 rpm, which it hardly ever reached, so it hung back
 next to them. It now strikes as soon as it has spun back up, 2,180 rpm. That won 108 of
-112 matches against 104 over seven such opponents, so it is bolder and no worse. Going
+112 matches against 104 over seven such opponents, so it is bolder and no worse. With
+the newer damage model it won 49 of 72 against 47. Going
 back in even earlier, at 1,700 rpm, won 101.
 
 **Assists for a person driving.** Measured before "Damage by part"; rerun
