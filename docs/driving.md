@@ -546,7 +546,7 @@ without, on the same matches:
 
 | Tried | First | On new matches |
 |---|---|---|
-| Full throttle, against bars | 11 against 3 of 36 | 5 against 4 of 18 |
+| Full throttle and more spin first, against bars | 11 against 3 of 36 | 5 against 4 of 18 |
 | More spin before attacking (2,800 rpm) | 32 against 29 of 45 | 41 against 41 of 72 |
 | Rush a bar while its blade is slow, else back off | 15 against 8 of 48 | 13 against 16 of 72 |
 | Hold the middle and let them come | 29 against 27 of 45 | |
@@ -563,7 +563,7 @@ Check the ESC's own limit before anything else.
 **Square-wave steering pushed 90 degrees off** (`DRIFT_MOD_SQUARE`, not the default). It
 is fixed. Full stick now gives 0.81 m/s at 3,220 rpm, against 0.70 at 3,410 for the default.
 
-## Would a small neural network drive better?
+### Would a small neural network drive better?
 
 No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
 way the opponent faces, where the middle is) 0.12 s late, and moved the stick. It was
