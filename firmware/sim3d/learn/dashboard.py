@@ -4,12 +4,14 @@
     python3 sim3d/learn/dashboard.py runs/a      # then open http://localhost:8008
 
 Run from firmware/, beside train.py or after it. It plays its own matches at low
-priority: on --players cores for a page that is watching, and on one core for as long
-as the run goes on, to fill the graphs by opponent. Those it keeps in study.pkl and
-study.json, in the run's folder; it changes nothing else there.
+priority, on --players cores, for a page that is watching. If the run is too old to
+write pairs.csv, one of those cores also plays with no page open, to fill the graphs by
+opponent. What it learns goes in study.pkl and study.json, in the run's folder; it
+changes nothing else there.
 """
 
 import argparse
+import csv
 import ctypes
 import json
 import multiprocessing as mp
@@ -90,6 +92,15 @@ class Study:
         if time.time() - self.saved > 30:
             self.save()
 
+    def pairs(self):
+        """The network and the rules on the same matches, which newer runs write down."""
+        out, book = [], self.folder / "pairs.csv"
+        if book.exists():
+            for r in csv.DictReader(open(book)):
+                foe = self.names.index(r["foe"])
+                out += [(-1, foe, int(r["rules"])), (float(r["moments"]), foe, int(r["network"]))]
+        return out
+
     def save(self):
         self.saved = time.time()
         for name, data in (("study.pkl", pickle.dumps((self.wins, self.maps, self.steer))),
@@ -100,14 +111,17 @@ class Study:
 
     def sum(self):
         """Small enough for the page."""
-        far = max((w[0] for w in self.wins), default=0)
-        wide = next(w for w in (k * 10 ** e for e in range(4, 12) for k in (1, 2, 5)) if far / w < 12)
-        cols = int(far // wide) + 1 if far > 0 else 0
-        count = np.zeros((cols + 1, len(self.names), 2), int)           # the rules, then stretches of the run
-        for moments, foe, won in self.wins:
-            count[0 if moments < 0 else 1 + int(moments // wide), foe] += (1, won)
+        wins = self.wins + self.pairs()
+        # Stretches of the run with about as many matches in each, and enough to say something.
+        when = sorted(w[0] for w in wins if w[0] >= 0)
+        cols = min(10, max(1, len(when) // (15 * len(self.names)))) if when else 0
+        edges = [when[len(when) * k // cols] for k in range(cols)] + when[-1:]
+        count = np.zeros((cols + 1, len(self.names), 2), int)           # the rules, then those
+        for moments, foe, won in wins:
+            col = 0 if moments < 0 else int(np.searchsorted(edges[1:-1], moments, side="right")) + 1
+            count[col, foe] += (1, won)
         n = np.maximum(self.steer[0], 1e-9)
-        return {"foes": self.names, "wide": wide, "count": count.tolist(),
+        return {"foes": self.names, "edges": edges, "count": count.tolist(),
                 "done": self.maps[0].round(3).tolist(), "taken": self.maps[1].round(3).tolist(), "half": self.HALF,
                 "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
 
@@ -122,16 +136,18 @@ def performer(build, actor, robot, want, stage, always):
     film = np.zeros(most * 100, np.float32)
     parent = os.getppid()
     act, stamp, moments = train.rules, None, None
+    turn = list(rng.permutation(list(foes)))
     while os.getppid() == parent:
-        study = always and running(actor.parent)
+        study = always and running(actor.parent) and not (actor.parent / "pairs.csv").exists()
         try:
             name = want.get(timeout=0.01 if study else 1.0)
             asked = True
         except queue.Empty:
             if not study:
                 continue
-            name, asked = str(rng.choice(list(foes))), False
-        plain = not asked and rng.random() < 0.25       # the rules, to compare with
+            name, asked = str(turn[0]), False
+            turn = turn[1:] + turn[:1]
+        plain = not asked and rng.random() < 0.5       # the rules, to compare with
         if actor.exists() and actor.stat().st_mtime != stamp:
             stamp, act = actor.stat().st_mtime, train.best(pickle.loads(actor.read_bytes()))
             rows = train.numbers(actor.parent)["rows"]
@@ -156,7 +172,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("run", help="the folder train.py is writing")
     a.add_argument("--build", default="build-sim3d")
-    a.add_argument("--players", type=int, default=2, help="cores to play on")
+    a.add_argument("--players", type=int, default=1, help="cores to play on")
     a.add_argument("--port", type=int, default=8008)
     a.add_argument("--rock", type=float, default=0.0, help="as given to train.py")
     a.add_argument("--flat", type=float, default=-1.0, help="as given to train.py")

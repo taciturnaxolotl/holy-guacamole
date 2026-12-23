@@ -80,9 +80,8 @@ extra matches, without the noise that practice ones have, and don't change the r
 
 They also fill three graphs: wins by opponent as the run goes on, what the network
 adds to the steering from each place around the opponent, and where the damage is
-done. For those, one core at low priority keeps playing for as long as the run goes
-on, a quarter of the time with the rules alone to compare with. A second one plays
-only while a page is open.
+done. Wins come from the matches train.py plays both ways to compare, in `pairs.csv`.
+Runs from before it wrote that keep one core at low priority playing instead.
 
 While a run is going, build into another folder (`-B build-watch`, then `--build
 build-watch`): replacing the library it has loaded could crash it.

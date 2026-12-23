@@ -271,7 +271,8 @@ def to_numpy(actor, mean, std, n_obs):
 
 def train(args):
     lib = library(args.build)
-    foes, n_obs, n_priv = list(opponents(lib).values()), lib.env_obs(), lib.env_priv()
+    names = {k: n for n, k in opponents(lib).items()}
+    foes, n_obs, n_priv = list(names), lib.env_obs(), lib.env_priv()
     ctx = mp.get_context("spawn")
     out, stop = ctx.Queue(maxsize=200), ctx.Event()
     inbox = [ctx.Queue() for _ in range(args.players)]
@@ -297,6 +298,9 @@ def train(args):
     recent, pairs, log = [], [], open(folder / "log.csv", "a")
     if log.tell() == 0:
         log.write("hours,moments,updates,won,dealt,taken,critic,q,size,alpha,won_range,lead,range\n")
+    book = open(folder / "pairs.csv", "a", buffering=1)
+    if book.tell() == 0:
+        book.write("moments,foe,rules,network\n")
     began = None
     try:
         while time.time() - start < args.hours * 3600:
@@ -308,6 +312,7 @@ def train(args):
                     break
                 memory.add(ep)
                 if info["who"] == "network":
+                    book.write(f'{seen + fresh},{names[info["foe"]]},{info["won"] - info["lead"]:d},{info["won"]:d}\n')
                     pairs = (pairs + [info["lead"]])[-300:]
                 elif info["who"] != "rules":
                     recent = (recent + [info])[-300:]
