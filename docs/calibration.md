@@ -19,6 +19,17 @@ SB is assumed to be on channel 7, from the notes in `sim/zorro_detect.c`. Check
 with the `chanmon` image that SB up reads above 1360 there, and that it rests
 below that. The middle position only changes the [log rate](logging.md). If SB is up in SPIN during a match, the robot runs at 25% throttle.
 
+## Which way it spins
+
+The robot has to spin **counter-clockwise seen from above**. The firmware takes
+clockwise to mean that it is upside down, and then left and right on the stick
+are swapped. Set the direction of both motors so that it does.
+
+`cad/parts/ring` is drawn for clockwise: seen from above, each tooth's steep
+face is on its clockwise side. Fit the ring the other way up, so that the steep
+faces lead. The bolt holes are symmetric and nothing else reaches the teeth.
+Check both on the first slow spin.
+
 ## Procedure
 
 1. Set the robot down still for a second after power-up, so the sensor offsets
@@ -54,3 +65,18 @@ After calibrating, drive straight at two speeds:
 
 The simulator expects the last one: a slide of about 40° toward the spin
 direction at any speed, which `drift_phase = 0.70` removes.
+
+## Rock damping
+
+`rock_damp` steadies the robot by driving the wheels against each other
+([driving.md](driving.md), "Reaction wheels"). The wrong way round it throws the robot
+over, so check the signs first:
+
+1. **Motors.** Throttle A must drive the wheel on the robot's -x side and B the one on
+   +x, with the switch end pointing away from you and the top up: A left, B right. Use
+   `motortest`, weapon off.
+2. **Gyro.** Print `imu_gyro_xy()` and lift the switch end by hand. x must go positive.
+   Then lower the right-hand wheel. y must go positive.
+3. Spin up with `rock_damp` at 0.002, weapon off and behind a screen, and film it from the
+   side while you nudge the stick. The rocking should die sooner than with it off. Then go
+   to 0.005, and lower `steer_flat_rpm` from 4000 to 3000.
