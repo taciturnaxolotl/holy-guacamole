@@ -25,9 +25,7 @@
 
 #define DRIFT_PHASE -0.15f                          /* sends it where the stick points, here */
 
-#define FOE_WHEEL_R 0.020
 #define MAX_ROWS 800                                /* njmax in arena.xml */
-#define FOE_TRACK 0.124                             /* m between its wheels */
 #define FAR_M 0.24                                  /* apart: nothing hard can touch */
 #define FAR_STEPS 5                                 /* bigger steps then */
 
@@ -94,6 +92,9 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
 
     w->foe_wheel_v[0] = m->jnt_dofadr[joint(m, "foe_wl")];
     w->foe_wheel_v[1] = m->jnt_dofadr[joint(m, "foe_wr")];
+    int left = m->jnt_bodyid[joint(m, "foe_wl")];
+    w->foe_wheel_r = m->geom_size[3 * m->body_geomadr[left]];
+    w->foe_track = 2.0 * m->body_pos[3 * left + 1];
     m->opt.enableflags |= mjENBL_ENERGY;
 
     app_config_default(&w->cfg);
@@ -116,6 +117,13 @@ void world3d_contacts(world3d_t *w, double time_s, double damping) {
 void world3d_wheel_inertia(world3d_t *w, double times) {
     for (int k = 0; k < 2; k++)
         w->m->body_inertia[3 * w->m->geom_bodyid[w->tyre_geom[k]]] *= times;
+    mj_setConst(w->m, w->d);
+    world3d_reset(w);
+}
+
+void world3d_raise_weapon(world3d_t *w, double z) {
+    if (!w->has_weapon) return;
+    w->m->body_pos[3 * w->m->dof_bodyid[w->weapon_v] + 2] += z;
     mj_setConst(w->m, w->d);
     world3d_reset(w);
 }
@@ -191,12 +199,12 @@ void world3d_turn_over(world3d_t *w) {
 void world3d_place_foe(world3d_t *w, double x, double y, double heading, double share,
                        double speed) {
     mjtNum *q = w->d->qpos + w->foe_q, *v = w->d->qvel + w->foe_v;
-    q[0] = x;  q[1] = y;  q[2] = 0.0201;
+    q[0] = x;  q[1] = y;  q[2] = w->foe_wheel_r + 0.0001;
     q[3] = cos(0.5 * heading);  q[4] = q[5] = 0;  q[6] = sin(0.5 * heading);
     mju_zero(v, 6);
     v[0] = speed * cos(heading);
     v[1] = speed * sin(heading);
-    w->d->qvel[w->foe_wheel_v[0]] = w->d->qvel[w->foe_wheel_v[1]] = speed / FOE_WHEEL_R;
+    w->d->qvel[w->foe_wheel_v[0]] = w->d->qvel[w->foe_wheel_v[1]] = speed / w->foe_wheel_r;
     w->weapon_target = share * w->weapon_full;
     if (w->has_weapon) w->d->qvel[w->weapon_v] = w->weapon_target;
     mj_forward(w->m, w->d);
@@ -227,10 +235,10 @@ double world3d_foe_up(const world3d_t *w) {
 
 void world3d_drive_foe(world3d_t *w, double speed, double turn) {
     /* On its back the wheels push the other way and have changed sides. */
-    double ahead = world3d_foe_up(w) < 0.0 ? -speed : speed, across = 0.5 * FOE_TRACK * turn;
+    double ahead = world3d_foe_up(w) < 0.0 ? -speed : speed, across = 0.5 * w->foe_track * turn;
     static const char *const side[] = { "foe_l", "foe_r" };
     for (int k = 0; k < 2; k++) {
-        double v = (ahead + (k ? across : -across)) / FOE_WHEEL_R;
+        double v = (ahead + (k ? across : -across)) / w->foe_wheel_r;
         /* A dead motor turns freely: ask for the speed it already has. */
         w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, side[k])] =
             w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v;
@@ -340,7 +348,10 @@ static void count_damage(world3d_t *w) {
         int b[2] = { m->geom_bodyid[c->geom[0]], m->geom_bodyid[c->geom[1]] };
         int root[2] = { m->body_rootid[b[0]], m->body_rootid[b[1]] };
         int us = root[0] == w->melty_body ? 0 : root[1] == w->melty_body ? 1 : -1;
-        if (us < 0 || d->nefc > MAX_ROWS || b[us] != w->melty_body) continue;
+        if (us < 0 || d->nefc > MAX_ROWS) continue;
+        /* Of what our wheels touch, only a low blade can hurt them. */
+        bool weapon = w->has_weapon && b[1 - us] == m->dof_bodyid[w->weapon_v];
+        if (b[us] != w->melty_body && !weapon) continue;
         if (!ready) mj_mulJacVec(m, d, after, d->qvel);
         ready = true;
         /* Force times how fast the surfaces moved together, halfway through
@@ -354,9 +365,7 @@ static void count_damage(world3d_t *w) {
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
-        bool weapon = b[1 - us] != w->foe_body && w->has_weapon &&
-                      strcmp(m->names + m->name_bodyadr[b[1 - us]], "weapon") == 0;
-        double fast_us = speed_at(m, d, w->melty_body, c->pos);
+        double fast_us = speed_at(m, d, b[us], c->pos);
         double fast_foe = speed_at(m, d, b[1 - us], c->pos);
         double ours = fast_foe / (fast_us + fast_foe + 1e-9);
         w->hurt_melty += ours * lost;

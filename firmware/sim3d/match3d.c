@@ -25,6 +25,23 @@ static const struct {
 
 const char *match3d_foe_name(opponent_kind_t k) { return foes[k].name; }
 
+/* Robots that exist, driven like the kind they are closest to. docs/opponents.md
+ * says which numbers are published and which are not. */
+static const struct {
+    const char *name;
+    opponent_kind_t kind;
+    double full, torque;      /* rad/s, N m */
+    float  top_speed;         /* m/s, from the motors' free speed on 3S */
+    bool   stuck_over;
+} robots[ROBOT_COUNT] = {
+    [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, false },
+    [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, false },
+    [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, true },
+    [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, false },
+};
+
+const char *match3d_robot_name(robot_t r) { return robots[r].name; }
+
 const char *match3d_end_name(end_t e) {
     static const char *const name[] = { "running", "we broke", "they broke", "we were counted out",
                                         "they were counted out", "we led at time", "they led at time",
@@ -49,15 +66,18 @@ double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
 
 bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) {
     *m = (match3d_t){ .cfg = *c };
-    if (!foes[c->opponent].name) {
+    const robot_t r = c->robot;
+    opponent_kind_t kind = r ? robots[r].kind : c->opponent;
+    if (!foes[kind].name) {
         fprintf(stderr, "that opponent has no 3D body\n");
         return false;
     }
     char xml[600];
-    snprintf(xml, sizeof xml, "%s/%s.xml", xml_dir, foes[c->opponent].name);
+    snprintf(xml, sizeof xml, "%s/%s.xml", xml_dir, r ? robots[r].name : foes[kind].name);
     if (!world3d_init(&m->w, xml, c->tyre_mu)) return false;
     world3d_t *w = &m->w;
     w->m->opt.timestep = c->step_s;
+    if (r && c->blade_z != 0.0) world3d_raise_weapon(w, c->blade_z);
     world3d_contacts(w, c->contact_s, c->contact_damping);
     if (c->wheel_inertia != 1.0) world3d_wheel_inertia(w, c->wheel_inertia);
     w->battery_limit_a = (float)c->battery_a;
@@ -65,8 +85,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
-    w->weapon_full = foes[c->opponent].full;
-    w->weapon_torque = foes[c->opponent].torque;
+    w->weapon_full = r ? robots[r].full : foes[kind].full;
+    w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
     for (int k = 0; k < 2; k++) w->m->pair_solref[mjNREF * k] /= sqrt(c->tread);
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
 
@@ -80,7 +100,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     driver.camera.on = c->camera;
     pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
     m->pilot.brain.tune = c->tune;
-    opponent_init(&m->opp, c->opponent);
+    opponent_init(&m->opp, kind);
+    if (r) m->opp.top_speed = robots[r].top_speed;
     m->since_contact = m->since_blow = 1.0;
     m->last_x = -START_X;
     m->foe_mark_x = START_X;
@@ -88,6 +109,10 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
 }
 
 void match3d_free(match3d_t *m) { world3d_free(&m->w); }
+
+static bool stuck_over(const match3d_config_t *c) {
+    return c->robot ? robots[c->robot].stuck_over : foes[c->opponent].stuck_over;
+}
 
 /* Both drivers look and decide. */
 static void drivers(match3d_t *m) {
@@ -127,7 +152,7 @@ static void drivers(match3d_t *m) {
     m->foe_tilt_s = flat < 0.9 && f[2] < 0.1 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
     if (m->foe_tilt_s > 0.25) m->foe_settling = true;
     else if (flat > 0.97) m->foe_settling = false;
-    bool off = m->foe_settling || (foes[m->cfg.opponent].stuck_over && m->foe_down_s > 0.3);
+    bool off = m->foe_settling || (stuck_over(&m->cfg) && m->foe_down_s > 0.3);
     w->weapon_target = off ? 0.0 : w->weapon_full;
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;

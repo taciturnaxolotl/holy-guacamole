@@ -3,7 +3,8 @@
  *
  *   fights3d run [fights] [setting=value ...]   results against one opponent
  *
- * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
+ * Settings: opponent (rammer, vertical, wedge, bar, drum, or a real
+ * robot: viper_wedge, viper_bar, viper_drum, ddt), blade_z (m), tactic (number, from
  * sim/pilot.c), seed, strength, flat (rpm), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
  * default), amps (per motor),
@@ -37,6 +38,11 @@ static bool set(match3d_config_t *c, const char *arg) {
                 return true;
             }
         }
+        for (int r = ROBOT_NONE + 1; r < ROBOT_COUNT; r++)
+            if (strcmp(match3d_robot_name((robot_t)r), v) == 0) {
+                c->robot = (robot_t)r;
+                return true;
+            }
         return false;
     }
     char *rest;
@@ -47,6 +53,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("strength") && x >= 0) c->strength = x;
     else if (IS("mu") && x > 0) c->tyre_mu = x;
     else if (IS("tread") && x > 0) c->tread = x;
+    else if (IS("blade_z")) c->blade_z = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
     else if (IS("head_start") && x >= 0) c->head_start_s = x;
     else if (IS("contact") && x > 0) c->contact_s = x;
@@ -107,7 +114,7 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
     printf("%-8s %-22s won %2d of %2d, %3.0f s; dealt %3.0f J in %4.1f hits (most %3.0f), took %3.0f J "
            "in %4.1f (most %3.0f); %4.0f rpm, %.2f m/s; flipped us %.1f them %.1f, pins %.1f, "
            "walls took %.0f J and floor %.0f, "
-           "highest %.0f cm |", match3d_foe_name(c->opponent), tactics[c->tactic].name, won, fights,
+           "highest %.0f cm |", c->robot ? match3d_robot_name(c->robot) : match3d_foe_name(c->opponent), tactics[c->tactic].name, won, fights,
            t / fights, dealt / fights, (double)hits_them / fights, big_them, taken / fights,
            (double)hits_us / fights, big_us, rpm / t, path / t, (double)flips_us / fights,
            (double)flips_them / fights, (double)pins / fights, wall / fights, floor / fights, air * 100);
