@@ -12,7 +12,7 @@ main{max-width:1480px}
 .foot{bottom:8px;display:flex;justify-content:space-between;align-items:flex-end;font-size:12px}
 .past{display:flex;gap:3px}.past i{width:8px;height:8px;border-radius:2px;border:1.5px solid #fff;box-sizing:border-box}.past i.won{background:#fff}
 .end{top:42%;text-align:center;font-size:22px;font-weight:700}
-@media(max-width:640px){.tile.big{grid-column:auto;grid-row:auto}body{padding:14px}}
+@media(max-width:640px){.tile.big{grid-column:auto;grid-row:auto}#top button{min-height:44px;padding:6px 18px}}
 </style>
 <div id="top"><button id="play" type="button" aria-expanded="false">Play live matches</button><div class="key"><span><i style="background:#fff;outline:1px solid var(--line);height:4px"></i>where the rules steer</span><span><i style="background:#f47230;height:4px"></i>with the network's correction</span></div><p id="which"></p></div>
 <div id="stage" hidden><canvas id="view"></canvas><div id="tiles"></div></div>
@@ -122,6 +122,7 @@ const list = Object.entries(FOES).map(([id, foe]) => {
   return T;
 });
 let W = 0, H = 0, on = false;
+const phone = matchMedia("(max-width:640px)");
 // Off until asked for: playing them takes a core that the run could use.
 $("play").onclick = () => {
   on = !on; $("stage").hidden = !on; $("play").textContent = on ? "Stop live matches" : "Play live matches"; $("play").setAttribute("aria-expanded", on);
@@ -133,9 +134,11 @@ function frame(now = performance.now()) {
   if (w !== W || h !== H) { W = w; H = h; gl.setPixelRatio(dpr); gl.setSize(w, h); }
   const top = tiles.getBoundingClientRect().top;
   for (const T of list) {
-    T.step(now);
     const {offsetLeft: x, offsetTop: y, offsetWidth: tw, offsetHeight: th} = T.el;
-    if (top + y > innerHeight || top + y + th < 0) continue;      // scrolled away
+    const away = top + y > innerHeight || top + y + th < 0;
+    if (away && phone.matches) continue;      // spares a phone the download
+    T.step(now);
+    if (away) continue;
     T.cam.aspect = tw / th; T.cam.updateProjectionMatrix();
     gl.setViewport(x, h - y - th, tw, th); gl.setScissor(x, h - y - th, tw, th); gl.render(T.scene, T.cam);
   }

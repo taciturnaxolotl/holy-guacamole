@@ -12,6 +12,7 @@ changes nothing else there.
 
 import argparse
 import ctypes
+import gzip
 import json
 import multiprocessing as mp
 import os
@@ -248,10 +249,12 @@ def main():
 
         def answer(self, body, kind, code=200, **headers):
             self.send_response(code)
+            if len(body) > 2000 and "gzip" in self.headers.get("Accept-Encoding", ""):       # for a phone
+                body = gzip.compress(body, 4)
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            for k, v in headers.items():
+            for k, v in ({"Cache-Control": "no-store"} | headers).items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
@@ -266,7 +269,7 @@ def main():
             elif path == "/data.json":
                 self.answer(json.dumps(data()).encode(), "application/json")
             elif path == "/three.js":
-                self.answer(THREE.read_bytes(), "text/javascript")
+                self.answer(THREE.read_bytes(), "text/javascript", **{"Cache-Control": "max-age=86400"})
             elif path.startswith("/match/") and path[7:] in names:
                 got = take(path[7:])
                 if got:

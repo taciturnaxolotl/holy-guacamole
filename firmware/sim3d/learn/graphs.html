@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Guac training</title>
 <style>
 :root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e4e4e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--bad:#dc3c3d;--mid:#efefef}
@@ -17,6 +17,12 @@ text{fill:var(--soft);font-size:12px}.key{display:flex;flex-wrap:wrap;gap:2px 16
 details{margin-top:20px;color:var(--soft)}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 12px 2px 0;text-align:right}
 .scroll{overflow-x:auto}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pair figure{margin:8px 0 0}.pair figcaption{color:var(--soft)}
+main h3 button{all:unset;width:100%;cursor:pointer;pointer-events:none}main svg{touch-action:pan-y}
+@media(max-width:640px){body{padding:14px max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}section{padding:14px}.grid,#tops{gap:12px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px;margin:10px 0}.facts span{display:block;line-height:1.25;font-size:13px}.big b{font-size:40px}
+main h3{margin:6px 0 -4px}main h3 button{pointer-events:auto;box-sizing:border-box;min-height:44px;display:flex;align-items:center;justify-content:space-between}
+main h3 button::after{content:"";width:8px;height:8px;margin:0 6px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}main h3 button[aria-expanded=true]::after{transform:rotate(-135deg)}
+main h3 button:focus-visible{outline:3px solid var(--s1);outline-offset:2px;border-radius:4px}.shut{display:none}summary{padding:12px 0}}
 </style>
 <main><h1>Guac training</h1><p id="now"></p><div id="tops"></div><div class="grid" id="grid"></div>
 <details><summary>All the numbers</summary><div class="scroll"><table id="table"></table></div></details><!--MATCHES--></main><div id="tip"></div>
@@ -27,12 +33,26 @@ const NS = "http://www.w3.org/2000/svg", tip = document.getElementById("tip");
 const el = (p, n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; p.append(e); return e; };
 const html = (p, n, t, c) => { const e = document.createElement(n); if (t != null) e.textContent = t; if (c) e.className = c; p.append(e); return e; };
 const ms = x => x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : Math.round(x / 1e3) + "k";
+// A mouse gets the numbers under it. A finger covers them, so there they go above it and stay until the next touch.
+const place = e => {
+  tip.style.display = "block"; const w = tip.offsetWidth, h = tip.offsetHeight, over = e.pointerType === "touch" ? e.clientY - h - 28 : e.clientY + 14;
+  tip.style.left = Math.max(8, Math.min(e.clientX + (e.pointerType === "touch" ? -w / 2 : 14), innerWidth - w - 8)) + "px"; tip.style.top = Math.max(8, Math.min(over, innerHeight - h - 8)) + "px";
+};
+const hide = () => { tip.style.display = "none"; document.querySelectorAll(".hair").forEach(h => h.setAttribute("visibility", "hidden")); };
+const tell = (e, f) => { e.onpointermove = e.onpointerdown = f; e.onpointerleave = v => { if (v.pointerType !== "touch") hide(); }; };
+addEventListener("pointerdown", e => { hide(); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); }, true);
+addEventListener("scroll", () => { if (matchMedia("(hover:none)").matches) hide(); }, {passive: true});
 const hover = (e, lines) => {
   tip.replaceChildren(); lines.forEach((l, i) => html(tip, "div", l).style.color = i ? "" : "var(--soft)");
-  tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px";
+  place(e);
 };
 const called = id => ({ddt: "DDT", forked_vert: "Forked spinner", vertical: "Vertical spinner", bar: "Horizontal bar"})[id] || (id[0].toUpperCase() + id.slice(1)).replace("_", " ");
-function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); html(s, "h2", title); html(s, "p", note); return s; }
+// A phone starts with the results open and the rest folded.
+const open = new Set(["Results"]); let part;
+function heading(t) { part = t; const b = html(html(grid, "h3"), "button", t); b.type = "button"; b.setAttribute("aria-expanded", open.has(t)); }
+function fold() { for (const e of grid.children) if (e.dataset.part) e.classList.toggle("shut", !open.has(e.dataset.part)); }
+grid.addEventListener("click", e => { const b = e.target.closest("h3 button"); if (!b) return; const t = b.textContent; open.has(t) ? open.delete(t) : open.add(t); b.setAttribute("aria-expanded", open.has(t)); fold(); });
+function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); s.dataset.part = part; html(s, "h2", title); html(s, "p", note); return s; }
 const points = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + +Math.abs(100 * v).toFixed(Math.abs(v) < .02 ? 1 : 0);
 const phi = z => { const t = 1 / (1 + .3275911 * Math.abs(z) / Math.SQRT2), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2); return (1 + Math.sign(z) * e) / 2; };
 function headline(r, color, tall) {
@@ -53,21 +73,22 @@ function byFoe(runs, colors) {
   const sec = card("Win rate by opponent", "Latest 40 matches against each, easiest first. A filled dot is probably a real change from the rules, a hollow one could be luck."); sec.className = "two";
   const k = html(sec, "div", null, "key"), key = (c, t, w) => { const d = html(k, "span"), i = html(d, "i"); i.style.cssText = `background:${c};${w}`; d.append(t); };
   key("var(--soft)", "the rules", "width:3px;height:14px"); has.forEach(r => key(r.c, r.name || "the network", "width:10px;height:10px;border-radius:50%"));
-  const W = Math.max(300, sec.clientWidth - 32), C = Math.max(46, ...has.map(r => has.length > 1 ? 7 * r.name.length + 10 : 0)), L = 116, R = C * has.length + 14, row = 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
-  for (const v of [0, .25, .5, .75, 1]) { el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": "middle"}, 100 * v + "%"); }
+  const W = Math.max(300, sec.clientWidth - 32), C = Math.max(46, ...has.map(r => has.length > 1 ? 7 * r.name.length + 10 : 0)), tight = W < 480, L = tight ? 14 : 116, R = tight ? 14 : C * has.length + 14, row = tight ? 54 : 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
+  for (const v of [0, .25, .5, .75, 1]) { if (!tight) el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": "middle"}, 100 * v + "%"); }
   has.forEach((r, i) => el(svg, "text", {x: W - C * (has.length - 1 - i), y: 12, "text-anchor": "end"}, has.length > 1 ? r.name : "change"));
   foes.forEach(({name, rules: [n0, w0], f}, j) => {
-    const y = T + row * (j + .5), p0 = w0 / n0, tell = [name, `the rules won ${w0} of ${n0}`];
-    el(svg, "text", {x: 0, y: y + 4, style: "fill:var(--ink)"}, name);
+    const y = T + row * j + (tight ? 37 : row / 2), label = tight ? y - 20 : y + 4, p0 = w0 / n0, said = [name, `the rules won ${w0} of ${n0}`];
+    if (tight) for (const v of [0, .25, .5, .75, 1]) el(svg, "line", {x1: x(v), x2: x(v), y1: y - 14, y2: y + 15, stroke: "var(--line)"});
+    el(svg, "text", {x: 0, y: label, style: "fill:var(--ink)"}, name);
     has.forEach((r, i) => {
       const [n, w] = r.study.recent[f]; if (n < 5) return;
       // Two shares, with a match won and one lost added to each so 0 of 5 isn't certain.
       const p = w / n, q = (a, b) => (a + 1) / (b + 2), a = q(w, n), b = q(w0, n0), clear = Math.abs(a - b) > 1.96 * Math.sqrt(a * (1 - a) / (n + 2) + b * (1 - b) / (n0 + 2)), Y = y + (i - (has.length - 1) / 2) * (has.length > 2 ? 8 : 10);
       el(svg, "line", {x1: x(p0), x2: x(p), y1: Y, y2: Y, stroke: r.c, "stroke-width": 2}); el(svg, "circle", {cx: x(p), cy: Y, r: 4.5, stroke: r.c, "stroke-width": 2, style: `fill:${clear ? r.c : "var(--card)"}`});
-      el(svg, "text", {x: W - C * (has.length - 1 - i), y: y + 4, "text-anchor": "end", style: clear ? "fill:var(--ink);font-weight:600" : ""}, points(p - p0)); tell.push(`${r.name || "the network"} won ${w} of its last ${n}`);
+      el(svg, "text", {x: W - C * (has.length - 1 - i), y: label, "text-anchor": "end", style: clear ? "fill:var(--ink);font-weight:600" : ""}, points(p - p0)); said.push(`${r.name || "the network"} won ${w} of its last ${n}`);
     });
     el(svg, "line", {x1: x(p0), x2: x(p0), y1: y - 10, y2: y + 10, stroke: "var(--soft)", "stroke-width": 3, "stroke-linecap": "round"});
-    const hit = el(svg, "rect", {x: 0, y: y - row / 2, width: W, height: row, fill: "transparent"}); hit.onpointermove = e => hover(e, tell); hit.onpointerleave = () => tip.style.display = "none";
+    const hit = el(svg, "rect", {x: 0, y: T + row * j, width: W, height: row, fill: "transparent"}); tell(hit, e => hover(e, said));
   });
 }
 function arena({done, taken, half}, of, own) {
@@ -78,7 +99,7 @@ function arena({done, taken, half}, of, own) {
     html(f, "figcaption", name);
     m.forEach((row, y) => row.forEach((v, x) => {
       const r = el(svg, "rect", {x: x * s + .5, y: 200 - (y + 1) * s + .5, width: s - 1, height: s - 1, rx: 1.5, style: `fill:color-mix(in oklab, ${c} ${100 * Math.sqrt(v / most)}%, var(--mid))`});
-      r.onpointermove = e => hover(e, [name, `${(100 * v / total).toFixed(1)}% of it here`]); r.onpointerleave = () => tip.style.display = "none";
+      tell(r, e => hover(e, [name, `${(100 * v / total).toFixed(1)}% of it here`]));
     }));
   }
 }
@@ -98,17 +119,18 @@ function learned({steer, reach}, of, own = "var(--s2)") {
     const X = (x + .5) * s, Y = S - (y + .5) * s;
     arrow(X, Y, rx[y][x], ry[y][x], "var(--soft)", 1.25); const [ax, ay] = add(x, y); arrow(X, Y, ax * up, ay * up, own, 2.25);
     const r = el(svg, "rect", {x: x * s, y: S - (y + 1) * s, width: s, height: s, fill: "transparent"}), size = v => v.toFixed(2);
-    r.onpointermove = e => hover(e, [`${Math.round(n[y][x] / 10)} s of match here`, `rules ${size(Math.hypot(rx[y][x], ry[y][x]))} of full stick`, `the network adds ${size(Math.hypot(ax, ay))}`]);
-    r.onpointerleave = () => tip.style.display = "none";
+    tell(r, e => hover(e, [`${Math.round(n[y][x] / 10)} s of match here`, `rules ${size(Math.hypot(rx[y][x], ry[y][x]))} of full stick`, `the network adds ${size(Math.hypot(ax, ay))}`]));
   }
   const m = S / 2, b = S / (2 * reach) * .05; el(svg, "path", {d: `M${m - b} ${m + b}V${m - b}L${m} ${m - 2 * b}L${m + b} ${m - b}V${m + b}Z`, fill: "var(--ink)", "pointer-events": "none"});
 }
 // Draw out of sight, then swap in only what changed, so the page never shrinks and scrolls.
+let latest, across = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== across) { const now = document.getElementById("now"), said = now.textContent; across = innerWidth; show(latest); now.textContent = said; } });      // a phone turned on its side
 function show(news) {
   const tops = document.getElementById("tops"), table = document.getElementById("table"), seen = grid, next = [tops, seen, table].map(e => e.cloneNode(false));
   next[1].style.cssText = `position:fixed;top:0;visibility:hidden;width:${seen.clientWidth}px`; next[1].inert = true; document.querySelector("main").append(next[1]);
-  grid = next[1]; try { draw(news, next[0], next[2]); } finally { grid = seen; next[1].remove(); }
-  tip.style.display = "none"; table.replaceChildren(...next[2].childNodes);
+  grid = next[1]; try { draw(latest = news, next[0], next[2]); fold(); } finally { grid = seen; next[1].remove(); }
+  hide(); table.replaceChildren(...next[2].childNodes);
   for (const [old, fresh] of [[tops, next[0]], [seen, next[1]]]) {
     const made = [...fresh.children];
     made.forEach((e, i) => { const o = old.children[i]; if (!o) old.append(e); else if (!o.isEqualNode(e)) o.replaceWith(e); else e.remove(); });
@@ -132,13 +154,14 @@ function ticks(lo, hi) {
 function chart(title, note, data, series, o = {}) {
   data = data.filter(r => series.some(s => Number.isFinite(r[s.k])));
   if (!data.length) return;
-  const sec = html(grid, "section", null, o.wide ? "wide" : ""); html(sec, "h2", title); html(sec, "p", note);
+  const sec = card(title, note, o.wide);
   if (series.length > 1) { const k = html(sec, "div", null, "key"); for (const s of series) { const d = html(k, "span"); html(d, "i").style.background = s.c; d.append(s.n); } }
-  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), L = 44, R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
+  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
   const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title});
   const all = data.flatMap(r => series.flatMap(s => { const e = s.e ? r[s.e] || 0 : 0; return [r[s.k] - e, r[s.k] + e]; })).filter(Number.isFinite);
   if (o.zero != null) all.push(o.zero);
   let lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || Math.abs(hi) || 1) * .08; lo -= o.floor && lo <= pad ? lo : pad; hi += pad;
+  const L = Math.max(44, ...ticks(lo, hi).map(v => 7 * f(v).length + 10));
   const x1 = Math.max(...data.map(r => r.moments)), x0 = Math.min(...data.map(r => r.moments)), sx = v => L + (W - L - R) * (x1 > x0 ? (v - x0) / (x1 - x0) : .5), sy = v => T + (H - T - B) * (hi - v) / (hi - lo);
   for (const v of ticks(lo, hi)) { el(svg, "line", {x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "var(--line)"}); el(svg, "text", {x: L - 8, y: sy(v) + 4, "text-anchor": "end"}, f(v)); }
   if (x1 > x0) for (const v of ticks(x0, x1)) el(svg, "text", {x: sx(v), y: H - 18, "text-anchor": "middle"}, ms(v));
@@ -153,8 +176,8 @@ function chart(title, note, data, series, o = {}) {
     el(svg, "path", {d: path(r => o.smooth ? calm.get(r) : r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
     if (o.dots) for (const r of d) { if (s.e) el(svg, "line", {x1: sx(r.moments), x2: sx(r.moments), y1: sy(r[s.k] - r[s.e]), y2: sy(r[s.k] + r[s.e]), stroke: s.c, "stroke-width": 2}); el(svg, "circle", {cx: sx(r.moments), cy: sy(r[s.k]), r: 5, fill: s.c, stroke: "var(--card)", "stroke-width": 2}); }
   }
-  const hair = el(svg, "line", {y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"});
-  svg.addEventListener("pointermove", e => {
+  const hair = el(svg, "line", {class: "hair", y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"});
+  tell(svg, e => {
     const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, r = data.reduce((a, c) => Math.abs(sx(c.moments) - x) < Math.abs(sx(a.moments) - x) ? c : a);
     hair.setAttribute("x1", sx(r.moments)); hair.setAttribute("x2", sx(r.moments)); hair.setAttribute("visibility", "visible");
     tip.replaceChildren(); html(tip, "div", ms(r.moments) + " moments").style.color = "var(--soft)";
@@ -164,26 +187,25 @@ function chart(title, note, data, series, o = {}) {
       const d = html(tip, "div"), i = html(d, "i"); i.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:${s.c}`;
       html(d, "b", f(q[s.k]) + (s.e && q[s.e] ? " \u00b1 " + f(q[s.e]).replace("+", "") : "")); d.append(" " + s.n);
     }
-    tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px";
+    place(e);
   });
-  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); });
 }
 const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
 const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, line), o);
 const cols = [...new Set(runs.flatMap(r => r.rows.flatMap(Object.keys)))], apart = many ? " Runs that score differently can't be compared here." : "";
 const late = runs.map(r => { const s = r.study && r.study.score && r.study.score[0]; return s && r.study.replayed ? ` ${r.name || "This run"}'s early matches were replayed later with its saved networks.` : s && s.moments > 3e5 ? ` ${r.name || "This run"} only began recording each match at ${ms(s.moments)}.` : ""; }).join("");
-html(grid, "h3", "Results");
+heading("Results");
 plot("Final tests, points ahead of the rules", "New matches, played by both. Bars are 95% ranges.", r => r.tests, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1, dots: 1});
 plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => { const s = (r.study && r.study.score || []).filter(d => "lead" in d); return s.length ? [...r.rows.filter(d => d.moments < s[0].moments), ...s] : r.rows; }, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
 byFoe(runs, colors);
 plot("Running score", "Up one when it wins a match the rules lost, down one for the reverse. Climbing means it's the better driver." + late, r => r.study && r.study.score || [], {k: "score", n: "matches ahead"}, {zero: 0, h: 380});
-html(grid, "h3", "How it drives");
+heading("How it drives");
 plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
 if (many) plot("Damage per practice match, J", "Dealt less taken.", r => r.rows.map(d => ({moments: d.moments, net: d.dealt - d.taken})), {k: "net"}, {zero: 0});
 else chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
 plot("Practice matches won", "Last 300, with random moves added and harder opponents picked more often, so expect less than in real matches.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
 runs.forEach((r, i) => { if (r.study) { const own = many ? colors[i] : undefined; learned(r.study, of(r), own); arena(r.study, of(r), own); } });
-html(grid, "h3", "Training health");
+heading("Training health");
 plot("Prediction error", "Critic loss. Should fall, then hold." + apart, r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1, smooth: 1});
 plot("Expected score", "Mean Q value: what it thinks the rest of a match is worth. A climb that never stops is a warning." + apart, r => r.rows.slice(1), {k: "q", n: "expected"}, {smooth: 1});
 plot("Reward for trying new things", "Entropy coefficient. It sets itself, and usually settles low.", r => r.rows.slice(1), {k: "alpha", n: "coefficient"}, {floor: 1});
@@ -198,7 +220,7 @@ show(data);
 if (data.served) {
   const now = document.getElementById("now"), said = now.textContent, clock = () => new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
   let mouse, busy = false, good = clock();
-  addEventListener("pointermove", e => { if (e.isTrusted) mouse = e; }, true);
+  for (const kind of ["pointermove", "pointerdown"]) addEventListener(kind, e => { if (e.isTrusted) mouse = e; }, true);
   const refresh = async () => {
     if (busy) return; busy = true;
     try {
@@ -207,7 +229,7 @@ if (data.served) {
       const read = tip.style.display === "block" && mouse;
       show(news); good = clock(); now.textContent += ` Last updated ${good}.`;
       // Put back what the mouse was pointing at, on the new graph.
-      if (read) document.elementFromPoint(mouse.clientX, mouse.clientY)?.dispatchEvent(new PointerEvent("pointermove", {clientX: mouse.clientX, clientY: mouse.clientY, bubbles: true}));
+      if (read) document.elementFromPoint(mouse.clientX, mouse.clientY)?.dispatchEvent(new PointerEvent("pointermove", {clientX: mouse.clientX, clientY: mouse.clientY, pointerType: mouse.pointerType, bubbles: true}));
     } catch (e) { console.warn(e); now.textContent = `${said} Not updating since ${good}: ${e instanceof TypeError || e.name === "TimeoutError" ? "the dashboard isn't answering" : e.message}. Still trying.`; }
     finally { busy = false; }
   };
