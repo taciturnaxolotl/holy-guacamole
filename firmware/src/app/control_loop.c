@@ -77,9 +77,12 @@ void app_wobble_step(app_state_t *state, const app_config_t *cfg,
     if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
 
     float swing = 0.0f;
+    state->rock_x = state->rock_y = 0.0f;
     if (fabsf(est->omega) > WOBBLE_MIN_OMEGA) {
         float x = gyro_x / est->omega, y = gyro_y / est->omega;
         swing = hypotf(x - state->lean_x, y - state->lean_y);
+        state->rock_x = gyro_x - state->lean_x * est->omega;
+        state->rock_y = gyro_y - state->lean_y * est->omega;
         float k = dt / (WOBBLE_STEADY_S + dt);
         state->lean_x += (x - state->lean_x) * k;
         state->lean_y += (y - state->lean_y) * k;
@@ -143,6 +146,19 @@ void app_hold_step(app_state_t *state, const app_config_t *cfg,
     }
 }
 
+/* Drive the wheels against each other to oppose the rocking about the axle, looking
+ * ahead by the same lag as the steering. The two rates are a quarter turn apart,
+ * so the second says where the first is going. */
+#define ROCK_MOST 0.3f
+static float rock_push(const app_config_t *cfg, const app_state_t *state, float lead) {
+    float push = cfg->rock_damp * (state->rock_x * cosf(lead) - state->rock_y * sinf(lead));
+    return push > ROCK_MOST ? ROCK_MOST : push < -ROCK_MOST ? -ROCK_MOST : push;
+}
+
+static float unit(float v) {
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
 /* Steer no harder than the spin can hold the robot flat. */
 static void flat_limit(const app_config_t *cfg, float omega, float *authority) {
     if (cfg->steer_flat_rpm <= 0.0f) return;
@@ -197,8 +213,10 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     float heading = est->heading - state->heading_trim;
     phi -= mirror * cfg->drift_phase + drive_lead(cfg, est->omega, dt);
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
-    out.throttle_a = d.a;
-    out.throttle_b = d.b;
+    /* Not when asked to coast. */
+    float rock = base > 0.0f ? rock_push(cfg, state, drive_lead(cfg, est->omega, dt)) : 0.0f;
+    out.throttle_a = unit(d.a + rock);
+    out.throttle_b = unit(d.b - rock);
     return out;
 }
 
@@ -215,6 +233,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->wheel_per_body = 2.74f;
     cfg->wobble_max = 0.0f;
     cfg->wobble_slip = 0.10f;
+    cfg->rock_damp = 0.0f;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;

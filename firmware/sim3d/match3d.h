@@ -51,6 +51,7 @@ typedef struct {
     double steer_slip_max;    /* no steering past this wheelspin; 0 = always steer */
     double steer_flat_rpm;    /* full steering only from this spin up; 0 = always */
     double wobble_max;        /* calm wobbles bigger than this, rad; 0 = never */
+    double rock_damp;         /* settle rocking with the wheels, throttle per rad/s; 0 = never */
     double step_s;            /* physics step near contact */
     double speed_cal_error;
     brain_tuning_t tune;      /* the all-in-one driver's */

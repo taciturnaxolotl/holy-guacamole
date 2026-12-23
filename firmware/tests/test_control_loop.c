@@ -138,6 +138,35 @@ static void test_calms_a_wobble(void) {
     ASSERT_TRUE(st.wobbling);
 }
 
+/* Speeding wheel A up turns the robot the negative way about its x. */
+static void test_wheels_oppose_rocking(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.rock_damp == 0.0f);        /* off until tried on the robot */
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH };
+    heading_estimate_t est = { .omega = 200.0f };
+    app_state_t st = {0};
+    app_wobble_step(&st, &cfg, &est, 10.0f, 0.0f, CONTROL_DT);
+    app_motors_t off = app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT);
+    ASSERT_NEAR(off.throttle_a, off.throttle_b, 1e-6f);
+
+    cfg.rock_damp = 0.01f;
+    app_motors_t m = app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT);
+    ASSERT_TRUE(m.throttle_a > m.throttle_b + 0.1f);
+    ASSERT_NEAR(m.throttle_a + m.throttle_b, off.throttle_a + off.throttle_b, 1e-5f);
+    app_wobble_step(&st, &cfg, &est, -10.0f, 0.0f, CONTROL_DT);
+    m = app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT);
+    ASSERT_TRUE(m.throttle_b > m.throttle_a + 0.1f);
+
+    app_wobble_step(&st, &cfg, &est, 1000.0f, 0.0f, CONTROL_DT);
+    m = app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT);
+    ASSERT_TRUE(m.throttle_a <= 1.0f && m.throttle_b >= 0.0f);
+
+    cmd.speed = SPEED_OFF;                     /* coasting stays coasting */
+    m = app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT);
+    ASSERT_TRUE(m.throttle_a == 0.0f && m.throttle_b == 0.0f);
+}
+
 static void test_a_crooked_gyro_is_not_a_wobble(void) {
     app_config_t cfg;
     app_config_default(&cfg);
@@ -295,6 +324,7 @@ int main(void) {
     RUN_TEST(test_no_steering_while_the_wheels_run_away);
     RUN_TEST(test_steers_no_harder_than_the_spin_holds_flat);
     RUN_TEST(test_calms_a_wobble);
+    RUN_TEST(test_wheels_oppose_rocking);
     RUN_TEST(test_a_crooked_gyro_is_not_a_wobble);
     RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
     RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);

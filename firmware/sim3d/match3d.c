@@ -94,6 +94,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
     w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
     w->cfg.wobble_max = (float)c->wobble_max;
+    w->cfg.rock_damp = (float)c->rock_damp;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = r ? robots[r].full : foes[kind].full;

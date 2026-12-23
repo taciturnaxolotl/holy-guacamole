@@ -238,11 +238,25 @@ static void test_spinning_body_matches_measurement_model(void) {
     check_spin(400.0f, -3000.0f, false);
 }
 
+/* The gyro's chip sits turned on the board: lifting the switch end must read as
+ * turning about the robot's x, whichever way the chip points. */
+static void test_gyro_xy_is_in_the_robots_frame(void) {
+    float chip = imu_geom[IMU_A].angle_rad;        /* where its +X points */
+    imu_sample_t s[IMU_COUNT] = {{0}};
+    s[IMU_A].gyro_x = (int16_t)lroundf(1000.0f * cosf(chip));
+    s[IMU_A].gyro_y = (int16_t)lroundf(-1000.0f * sinf(chip));
+    float x, y;
+    imu_gyro_xy(s, &x, &y);
+    ASSERT_NEAR(x, 1000.0f * 0.140f * 0.0174533f, 0.01f);
+    ASSERT_NEAR(y, 0.0f, 0.01f);
+}
+
 int main(void) {
     RUN_TEST(test_geometry_matches_board);
     RUN_TEST(test_scale_factors_match_datasheets);
     RUN_TEST(test_railed_counts_are_flagged_saturated);
     RUN_TEST(test_equal_radial_accel_reads_equal_and_positive);
     RUN_TEST(test_spinning_body_matches_measurement_model);
+    RUN_TEST(test_gyro_xy_is_in_the_robots_frame);
     return test_report();
 }
