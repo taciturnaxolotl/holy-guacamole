@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Melty driving sim</title>
-<meta name="claude:search" content="A playable top-down simulator of a one-pound meltybrain combat robot. Drive with the keyboard, a gamepad or a touch stick, or let a simulated driver try a tactic against four opponents, and watch spin speed, hit energy and battery use. Dark avocado green with a pale arena. Also known as a full-body spinner or translational drift robot fight game.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#1f2b17;--panel:#2b3a1f;--line:#4a6035;--ink:#f3f6df;--soft:#c3d0a4;--flesh:#dbe59b;--hot:#ff8a2b}
@@ -320,17 +319,11 @@ $("rate").addEventListener("change", e => e.target.blur());
 const ro = new ResizeObserver(() => { cv.width = cv.height = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)); });
 ro.observe(cv);
 
-const picks = ["who", "opp", "grip", "rate", "begin", "mu"];
-window.claude?.hot?.snapshot(() => Object.fromEntries(picks.map(i => [i, $(i).value])));
-const boot = saved => {
-  for (const i of picks) if (saved?.[i] !== undefined) $(i).value = saved[i];
-  const env = { sinf: Math.sin, cosf: Math.cos, atanf: Math.atan, atan2f: Math.atan2, logf: Math.log, fmodf: (a, b) => a % b, fmod: (a, b) => a % b };
-  WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), { env }).then(({ instance }) => {
-    sim = instance.exports; mem = sim.memory;
-    fresh(); requestAnimationFrame(frame);
-  }).catch(e => { $("msg").textContent = "The simulator could not start: " + e.message; });
-};
-if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
+const env = { sinf: Math.sin, cosf: Math.cos, atanf: Math.atan, atan2f: Math.atan2, logf: Math.log, fmodf: (a, b) => a % b, fmod: (a, b) => a % b };
+WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), { env }).then(({ instance }) => {
+  sim = instance.exports; mem = sim.memory;
+  fresh(); requestAnimationFrame(frame);
+}).catch(e => { $("msg").textContent = "The simulator could not start: " + e.message; });
 }
 </script>
 </body>

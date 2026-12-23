@@ -263,11 +263,11 @@ tyre grip 1.0, all-in-one driver, with and without the steering cut below:
 | Average match | 37 s | 102 s |
 | Average spin | 1,870 rpm | 910 rpm |
 
-An earlier version of this page had 20 wins of 40 and a robot that bounced for
-most of the match. Two mistakes caused that. MuJoCo's `implicitfast` integrator
-feeds energy to a body spinning this fast, and the matches' time step did not
-divide the control period, so the robot's clock ran 4% off and it steered the
-wrong way. Both are fixed, and `run3d check` tests for them.
+The first run of these matches had 20 wins of 40 and a robot that bounced most
+of the time. Two mistakes in the simulator caused that. MuJoCo's `implicitfast`
+integrator feeds energy to a body spinning this fast, and the matches' time step
+did not divide the control period, so the robot's clock ran 4% off and it steered
+the wrong way. Both are fixed, and `run3d check` tests for them.
 
 ![How high the robot was in a match, before and after the fixes](hopping.png)
 
@@ -314,8 +314,8 @@ the same way as upright, to within a degree.
 It goes by the direction of spin, because the motors only push one way. It
 changes its mind after 50 ms above 480 rpm the other way; slower than that, the
 last answer stands. In 192 simulated hits, 24 for each starting speed and way
-up, it was right by the end every time the robot was fast enough to steer, and
-wrong for 0.25 s at the longest.
+up, it was never wrong for longer than 0.17 s while fast enough to steer. One
+run ended while it was still wrong.
 
 - A hit that really spins the robot backwards while upright fools it until the
   motors turn it round again, about 0.6 s. It is too slow to steer then anyway.
@@ -356,7 +356,7 @@ cmake -B build-sim -S sim && cmake --build build-sim
 build-sim/strategy 24                      # all tactics, all opponents
 build-sim/strategy 12 opponent=1 tactic=12 head_start=3
 build-sim/tune 10 40 3                     # search for better driver settings
-sim/web/build.sh                           # playable page in build-web/
+nix develop .#web --command sim/web/build.sh   # playable page in build-web/
 
 pip install mujoco                         # the 3D sim
 cmake -B build-sim3d -S sim3d && cmake --build build-sim3d

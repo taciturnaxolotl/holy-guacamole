@@ -30,7 +30,7 @@ Unchanged: Ø42, the 6.5 mm the wheels stand proud of each face, motors, ring, b
 
 ## What changed in v3.4g
 
-The switch-loop connector J7 moves from the NW corner to the SW corner, the mirror of the battery XT30 J6. The full ESC current used to go from J6 up the E edge and across the N end to J7 and back, passing 0.6 mm from U6 and under the XIAO (10.6 mΩ of board copper, ~1.1 W at 10 A). With J6 and J7 side by side it stays in the S end (target ~1.5–2 mΩ). The board work list is in `pcb-handoff-power.md` / the repo branch `chassis-v34g-j7-sw`.
+The switch-loop connector J7 moves from the NW corner to the SW corner, the mirror of the battery XT30 J6. The full ESC current used to go from J6 up the E edge and across the N end to J7 and back, passing 0.6 mm from U6 and under the XIAO (10.6 mΩ of board copper, ~1.1 W at 10 A). With J6 and J7 side by side it stays in the S end (target ~1.5–2 mΩ). The measured result is in [`spec.md`](../docs/spec.md), Copper and current.
 
 | Change | Chassis | Board side (`cad/board/keepout.dxf`) |
 |---|---|---|

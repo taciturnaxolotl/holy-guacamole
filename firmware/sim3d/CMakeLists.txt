@@ -60,3 +60,12 @@ add_executable(fights3d
 )
 target_include_directories(fights3d PRIVATE ${SIM_DIR} ${ROOT_DIR})
 target_link_libraries(fights3d PRIVATE world3d)
+
+# The Mac wheel's library asks for a framework that the wheel does not have.
+if(APPLE)
+    get_filename_component(MUJOCO_NAME ${MUJOCO_LIB} NAME)
+    foreach(program run3d fights3d)
+        add_custom_command(TARGET ${program} POST_BUILD COMMAND install_name_tool -change
+            @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:${program}>)
+    endforeach()
+endif()

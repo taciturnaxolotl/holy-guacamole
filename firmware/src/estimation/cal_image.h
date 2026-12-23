@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "estimation/spin_cal.h"
+#include "math/crc32.h"
 
 #define CAL_IMAGE_MAGIC   0x4C414347u   /* "GCAL" */
 #define CAL_IMAGE_VERSION 1u
@@ -24,13 +25,7 @@ typedef struct {
 } cal_image_t;
 
 static inline uint32_t cal_image_crc(const cal_image_t *img) {
-    const uint8_t *p = (const uint8_t *)img;
-    uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < offsetof(cal_image_t, crc); i++) {
-        crc ^= p[i];
-        for (int b = 0; b < 8; b++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-    }
-    return ~crc;
+    return ~crc32_update(CRC32_INIT, img, offsetof(cal_image_t, crc));
 }
 
 static inline void cal_image_pack(cal_image_t *img, const spin_cal_table_t *t) {

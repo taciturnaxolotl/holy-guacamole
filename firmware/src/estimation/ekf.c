@@ -148,7 +148,7 @@ void ekf_update(ekf_t *e, const mat_t *z) {
         e->sign_against = 0;
         e->turned_against = 0.0f;
     } else if (++e->sign_against >= SIGN_AGAINST_SAMPLES) {
-        mat_set(&e->x, ST_THETA, 0, 
+        mat_set(&e->x, ST_THETA, 0,
                 wrap_0_2pi(mat_get(&e->x, ST_THETA, 0) - 2.0f * e->turned_against));
         mat_set(&e->x, ST_OMEGA, 0, -omega);
         for (int j = 0; j < ST_DIM; j++) {

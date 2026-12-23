@@ -29,8 +29,10 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     out.cmd.stick_x = stick_norm(rc->channels[RC_CH_STICK_X]);
     out.cmd.stick_y = stick_norm(rc->channels[RC_CH_STICK_Y]);
 
+    uint16_t cal_ch = rc->channels[RC_CH_CAL];
+    out.test_log = link_ok && cal_ch >= RC_SW_LOW && cal_ch <= RC_SW_HIGH;
     out.cal = link_ok && out.cmd.mode == DRIVE_MODE_SPIN &&
-              rc_switch_high(rc->channels[RC_CH_CAL]);
+              rc_switch_high(cal_ch);
     if (out.cal) {
         out.cal_save = out.cmd.attack;
         out.cal_throttle_stick =

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build sim.wasm from the firmware and simulator sources and put it inside a
 # single self-contained page. Needs clang with the wasm32 target and wasm-ld.
-#   sim/web/build.sh [output.html]
+#   nix develop .#web --command sim/web/build.sh [output.html]
 set -eu
 out=${1:-}
 case $out in "" | /*) ;; *) out=$PWD/$out ;; esac

@@ -140,8 +140,11 @@ firmware/src/
     watchdog.{c,h}       dual-core spinlock watchdog
     rc_health.{c,h}      link-alive tracking
     battery.{c,h}        VBAT EMA + warn/halt thresholds
-    fault_log.{c,h}      bounded RAM flight recorder (samples + events)
-    usb_log.{c,h}        single-owner TinyUSB port: STATUS / DUMP over CDC
+    log_record.h         one flight-log sample and its units
+    fault_log.{c,h}      RAM flight recorder: samples, events, sessions
+    log_store.{c,h}      saves finished sessions to flash (see logging.md)
+    log_flash.{c,h}      the flash writes behind it
+    usb_log.{c,h}        single-owner TinyUSB port: STATUS / log download
   imu/    imu_spi, latch     SPI + SN74HC595 chip-select latch
   dshot/  dshot + PIO        bidir DSHOT600
   crsf/   crsf               ELRS RC input
@@ -151,6 +154,8 @@ firmware/src/
 firmware/sim/
   plant.{c,h}            physics plant (rigid disc, arena)
   imu_synth.{c,h}        truth-state -> noisy/saturated measurement vector
+  logfit.c, log_fit.{c,h}  tunes the plant from flight logs (see logging.md)
+  log_sim.{c,h}          simulated logging session; log_file.{c,h} reads files
   robot_sim.{c,h}        headless pure-angular kinematic sim
   drive.c                interactive raylib test-drive harness
   zorro_input.{c,h}      RadioMaster Zorro stick input for drive (raw HID on macOS)
@@ -197,6 +202,7 @@ FIFO drains and the LED stays dark; `R17` keeps the gate low before init.
 | RC failsafe | link timed out or `rc_health` stale after a good frame | 3 x 50 ms, 200 ms apart, every 1.5 s |
 | No link | no valid CRSF frame since boot | 50 ms every 2 s |
 | Low battery | `battery_low()` | 40 ms at 5 Hz |
+| Log saved | the flight log reached flash; shown for 4.5 s | 5 x 50 ms, 200 ms apart, every 1.5 s |
 | Armed | `is_safe_to_arm()` true | 2 x 50 ms, 200 ms apart, at 1 Hz |
 | Disarmed | link up, arm switch off | 50 ms at 1 Hz |
 
@@ -467,6 +473,18 @@ FIFO) and `accel_cal` correction inside the SI estimation path.
       1 kHz, FIFO-less H3LIS outer accels (deferred from §7.5).
 - [x] Box2D removed from `sim/CMakeLists.txt` and `flake.nix` (hand-rolled
       plant landed).
+
+### Idea: traction control via eRPM slip detection
+
+If we get bidirectional DShot eRPM working, we can implement traction control:
+
+1. Calculate expected wheel RPM from bot angular velocity (omega) and known geometry (wheel radius, track width).
+2. Compare expected wheel RPM to actual eRPM from each motor.
+3. If a motor's eRPM exceeds expected (wheel spinning faster than the surface speed implies), it's slipping. Reduce that motor's throttle until eRPM converges with expected.
+
+This would improve drift consistency on low-grip surfaces and prevent spin-out during aggressive drift corrections. Requires reliable bidirectional DShot telemetry at control loop rate.
+
+eRPM also gives per-motor ground truth that could complement the existing accelerometer+gyro EKF.
 
 ### Dead / unused code (flagged during code review)
 

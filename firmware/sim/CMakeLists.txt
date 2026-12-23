@@ -39,6 +39,32 @@ foreach(tool strategy tune)
     target_link_libraries(${tool} PRIVATE m)
 endforeach()
 
+# Fits the plant to flight logs from the robot (docs/logging.md).
+add_executable(logfit
+    ${SIM_DIR}/logfit.c
+    ${SIM_DIR}/log_fit.c
+    ${SIM_DIR}/log_file.c
+    ${SIM_DIR}/log_sim.c
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/safety/fault_log.c
+    ${SRC_DIR}/math/linalg.c
+    ${SRC_DIR}/estimation/imu_geom.c
+    ${SRC_DIR}/estimation/meas_model.c
+    ${SRC_DIR}/estimation/ekf.c
+    ${SRC_DIR}/estimation/imu_convert.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+target_include_directories(logfit PRIVATE ${SRC_DIR} ${SIM_DIR} ${SIM_DIR}/..)
+target_compile_definitions(logfit PRIVATE _GNU_SOURCE)
+target_compile_options(logfit PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(logfit PRIVATE m)
+
 find_package(raylib QUIET)
 if(NOT raylib_FOUND)
     message(STATUS "raylib not found: building only the headless strategy tool")

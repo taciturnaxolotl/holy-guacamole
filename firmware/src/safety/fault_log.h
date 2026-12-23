@@ -1,37 +1,25 @@
 #pragma once
 
 /*
- * Bounded RAM flight recorder.
+ * Flight recorder: a RAM ring of samples and a small ring of events.
  *
- * Two rings: a fixed-rate sample ring and a small event ring for fault
- * transitions. Capture is a handful of stores with no formatting, USB or
- * flash calls, so it is safe inside the 1 kHz / 2 kHz loops. Export is a
- * separate, explicitly-called path (see usb_log.c) that never runs from
- * the control loop.
+ * Capture is a handful of stores with no formatting, USB or flash calls, so it
+ * is safe inside the control loop. log_store.c copies finished sessions to
+ * flash and usb_log.c exports them.
  *
- * RAM only: contents do not survive reset or power loss. Persistence, if
- * ever wanted, belongs in a physically-inhibited service state using the
- * SDK flash API with the other core locked out -- never while armed.
+ * Samples come at one of two rates. Fight: 50 Hz, about 3.4 minutes in the
+ * ring. Test: 1 kHz, about 10 seconds. Every sample carries its own time, so
+ * one log can hold both.
+ *
+ * A session is what gets saved: from a couple of seconds before arming until
+ * the robot is disarmed and has stopped. Arming again before the save makes
+ * the session longer.
  */
 
 #include <stdint.h>
 #include <stdbool.h>
 
-/* One sample record, 24 bytes, packed little-endian. */
-typedef struct __attribute__((packed)) {
-    uint32_t t_ms;         /* milliseconds since boot */
-    uint16_t rc_age_ms;    /* age of last valid RC frame (0xffff = never) */
-    uint16_t est_age_ms;   /* age of last heading estimate (0xffff = none) */
-    uint16_t batt_mv;      /* filtered pack voltage, mV */
-    uint16_t max_gap_us;   /* worst control-tick gap since previous record */
-    uint16_t faults;       /* fault bitmask, see FAULT_* below */
-    int16_t  heading_cdeg; /* estimated heading, centidegrees [0,36000) */
-    int16_t  omega_crads;  /* estimated omega, centirad/s (clamped +-327) */
-    uint16_t rpm_a;        /* ESC A telemetry RPM */
-    uint16_t rpm_b;        /* ESC B telemetry RPM */
-    uint8_t  armed;        /* arming state at capture */
-    uint8_t  mode;         /* drive mode at capture */
-} fault_record_t;
+#include "safety/log_record.h"
 
 /* Event record, 8 bytes. */
 typedef struct __attribute__((packed)) {
@@ -60,33 +48,65 @@ typedef struct __attribute__((packed)) {
 #define EVT_DUMP_START    7
 #define EVT_DUMP_END      8
 
-/* Ring sizes. 8192 samples * 24 B = 192 KB (~164 s at 50 Hz);
- * 256 events * 8 B = 2 KB. Both fit comfortably in the 520 KB SRAM. */
-#define FAULT_LOG_SAMPLES 8192
+/* 10240 samples * 40 B = 400 KB, exactly 100 flash sectors; 256 events = 2 KB.
+ * The rest of the firmware needs about 25 KB of the RP2350's 520 KB. */
+#define FAULT_LOG_SAMPLES 10240
 #define FAULT_LOG_EVENTS  256
+
+#define LOG_FIGHT_PERIOD_US 20000u
+#define LOG_TEST_PERIOD_US  1000u
+/* Keep the test rate this long after disarming, to catch the motors letting go. */
+#define LOG_TEST_TAIL_MS    300u
+
+/* Samples kept from before arming: 2 s of standing still at 50 Hz, which gives
+ * the resting battery voltage and the sensors' zero offsets. */
+#define LOG_PREROLL_SAMPLES 100u
+/* Sessions armed for less than this are not worth a flash slot. */
+#define LOG_MIN_ARMED_MS    2000u
+/* A blip that short is forgotten if the next arming comes later than this. */
+#define LOG_BLIP_FORGET_MS  5000u
 
 void fault_log_init(void);
 
-/* Append one sample. Cheap: bounded stores only. Called from core 1 at
- * the record rate (main.c decimates its ~2 kHz loop to 50 Hz). */
+/* ---- capture, core 1 ---- */
+
+/* Call every control tick, before fault_log_due(): tracks sessions. */
+void fault_log_set_armed(bool armed, uint32_t now_ms);
+
+/* Is a sample due? `test_rate` is the operator's switch. Keeps the average
+ * rate right when the caller's loop period does not divide the sample period. */
+bool fault_log_due(uint32_t now_us, uint32_t now_ms, bool test_rate);
+
+/* Append one sample; max_gap_50us is filled in here. */
 void fault_log_sample(const fault_record_t *r);
 
-/* Append one event. Cheap. t_ms is supplied by the caller (the log has
- * no clock dependency so host tests can drive it). */
+/* Append one event. t_ms is supplied by the caller (the log has no clock
+ * dependency so host tests can drive it). Either core. */
 void fault_log_event(uint32_t t_ms, uint16_t code, uint16_t arg);
 
-/* Track the worst tick gap; reset by each sample. Core 1 only. */
+/* Track the worst tick gap; reset by each sample. */
 void fault_log_note_gap(uint32_t gap_us);
 
-/* Snapshot access for the export path. Not safe to call concurrently
- * with capture unless capture is paused (export pauses it). */
-uint32_t fault_log_sample_count(void);   /* total written, may exceed capacity */
-uint32_t fault_log_event_count(void);
-uint32_t fault_log_samples_stored(void); /* actually retrievable (<= capacity) */
+/* ---- reading ---- */
+
+/* Sample indices count up from boot and never wrap. The ring holds
+ * [fault_log_oldest(), fault_log_end()). */
+uint32_t fault_log_oldest(void);
+uint32_t fault_log_end(void);
 uint32_t fault_log_events_stored(void);
-bool     fault_log_get_sample(uint32_t index_from_oldest, fault_record_t *out);
+bool     fault_log_get_sample(uint32_t index, fault_record_t *out);
 bool     fault_log_get_event(uint32_t index_from_oldest, fault_event_t *out);
 
-/* Pause/resume capture around an export so the snapshot is coherent. */
-void fault_log_pause(void);
-void fault_log_resume(void);
+/* Two readers may each stop capture so that what they read stays put. */
+typedef enum { LOG_HOLD_USB = 0, LOG_HOLD_SAVE, LOG_HOLDS } log_hold_t;
+void fault_log_hold(log_hold_t who, bool on);
+bool fault_log_held(log_hold_t who);
+
+/* ---- sessions, core 0 ---- */
+
+/* True when there is a disarmed session worth saving. */
+bool fault_log_session_ready(void);
+/* Take its sample range. Hold capture first. */
+void fault_log_session_take(uint32_t *first, uint32_t *end);
+/* The session taken last is dealt with. */
+void fault_log_session_done(void);
