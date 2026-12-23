@@ -48,8 +48,12 @@ HOLE_R = 3.5                                                 # smaller than an M
 cup = cyl(CUP_R, -COLLAR, CUP_Z1).cut(rev([(0, -COLLAR-1), (R_T+STEP, -COLLAR-1), (R_T+STEP, -STEP), (R_T, 0), (bore(Z_EDGE), Z_EDGE), (R_HP1, FL_E), (FL_R, W), (0, W)]))
 cup = cup.cut(cyl(COL_R+0.2, W-1, STUB_Z0+0.1)).cut(cyl(BRG_ID/2+0.15, W, F_STUB))   # room for the column and stub
 cup = cup.cut(cyl(HOLE_R, W, CUP_Z1+1)).cut(cyl(6.5, F_SEAT, CUP_Z1+1))
-CAP_H = 7.0
-cap = rev([(0, 0), (R_H, 0), (R_H-0.6, -CAP_H), (0, -CAP_H)]).cut(rev([(0, -3.0), (R_H-2.2, -3.0), (R_H-2.2, -CAP_H-1), (0, -CAP_H-1)])).cut(cyl(BORE+0.05, -9, 1))
+CAP_H = 7.0; CAP_RELIEF = 0.4; PLUG_H = 2.5                   # only the rim band touches the hub, so a proud boss or rib can't hold the seal open
+PLUG_R0, PLUG_R1, PLUG_TIP = 10.0, 14.6, 14.2                # six plugs drop between the hub's ribs, inside its rim: they centre the cap, not the bolt
+cap = rev([(0, -CAP_RELIEF), (R_RIM_IN, -CAP_RELIEF), (R_RIM_IN, 0), (R_H, 0), (R_H-0.6, -CAP_H), (0, -CAP_H)])
+plug = rev([(PLUG_R0, -CAP_RELIEF-0.1), (PLUG_R1, -CAP_RELIEF-0.1), (PLUG_R1, 0.3), (PLUG_TIP, PLUG_H), (PLUG_R0, PLUG_H)])
+for k in range(N_SPOKE//2): plug = plug.cut(cq.Workplane('XY').box(60, SPOKE_W+1.0, 20).rotate((0, 0, 0), (0, 0, 1), 360/N_SPOKE*k))
+cap = cap.union(plug).cut(cyl(BORE+0.05, -9, 9)).cut(cq.Workplane('XY').polygon(6, 7.3/math.cos(math.pi/6)).extrude(5).translate((0, 0, -CAP_H-1)))   # M4 nut trap (7 AF), 4 deep: tighten from below with one hex key
 POST_H = CUP_Z1-STUB_Z1+W+1.4                               # lifts the wheel 2 mm clear of the bore's straight part
 stand = cyl(CUP_R, 0, 4.0).union(cyl(6.0, 3.9, 4.0+4.6)).union(cyl(HOLE_R-0.3, 4.0, 4.0+POST_H).faces('>Z').chamfer(0.4))
 if __name__ == '__main__':

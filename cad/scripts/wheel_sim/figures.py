@@ -80,11 +80,11 @@ def pour():
             ax.add_patch(PathPatch(Path(vs, cs), fc=col, ec=col, lw=.3, zorder=zo))
     for sd in (1, -1):
         for w, c, z in ((W.cup, '#7f9fc4', 1), (W.cap, '#a9b4c2', 1), (W.tread, '#cf7440', 2), (W.hub, '#4a4c52', 3)): sec(w, sd, c, z)
-    b = '#c9c8c2'                                            # M4 x 30, washers and nut
-    for x0, x1, z0, z1 in ((-2, 2, -W.F_SEAT-.8, 29.2-W.F_SEAT), (-3.5, 3.5, -W.F_SEAT-4.8, -W.F_SEAT-.8), (-4.5, 4.5, -W.F_SEAT-.8, -W.F_SEAT), (-4.5, 4.5, 3, 3.8), (-3.5, 3.5, 3.8, 7)): ax.add_patch(plt.Rectangle((x0, z0), x1-x0, z1-z0, fc=b, ec='#8f8e88', lw=.6, zorder=5))
+    b = '#c9c8c2'                                            # M4 x 30, washer and nut
+    for x0, x1, z0, z1 in ((-2, 2, -W.F_SEAT-.8, 29.2-W.F_SEAT), (-3.5, 3.5, -W.F_SEAT-4.8, -W.F_SEAT-.8), (-4.5, 4.5, -W.F_SEAT-.8, -W.F_SEAT), (-3.65, 3.65, 3, 6.2)): ax.add_patch(plt.Rectangle((x0, z0), x1-x0, z1-z0, fc=b, ec='#8f8e88', lw=.6, zorder=5))
     def note(t, xy, at, ha='left'): ax.annotate(t, xy, at, ha=ha, va='center', fontsize=10, color=INK, arrowprops=dict(arrowstyle='-', color=MUTED, lw=.9), zorder=9)
     note('pour here, anywhere\nround the 4.8 mm gap', (18.7, 3), (30, 7.5)); note('fill to where the wall flares', (21.1, 0), (30, .6)); note('hub, motor side up', (13, -4.5), (30, -4.6)); note('post', (17.1, -6), (30, -8.6)); note('cup, one piece', (24.5, -15), (30, -15))
-    note('cap keeps rubber\nout of the hub', (-15, 4.5), (-30, 7), 'right'); note('hoops: rubber flows\naround and under', (-18.3, -4.8), (-30, -3.5), 'right'); note('tread', (-20.2, -8), (-30, -9.5), 'right'); note('M4 x 30, nut and\ntwo washers', (-3, -22), (-30, -19), 'right')
+    note('cap plugs into the hub,\nseals on its rim', (-15, 4.5), (-30, 7), 'right'); note('hoops: rubber flows\naround and under', (-18.3, -4.8), (-30, -3.5), 'right'); note('tread', (-20.2, -8), (-30, -9.5), 'right'); note('M4 x 30\nand washer', (-3, -22), (-30, -19), 'right')
     ax.set_xlim(-46, 50); ax.set_ylim(-25, 11); ax.set_aspect('equal'); ax.axis('off'); ax.set_title('Section through the closed mould', fontsize=13, weight='bold', loc='left', x=.02, y=1.07); ax.text(.02, 1.02, 'left: between posts. right: through a post', transform=ax.transAxes, fontsize=10, color=MUTED)
     fig.savefig(os.path.join(H, '../../parts/wheel/mould/section.png'), dpi=170, facecolor='white'); plt.close(fig)
 
