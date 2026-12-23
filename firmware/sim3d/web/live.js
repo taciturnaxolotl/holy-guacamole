@@ -23,7 +23,7 @@ window.loadLive = async () => {
     memory: c.memory,
     sinf: Math.sin, cosf: Math.cos, atanf: Math.atan, atan2f: Math.atan2, logf: Math.log,
     fmodf: (a, b) => a % b, fmod: (a, b) => a % b,
-    sin: Math.sin, cos: Math.cos, atan2: Math.atan2, acos: Math.acos, asin: Math.asin,
+    sin: Math.sin, cos: Math.cos, atan2: Math.atan2, acos: Math.acos, asin: Math.asin, pow: Math.pow,
     mj_loadXML() { m = M.MjModel.from_xml_string(xml); return raw(m); },
     mj_makeData() { d = new M.MjData(m); return raw(d); },
     mj_step() { M.mj_step(m, d); }, mj_forward() { M.mj_forward(m, d); },

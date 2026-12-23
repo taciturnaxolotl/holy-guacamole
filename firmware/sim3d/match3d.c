@@ -176,23 +176,27 @@ static void drivers(match3d_t *m) {
 }
 
 /* A blow below `shrug` only marks a part: it springs back. Past that the rest
- * of the blow bends or cracks it, and `life` of that breaks it. J, or for the
- * electronics the sudden change of speed, m/s. */
+ * of the blow bends or cracks it, and `life` of that breaks it. J. The
+ * electronics are not here: world3d.c shakes them to bits. */
 static const struct { double shrug, life; } parts[PART_COUNT] = {
     [PART_MOTOR_A] = { 4.0, 15.0 },   [PART_MOTOR_B] = { 4.0, 15.0 },
     [PART_FOE_L] = { 5.0, 25.0 },     [PART_FOE_R] = { 5.0, 25.0 },
     [PART_WEAPON] = { 10.0, 60.0 },
-    /* Ours is a hardened steel ring; a 1 lb opponent is mostly plastic. */
+    /* Ours counts from the hardened steel ring; see SHELL. A 1 lb opponent is mostly
+     * plastic. */
     [PART_FRAME] = { 12.0, 90.0 },    [PART_FOE_FRAME] = { 8.0, 70.0 },
-    /* The frame study in docs/spec.md takes 800 g, about 4 m/s in half a
-     * millisecond, with half as much again to spare. */
-    [PART_BOARD] = { 6.0, 12.0 },     [PART_FOE_BOARD] = { 6.0, 12.0 },
 };
 
-static double apart(const mjtNum *a, const double *b) {
-    return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
-                (a[2] - b[2]) * (a[2] - b[2]));
-}
+/* A joule into our bare nylon counts as this many into the ring, which spreads it
+ * over six bolts. */
+#define SHELL 2.5
+/* A part about to break still does this much of its job: a bent motor drags, a
+ * bent weapon has to run slower, a torn wheel slips. */
+#define MOTOR_WORN 0.5
+#define WEAPON_WORN 0.65
+#define WHEEL_WORN 0.5
+
+static double left(double wear, double worn) { return 1.0 - (1.0 - worn) * wear; }
 
 /* 0 to 1, unrelated from one match, part or judge to the next. */
 static double luck(unsigned seed, int what) {
@@ -202,47 +206,51 @@ static double luck(unsigned seed, int what) {
     return (double)((x ^ x >> 31) >> 11) * 0x1p-53;
 }
 
-/* How a robot's centre of mass moves. A body's own origin also swings about it. */
-static void moving(const world3d_t *w, int body, int v, mjtNum *out) {
-    const mjtNum *u = w->d->qvel + v, *R = w->d->xmat + 9 * body;
-    mjtNum swing[3];
-    mju_cross(swing, u + 3, w->m->body_ipos + 3 * body);
-    for (int k = 0; k < 3; k++)
-        out[k] = u[k] + R[3 * k] * swing[0] + R[3 * k + 1] * swing[1] + R[3 * k + 2] * swing[2];
+/* No two parts are equally strong: 0.75 to 1.25 times as given. */
+static double strength_of(const match3d_t *m, int part) {
+    return m->cfg.strength * (0.75 + 0.5 * luck(m->cfg.seed, part));
 }
 
-/* Blows wear out the part they land on, and shake the electronics. */
+/* Wear from shaking goes as the strength to the power 6.4, like the life itself. */
+static void tire(match3d_t *m, int part, double *used) {
+    double strength = strength_of(m, part);
+    if (*used > 0.0 && strength > 0.0)
+        m->wear[part] = fmin(1.0, m->wear[part] + *used * pow(strength, -FATIGUE));
+    *used = 0.0;
+}
+
+/* Blows wear out the part they land on, and every knock shakes the electronics. */
 static void wear_parts(match3d_t *m) {
     world3d_t *w = &m->w;
+    double frame = w->hurt_melty + (SHELL - 1.0) * w->hurt_shell;
     double *const hurt[] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
-                             &w->hurt_foe_wheel[1], &w->hurt_weapon, &w->hurt_melty, &w->hurt_foe };
-    mjtNum us[3], foe[3];
-    moving(w, w->melty_body, w->melty_v, us);
-    moving(w, w->foe_body, w->foe_v, foe);
+                             &w->hurt_foe_wheel[1], &w->hurt_weapon, &frame, &w->hurt_foe };
     m->since_blow = w->hurt_melty + w->hurt_foe > 1e-3 ? 0.0 : m->since_blow + TICK_S;
-    if (m->since_blow < BLOW_GAP_S) {
-        for (int k = PART_MOTOR_A; k <= PART_FOE_FRAME; k++) m->blow[k] += *hurt[k];
-        m->blow[PART_BOARD] = fmax(m->blow[PART_BOARD], apart(us, m->before_us));
-        m->blow[PART_FOE_BOARD] = fmax(m->blow[PART_FOE_BOARD], apart(foe, m->before_foe));
-    } else {
-        for (int k = 0; k < 3; k++) {
-            m->before_us[k] = us[k];
-            m->before_foe[k] = foe[k];
+    for (int k = PART_MOTOR_A; k <= PART_FOE_FRAME; k++) {
+        if (m->since_blow < BLOW_GAP_S) {
+            m->blow[k] += *hurt[k];
+            continue;
         }
-        for (int k = 0; k < PART_COUNT; k++) {
-            /* No two parts are equally strong: 0.75 to 1.25 times as given. */
-            double strength = m->cfg.strength * (0.75 + 0.5 * luck(m->cfg.seed, k));
-            double past = m->blow[k] - parts[k].shrug * strength;
-            if (strength > 0.0 && past > 0.0)
-                m->wear[k] = fmin(1.0, m->wear[k] + past / (parts[k].life * strength));
-            m->blow[k] = 0.0;
-        }
+        double strength = strength_of(m, k), past = m->blow[k] - parts[k].shrug * strength;
+        if (strength > 0.0 && past > 0.0)
+            m->wear[k] = fmin(1.0, m->wear[k] + past / (parts[k].life * strength));
+        m->blow[k] = 0.0;
     }
+    bool arena = w->tired_melty_arena > 0.5 * w->tired_melty;
+    double before = m->wear[PART_BOARD];
+    tire(m, PART_BOARD, &w->tired_melty);
+    if (arena) m->board_arena += m->wear[PART_BOARD] - before;
+    w->tired_melty_arena = 0.0;
+    tire(m, PART_FOE_BOARD, &w->tired_foe);
     for (int k = PART_MOTOR_A; k <= PART_WEAPON; k++) *hurt[k] = 0.0;
+    w->hurt_shell = 0.0;
     for (int k = 0; k < 2; k++) {
         w->motor_dead[k] = m->wear[PART_MOTOR_A + k] >= 1.0;
+        w->motor_left[k] = left(m->wear[PART_MOTOR_A + k], MOTOR_WORN);
+        w->foe_wheel_left[k] = left(m->wear[PART_FOE_L + k], WHEEL_WORN);
         if (!w->foe_wheel_dead[k] && m->wear[PART_FOE_L + k] >= 1.0) world3d_foe_wheel(w, k, false);
     }
+    w->weapon_left = left(m->wear[PART_WEAPON], WEAPON_WORN);
     w->weapon_dead = m->wear[PART_WEAPON] >= 1.0;
     if (w->weapon_dead) m->opp.weapon_type = WEAPON_NONE;     /* it rams instead */
 }

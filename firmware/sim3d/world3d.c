@@ -32,6 +32,27 @@
 #define FAR_M 0.24                                  /* apart: nothing hard can touch */
 #define FAR_STEPS 5                                 /* bigger steps then */
 
+/* Electronics. Joints fail by fatigue: life goes as the size of a swing to the
+ * power FATIGUE (Steinberg). docs/driving.md, "Damage by part", works the speeds out. */
+#define BOARD_DAMPING 0.05
+#define SWING_STEP_S 4e-5
+static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
+    /* Held at its two ends, so it bends easily up and down but not sideways. */
+    [BOARD_MAIN] = { { 0.0, 0.013, 0.0 }, { 1500, 1500, 550 }, { 16.0, 16.0, 5.6 } },
+    /* Small, standing on edge against the bay wall. */
+    [BOARD_ESC]  = { { 0.0, -0.040, 0.0 }, { 1500, 1500, 1500 }, { 16.0, 16.0, 16.0 } },
+    /* Small boards wrapped in tape or foam. */
+    [BOARD_FOE]  = { { -0.02, 0.0, 0.0 }, { 250, 250, 250 }, { 16.0, 16.0, 16.0 } },
+};
+
+/* What the shapes are made of: yield strength, MPa. The softer side of a hit
+ * crushes further under the same force, so it takes more of the energy. */
+#define NYLON 50.0
+#define ALUMINIUM 275.0
+#define TITANIUM 880.0
+#define STEEL 1300.0
+#define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
+
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
@@ -59,6 +80,17 @@ static void set_feet(mjModel *m, bool on) {
     }
 }
 
+static double strength_of(const world3d_t *w, int g) {
+    const mjModel *m = w->m;
+    const char *name = m->names + m->name_geomadr[g];
+    if (w->has_weapon && m->geom_bodyid[g] == m->dof_bodyid[w->weapon_v])
+        return strcmp(m->names, "Viper with the horizontal spinner") == 0 ? TITANIUM : STEEL;
+    if (strcmp(name, "ring") == 0 || strncmp(name, "tooth", 5) == 0) return STEEL;
+    if (strcmp(name, "foe_wedge") == 0 && strcmp(m->names, "wedge") == 0) return STEEL;
+    if (strncmp(name, "foe_fork", 8) == 0 || strcmp(name, "foe_arm") == 0) return ALUMINIUM;
+    return NYLON;
+}
+
 bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     char err[500] = "";
     *w = (world3d_t){0};
@@ -82,6 +114,7 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->tyre_geom[0] = mj_name2id(m, mjOBJ_GEOM, "tyre_a");
     w->tyre_geom[1] = mj_name2id(m, mjOBJ_GEOM, "tyre_b");
     w->floor_geom = mj_name2id(m, mjOBJ_GEOM, "floor");
+    w->frame_geom = mj_name2id(m, mjOBJ_GEOM, "frame");
     w->d = mj_makeData(m);
     int j = joint(m, "melty"), f = joint(m, "foe"), k = joint(m, "weapon");
     w->melty_body = m->jnt_bodyid[j];
@@ -114,6 +147,8 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->foe_wheel_r = m->geom_size[3 * m->body_geomadr[left]];
     w->foe_track = 2.0 * m->body_pos[3 * left + 1];
     m->opt.enableflags |= mjENBL_ENERGY;
+    for (int g = 0; g < m->ngeom && g < MAX_GEOMS; g++)
+        w->give[g] = 1.0 / strength_of(w, g) + 1.0 / MOUNTS;
 
     set_feet(m, false);
     app_config_default(&w->cfg);
@@ -213,10 +248,24 @@ void world3d_reset(world3d_t *w) {
     w->led_error = w->shown_prev = 0.0f;
     w->power = w->motors = true;
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
+    w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
+    w->since_foe = 1.0;
     w->weapon_dead = false;
+    w->weapon_left = 1.0;
+    for (int k = 0; k < BOARDS; k++) {
+        board_t *b = &w->board[k];
+        *b = (board_t){ .body = k == BOARD_FOE ? w->foe_body : w->melty_body,
+                        .v = k == BOARD_FOE ? w->foe_v : w->melty_v };
+        for (int i = 0; i < 3; i++) {
+            b->at[i] = boards[k].at[i];
+            b->rate[i] = 6.283185307 * boards[k].hz[i];
+            b->breaks[i] = boards[k].breaks[i];
+        }
+    }
     for (int k = 0; k < 2; k++) {
         w->hurt_motor[k] = w->hurt_foe_wheel[k] = 0.0;
         w->motor_dead[k] = false;
+        w->motor_left[k] = w->foe_wheel_left[k] = 1.0;
     }
     for (int k = 0; k < 2; k++) world3d_foe_wheel(w, k, true);
     world3d_drive_foe(w, 0.0, 0.0);
@@ -246,6 +295,7 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
     v[5] = inverted ? -spin : spin;
     w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * w->wheel_out / w->wheel_r;
     ekf_init(&w->ekf, (float)v[5]);
+    w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;   /* moving it is no knock */
     mj_forward(w->m, w->d);
 }
 
@@ -258,6 +308,7 @@ void world3d_turn_over(world3d_t *w) {
     mju_mulQuat(q + 3, now, half);
     v[4] = -v[4];
     v[5] = -v[5];
+    w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;
     mj_forward(w->m, w->d);
 }
 
@@ -267,6 +318,7 @@ void world3d_place_foe(world3d_t *w, double x, double y, double heading, double 
     q[0] = x;  q[1] = y;  q[2] = w->foe_wheel_r + 0.0001;
     q[3] = cos(0.5 * heading);  q[4] = q[5] = 0;  q[6] = sin(0.5 * heading);
     mju_zero(v, 6);
+    w->board[BOARD_FOE].ready = false;
     v[0] = speed * cos(heading);
     v[1] = speed * sin(heading);
     w->d->qvel[w->foe_wheel_v[0]] = w->d->qvel[w->foe_wheel_v[1]] = speed / w->foe_wheel_r;
@@ -306,7 +358,7 @@ void world3d_drive_foe(world3d_t *w, double speed, double turn) {
         double v = (ahead + (k ? across : -across)) / w->foe_wheel_r;
         /* A dead motor turns freely: ask for the speed it already has. */
         w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, side[k])] =
-            w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v;
+            w->foe_wheel_dead[k] ? w->d->qvel[w->foe_wheel_v[k]] : v * w->foe_wheel_left[k];
     }
 }
 
@@ -344,7 +396,8 @@ static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
             amps = (w->duty[i] * w->volts - w->motor_k * (float)w->d->qvel[w->wheel_v[i]]) / w->motor_r;
             amps = clampf(amps, -w->phase_limit_a, w->phase_limit_a);
         }
-        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] = w->motor_k * amps;
+        w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, name[i])] =
+            w->motor_k * amps * (amps > 0.0f ? (float)w->motor_left[i] : 1.0f);
         float from_battery = amps * w->duty[i];
         total += from_battery;
         w->amps[i] += (from_battery - w->amps[i]) * dt / LIMIT_AVERAGE_S;
@@ -409,18 +462,8 @@ static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out)
     for (int k = 0; k < 3; k++) out[k] = R[k] * from[0] + R[3 + k] * from[1] + R[6 + k] * from[2];
 }
 
-/* How fast a body's surface moves at a point, just before this step. */
-static double speed_at(const mjModel *m, const mjData *d, int body, const mjtNum *point) {
-    const mjtNum *turn = d->cvel + 6 * body, *move = turn + 3;
-    const mjtNum *about = d->subtree_com + 3 * m->body_rootid[body];
-    double x = point[0] - about[0], y = point[1] - about[1], z = point[2] - about[2];
-    double vx = move[0] + turn[1] * z - turn[2] * y, vy = move[1] + turn[2] * x - turn[0] * z,
-           vz = move[2] + turn[0] * y - turn[1] * x;
-    return sqrt(vx * vx + vy * vy + vz * vz);
-}
-
-/* Energy lost where the robots touch. Each is hurt by the share that the other
- * brought, going by how fast the two surfaces were moving. */
+/* Energy lost where the robots touch. Both feel the same force, so each takes a
+ * share by how easily what was struck gives way, whoever was moving. */
 static void count_damage(world3d_t *w) {
     const mjModel *m = w->m;
     const mjData *d = w->d;
@@ -448,17 +491,20 @@ static void count_damage(world3d_t *w) {
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
-        double fast_us = speed_at(m, d, b[us], c->pos);
-        double fast_foe = speed_at(m, d, b[1 - us], c->pos);
-        double ours = fast_foe / (fast_us + fast_foe + 1e-9);
+        double soft_us = w->give[c->geom[us]], soft_foe = w->give[c->geom[1 - us]];
+        double ours = soft_us / (soft_us + soft_foe);
+        w->since_foe = 0.0;
         w->hurt_melty += ours * lost;
         w->hurt_foe += (1.0 - ours) * lost;
 
-        /* A hit near one end of the axle shakes the motor there. */
+        if (c->geom[us] == w->frame_geom) w->hurt_shell += ours * lost;
+
+        /* A hit near one end of the axle shakes the motor there, and one on the
+         * wheel goes straight into it. */
         mjtNum at[3];
         in_body(d, w->melty_body, c->pos, at);
         double along = at[0] / (hypot(at[0], at[1]) + 1e-9);
-        if (fabs(along) > 0.7) w->hurt_motor[along > 0.0] += 0.5 * ours * lost;
+        if (fabs(along) > 0.7) w->hurt_motor[along > 0.0] += (b[us] == w->melty_body ? 0.5 : 1.0) * ours * lost;
         /* Theirs: a wheel if that is what was struck, and the weapon takes
          * what lands on it and half of what lands on the arms that hold it. */
         int struck = b[1 - us], dof = m->body_dofadr[struck];
@@ -467,6 +513,54 @@ static void count_damage(world3d_t *w) {
             w->hurt_foe_wheel[dof == w->foe_wheel_v[1]] += (1.0 - ours) * lost;
         else if (weapon) w->hurt_weapon += (1.0 - ours) * lost;
         else if (w->has_weapon && at[0] > 0.02) w->hurt_weapon += 0.5 * (1.0 - ours) * lost;
+    }
+}
+
+/* Swing the boards on their mounts through one physics step, and add up the wear
+ * of each half swing. */
+static void shake_boards(world3d_t *w) {
+    const double dt = w->m->opt.timestep;
+    const int parts = (int)ceil(dt / SWING_STEP_S - 1e-6);
+    const double h = dt / parts;
+    w->since_foe += dt;
+    for (int k = 0; k < BOARDS; k++) {
+        board_t *b = &w->board[k];
+        const mjtNum *u = w->d->qvel + b->v, *R = w->d->xmat + 9 * b->body;
+        mjtNum swing[3], now[3], push[3];
+        mju_cross(swing, u + 3, b->at);
+        for (int i = 0; i < 3; i++)
+            now[i] = u[i] + R[3 * i] * swing[0] + R[3 * i + 1] * swing[1] + R[3 * i + 2] * swing[2];
+        if (!b->ready) {
+            mju_copy(b->before, now, 3);
+            for (int i = 0; i < 3; i++) b->off[i] = b->speed[i] = b->far[i] = 0.0;
+            b->ready = true;
+        }
+        for (int i = 0; i < 3; i++)          /* the mounts' acceleration, along the board's axes */
+            push[i] = (R[i] * (now[0] - b->before[0]) + R[3 + i] * (now[1] - b->before[1]) +
+                       R[6 + i] * (now[2] - b->before[2])) / dt;
+        mju_copy(b->before, now, 3);
+        double used = 0.0;
+        for (int i = 0; i < 3; i++) {
+            double n = b->rate[i];
+            for (int j = 0; j < parts; j++) {
+                double was = b->off[i];
+                b->speed[i] -= h * (push[i] + 2.0 * BOARD_DAMPING * n * b->speed[i] + n * n * was);
+                b->off[i] += h * b->speed[i];
+                if (was * b->off[i] <= 0.0) {          /* back through the middle */
+                    double fast = n * b->far[i];
+                    b->worst = fmax(b->worst, fast);
+                    /* Anything gentler would take a million swings. */
+                    if (fast > 0.12 * b->breaks[i]) used += 0.5 * pow(fast / b->breaks[i], FATIGUE);
+                    b->far[i] = 0.0;
+                }
+                b->far[i] = fmax(b->far[i], fabs(b->off[i]));
+            }
+        }
+        if (k == BOARD_FOE) w->tired_foe += used;
+        else {
+            w->tired_melty += used;
+            if (w->since_foe > 0.01) w->tired_melty_arena += used;
+        }
     }
 }
 
@@ -509,7 +603,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
     if (w->has_weapon) {
-        double short_by = (w->weapon_dead ? 0.0 : w->weapon_target) - d->qvel[w->weapon_v];
+        double short_by = (w->weapon_dead ? 0.0 : w->weapon_target * w->weapon_left) - d->qvel[w->weapon_v];
         d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
             w->power ? mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque) : 0.0;
     }
@@ -524,6 +618,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
         tyres(w);
         mj_step(m, d);
         count_damage(w);
+        shake_boards(w);
         for (int i = 0; i < IMU_COUNT_GEOM; i++)
             for (int k = 0; k < 3; k++)
                 acc[i][k] += d->sensordata[adr[i] + k] / substeps;

@@ -194,6 +194,20 @@ static double flight_gain(void) {
     return before - first;
 }
 
+/* A sudden change of speed straight up, as from a kick. A board on springs swings
+ * back through its mounts at nearly that speed. Returns its fastest swing, m/s. */
+static double kicked(double by) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
+    w.d->qpos[w.melty_q + 2] = 0.3;
+    w.power = false;
+    world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    w.d->qvel[w.melty_v + 2] += by;
+    for (int i = 0; i < 40; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    return w.board[BOARD_MAIN].worst;
+}
+
 /* Share of two seconds at full stick, from speed, spent off the floor. */
 static double hopping(void) {
     world3d_reset(&w);
@@ -258,6 +272,8 @@ static int check(void) {
     double back = notices_after();
     expect("notices being turned over at speed within 0.1 s", over < 0.1, over);
     expect("and being turned back", back < 0.1 && !w.state.upside_down, back);
+    double swung = kicked(4.0);
+    expect("a 4 m/s kick swings the board at 3.4 to 4 m/s", swung > 3.4 && swung < 4.0, swung);
     return failed ? 1 : 0;
 }
 
