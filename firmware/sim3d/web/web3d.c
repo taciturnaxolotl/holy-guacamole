@@ -130,7 +130,8 @@ static const float *look(void) {
     int n = 0;
     for (int i = 0; i < 7; i++) view[n++] = (float)q[i];
     for (int i = 0; i < 7; i++) view[n++] = (float)f[i];
-    view[n++] = w->has_weapon ? (float)fmod(w->d->qpos[w->weapon_q], 6.283185307179586) : 0.0f;
+    int swings = w->has_weapon ? w->weapon_q : w->arm_q;
+    view[n++] = swings >= 0 ? (float)fmod(w->d->qpos[swings], 6.283185307179586) : 0.0f;
     view[n++] = (float)world3d_rpm(w);
     view[n++] = w->led_error;
     view[n++] = (float)hypot(v[0], v[1]);

@@ -128,6 +128,10 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
   #tray{padding-top:14px}#go{gap:8px;margin-top:12px}#go .pick button{padding:0 11px;font-size:18px}
   .go{min-width:0;min-height:54px;font-size:26px;padding:0 24px}#go .go{flex:1}.pick button{min-height:54px}
 }
+@media(min-width:721px) and (max-width:1199px) and (min-height:481px){
+  .foes{grid-template-columns:repeat(6,1fr)}
+  .foes button{flex-direction:row;align-items:center;justify-content:flex-start;gap:3px;min-height:56px;padding:0 3px 0 1px;font-size:16px;text-align:left}.foes canvas{width:42px;margin:0;flex:none}
+}
 @media(min-width:561px) and (max-width:720px){.foes{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
 @media(max-width:720px) and (max-height:760px){
   .foes{display:flex;justify-content:flex-start;overflow-x:auto;margin:0 -28px;padding:4px 28px}.foes button{flex:0 0 100px}
@@ -139,7 +143,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
 @media(max-height:480px){
   #menu h1,#tally{display:none}#top{padding-top:12px}#who-name{font-size:44px;margin:0}#about{font-size:16px;margin-top:4px}
   #tray{padding-top:8px;padding-bottom:max(10px,env(safe-area-inset-bottom))}.foes{gap:6px}
-  .foes button{font-size:15px;padding-bottom:6px}.foes canvas{height:44px;object-fit:contain;aspect-ratio:auto}
+  .foes{display:flex;overflow-x:auto;justify-content:flex-start;padding:3px}.foes button{flex:1 0 82px;font-size:15px;padding-bottom:6px}.foes canvas{height:44px;object-fit:contain;aspect-ratio:auto}
   #go{margin-top:8px}.go,.pick button{min-height:44px}.go{font-size:24px}.pick button{font-size:18px}
 }
 @media(prefers-reduced-motion:reduce){#call.pop{animation:none}.sw input::after{transition:none}}

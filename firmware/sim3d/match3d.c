@@ -9,6 +9,7 @@
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
 #define ARM_UP 1.5            /* rad, a lifting arm */
+#define TIPPED_S 0.15         /* s, how soon a driver sees that it is tipped up */
 #define OPP_DELAY_S 0.22f     /* the other driver's reaction time */
 
 /* The weapons of foes/<name>.xml. */
@@ -95,6 +96,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = r ? robots[r].full : foes[kind].full;
     w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
+    w->weapon_brake = w->weapon_torque;      /* the same motor stops it */
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
 
     world3d_place_foe(w, START_X, 0.0, 3.14159265, 0.0, 0.0);
@@ -159,10 +161,10 @@ static void drivers(match3d_t *m) {
     bool down = world3d_foe_up(w) < 0.0 && f[2] < 0.08;
     m->foe_down_s = down ? m->foe_down_s + (double)PILOT_PERIOD_S : 0.0;
     /* A spinning weapon is a gyroscope: it can hold the robot up on an edge,
-     * where it cannot steer. Drivers let the weapon slow down to drop flat. */
+     * where it cannot steer. Drivers brake the weapon to drop flat. */
     double flat = fabs(world3d_foe_up(w));
     m->foe_tilt_s = flat < 0.95 || f[2] > 0.05 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
-    if (m->foe_tilt_s > 0.25) m->foe_settling = true;
+    if (m->foe_tilt_s > TIPPED_S) m->foe_settling = true;
     else if (flat > 0.97 && f[2] < 0.05) m->foe_settling = false;
     /* On its back its weapon reaches the floor. Blips of it can kick the robot
      * over again, as real drums and vertical spinners do. */

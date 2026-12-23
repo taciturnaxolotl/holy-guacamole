@@ -328,8 +328,16 @@ a minute, and each part is up to a quarter stronger or weaker per match.
 
 The bar robot's driver was also at fault. After a hit it often stood on its edge,
 held up by its own spinning bar like a gyroscope, and faced us only 10% of the
-time. It now lets the bar slow until it falls flat, and waits for the bar to spin
-up before it comes in.
+time. It now stops the bar until it falls flat, and waits for the bar to spin
+up before it comes in. It sees that it is tipped up after 0.15 s and brakes the bar
+as hard as its motor drives it, which some ESCs do and others don't. Letting it coast
+left the three bar robots standing on their sides for 13 to 16% of a match; braking
+makes that 4 to 6% (12 to 14 matches each).
+
+**One dead motor does not stop us.** The body still turns the good wheel all the way
+round, so it can push the same way once a turn. In the sim it crosses the floor at
+about half the speed and takes 11 s instead of 6 to reach 3,000 rpm at cruise
+throttle. The dead motor is taken to turn freely; one that is shorted would drag.
 
 All-in-one driver with all of this, steering cut and limit on, `play_out=1`, 8
 matches each:

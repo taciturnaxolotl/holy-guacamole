@@ -68,10 +68,9 @@ repository. It is linked from the horizontal spinner's page below.
 
 ## Results
 
-**The three newest** have only had 8 test matches each (`play_out=1`, seeds 301 to 308),
-enough to see that they work and not to rank them: the melty won 7 against the forked
-vertical, 8 against the lifter and 0 against Helix. Fuller counts will follow the
-changes to the damage model.
+**The three newest**, 12 matches each on 2026-12-23 (`play_out=1`, seeds 4040 to 4051),
+the all-in-one driver: 11 won against the forked vertical, 10 against the lifter and 2
+against Helix. Fuller counts will follow the changes to the damage model.
 
 The first four:
 
