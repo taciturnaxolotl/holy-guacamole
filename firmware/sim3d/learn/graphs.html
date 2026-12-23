@@ -160,7 +160,7 @@ const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, l
 const t = document.getElementById("table"), cols = [...new Set(runs.flatMap(r => r.rows.flatMap(Object.keys)))], apart = many ? " Runs that score differently can't be compared here." : "";
 html(grid, "h3", "Results");
 plot("Final tests, points ahead of the rules", "New matches, played by both. Bars are 95% ranges.", r => r.tests, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1, dots: 1});
-plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => r.study && r.study.score && r.study.score.length ? r.study.score : r.rows, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
+plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => { const s = (r.study && r.study.score || []).filter(d => "lead" in d); return s.length ? [...r.rows.filter(d => d.moments < s[0].moments), ...s] : r.rows; }, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
 byFoe(runs, colors);
 plot("Running score", "Up one when it wins a match the rules lost, down one for the reverse. Climbing means it's the better driver.", r => r.study && r.study.score || [], {k: "score", n: "matches ahead"}, {zero: 0, h: 380});
 html(grid, "h3", "How it drives");
