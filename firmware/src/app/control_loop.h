@@ -42,6 +42,13 @@ typedef enum {
     SPEED_HIGH  = 3,
 } speed_level_t;
 
+/* Show-off moves: see app/tricks.h. */
+typedef enum {
+    TRICK_NONE = 0,
+    TRICK_COIN = 1,          /* stand on the rim and spin like a coin */
+    TRICK_CAR  = 2,          /* stop spinning and drive on both wheels */
+} trick_t;
+
 /* RC command inputs, normalized. */
 typedef struct {
     float base;          /* symmetric throttle [0,1] (analog fallback) */
@@ -51,6 +58,7 @@ typedef struct {
     drive_mode_t mode;   /* STOP / SPIN / DRIFT */
     speed_level_t speed; /* OFF / LOW / MED / HIGH */
     bool  attack;        /* momentary attack RPM button held */
+    trick_t trick;       /* ignored unless app_config_t.tricks is set */
 } app_command_t;
 
 /* Motor outputs. */
@@ -118,6 +126,7 @@ typedef struct {
      * steer_flat_rpm 3000 does well in the simulator. 0 turns it off. With the gyro's axes or the two motors the wrong
      * way round it tips the robot over instead: docs/calibration.md has a check. */
     float rock_damp;
+    float rock_most;          /* the most throttle it may use for that */
 
     /* No steering after a hit until the robot has spun back up, whatever the
      * stick says: steering then drags the spin-up out. Fractions of the no-load
@@ -137,6 +146,8 @@ typedef struct {
                                  the PID is off. 0.75 is about 3,900 rpm no-load
                                  on a full 3S HV pack, under the 4,000 rpm the
                                  frame was simulated at. Raise after bench spins. */
+
+    bool  tricks;             /* obey app_command_t.trick */
 } app_config_t;
 
 /* Live operator state, kept out of the tunables struct. */

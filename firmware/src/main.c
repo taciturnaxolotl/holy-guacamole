@@ -24,6 +24,7 @@
 #include "crsf/crsf.h"
 #include "app/control_loop.h"
 #include "app/rc_command.h"
+#include "app/tricks.h"
 #include "safety/watchdog.h"
 #include "safety/battery.h"
 #include "safety/rc_health.h"
@@ -74,8 +75,12 @@ static spin_lock_t *est_lock;
 /* The way cad/parts/ring is drawn: its teeth bite clockwise, seen from above. If you
  * fit the ring the other way up, make this SPIN_CCW and reverse both motors. */
 #define ROBOT_SPIN SPIN_CW
+/* Coin spin and car mode on the SF switch. Read docs/tricks.md before turning it on:
+ * they need a closed box and some checks first. */
+#define ROBOT_TRICKS false
 static app_config_t app_cfg;
 static app_state_t app_state;
+static tricks_t tricks;      /* core 1 only */
 static ekf_t s_ekf;
 static bias_cal_t s_bias_cal;
 static volatile bool sensor_ok;
@@ -345,13 +350,19 @@ static void core1_control_loop(void) {
         imu_gyro_xy(raw, &gyro_x, &gyro_y);
         app_wobble_step(&app_state, &app_cfg, &now_est, gyro_x, gyro_y, c1_dt);
         app_hold_step(&app_state, &app_cfg, &cmd, &now_est, c1_dt);
-        app_motors_t m = app_control_tick(&app_cfg, &cmd, &now_est, &app_state, c1_dt);
+        trick_sense_t sense = {
+            .gyro_z = imu_gyro_z(raw),
+            .rpm_a = now - esc1.last_tele_ms < 20 ? (float)esc1.telemetry.rpm : -1.0f,
+            .rpm_b = now - esc2.last_tele_ms < 20 ? (float)esc2.telemetry.rpm : -1.0f,
+        };
+        trick_out_t drive = tricks_tick(&tricks, &app_cfg, &cmd, &now_est, &app_state, &sense, c1_dt);
+        app_motors_t m = drive.motors;
 
         /* A dropped frame means the ESC may still be executing an old
          * command; latch a fault so arming requires a fresh gesture. Always
          * send to both, so one dropped frame never skips the other motor. */
-        bool sent1 = dshot_set_throttle(&esc1, m.throttle_a);
-        bool sent2 = dshot_set_throttle(&esc2, m.throttle_b);
+        bool sent1 = drive.esc_a ? dshot_send(&esc1, drive.esc_a) : dshot_set_throttle(&esc1, m.throttle_a);
+        bool sent2 = drive.esc_b ? dshot_send(&esc2, drive.esc_b) : dshot_set_throttle(&esc2, m.throttle_b);
         motor_fault = motor_fault_update(motor_fault, sent1 && sent2,
                                          rc_cmd.arm_low);
 
@@ -414,6 +425,7 @@ int main(void) {
 
     app_config_default(&app_cfg);
     app_cfg.spin_dir = ROBOT_SPIN;
+    app_cfg.tricks = ROBOT_TRICKS;
 
     int lock_num = spin_lock_claim_unused(true);
     est_lock = spin_lock_instance(lock_num);

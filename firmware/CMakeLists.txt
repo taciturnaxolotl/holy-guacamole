@@ -34,6 +34,7 @@ add_executable(holy_guacamole
     src/control/pid.c
     src/app/control_loop.c
     src/app/rc_command.c
+    src/app/tricks.c
     src/led/head_led.c
     src/led/head_led_sched.c
     src/safety/watchdog.c

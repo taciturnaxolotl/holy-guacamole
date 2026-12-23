@@ -126,6 +126,7 @@ firmware/src/
   app/control_loop.{c,h} HW-free per-tick control logic shared by firmware AND sim:
                          app_control_tick (pid + drift)
   app/rc_command.{c,h}   pure CRSF channel -> command mapping
+  app/tricks.{c,h}       coin spin and car mode, off by default (see tricks.md)
   estimation/
     ekf.{c,h}            reduced 3-state EKF (theta, omega, alpha)
     heading_ekf.{c,h}    one estimator tick on an SI vector (firmware AND sim)

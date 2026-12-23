@@ -61,6 +61,7 @@ typedef struct {
     bool  play_out;           /* a broken robot stops and is counted out, or its
                                  driver taps out, instead of losing at once */
     bool  camera;             /* drive through the simulated camera */
+    bool  practice;           /* the opponent stands still, nothing breaks and nobody counts */
     unsigned seed;
 } match3d_config_t;
 void match3d_config_default(match3d_config_t *c);

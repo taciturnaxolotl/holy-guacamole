@@ -141,7 +141,7 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[57];
+static float view[58];
 
 /* Must match FIELDS in game.js. */
 static const float *look(void) {
@@ -179,13 +179,14 @@ static const float *look(void) {
         view[n++] = (float)w->hit_most[i];
         w->hit_most[i] = 0.0;
     }
+    view[n++] = (float)w->tricks.phase;
     return view;
 }
 
 /* The page has loaded this opponent's model for mj_loadXML() to return. `quick`: the
  * coarser steps that docs/driving.md counts wins with, for a slow device. */
 int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold,
-                  int calm, unsigned seed, int quick) {
+                  int calm, unsigned seed, int quick, int practice) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -194,6 +195,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     c.tactic = tactic;
     c.tyre_mu = mu;
     c.play_out = true;
+    c.practice = practice;
     c.seed = seed;
     c.spin_dir = SPIN_CW;       /* like the real robot, so its ring is as drawn */
     if (quick) {
@@ -204,15 +206,20 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     if (hold) c.hold_below = 0.45;
     if (calm) c.wobble_max = 0.03;
     ready = match3d_init(&m, &c, "");
+    m.w.cfg.tricks = true;
     return ready;
 }
 
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
- * driver on the trim stick. */
-const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim) {
+ * driver on the trim stick. `trick`: trick_t, from a person only. */
+const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
+    trick_phase_t p = m.w.tricks.phase;
+    /* The light only shows the way while it spins flat, so nobody trims by it then. */
+    bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW;
+    m.w.trick = manual ? (trick_t)trick : TRICK_NONE;
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
-                             .trim = manual == 1 ? trim : m.pilot.out.trim, .attack = true };
+                             .trim = manual == 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
         match3d_step(&m, manual ? &hand : NULL);
     }
     return look();

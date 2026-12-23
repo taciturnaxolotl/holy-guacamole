@@ -149,10 +149,10 @@ void app_hold_step(app_state_t *state, const app_config_t *cfg,
 /* Drive the wheels against each other to oppose the rocking about the axle, looking
  * ahead by the same lag as the steering. The two rates are a quarter turn apart,
  * so the second says where the first is going. */
-#define ROCK_MOST 0.3f
 static float rock_push(const app_config_t *cfg, const app_state_t *state, float lead) {
     float push = cfg->rock_damp * (state->rock_x * cosf(lead) - state->rock_y * sinf(lead));
-    return push > ROCK_MOST ? ROCK_MOST : push < -ROCK_MOST ? -ROCK_MOST : push;
+    float most = cfg->rock_most;
+    return push > most ? most : push < -most ? -most : push;
 }
 
 static float unit(float v) {
@@ -241,6 +241,8 @@ void app_config_default(app_config_t *cfg) {
     cfg->wobble_max = 0.0f;
     cfg->wobble_slip = 0.10f;
     cfg->rock_damp = 0.0f;
+    cfg->rock_most = 0.3f;
+    cfg->tricks = false;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;

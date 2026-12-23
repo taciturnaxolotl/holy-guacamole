@@ -13,6 +13,7 @@
 #define MOTOR_R 0.20f
 #define PHASE_LIMIT_A 20.0f
 #define BATTERY_LIMIT_A 5.0f
+#define ESC_STOPPED_RADS 14.7   /* a motor slower than this has stopped, to its ESC */
 #define LIMIT_AVERAGE_S 0.025f
 #define LIMIT_GAIN 2.0f                            /* duty per second, per amp over */
 #define ESC_TAU_S 0.001f
@@ -275,6 +276,10 @@ void world3d_reset(world3d_t *w) {
     memset(gone, 0, sizeof gone);
     set_walls(w->m, 1);
     w->state = (app_state_t){0};
+    w->tricks = (tricks_t){0};
+    w->trick = TRICK_NONE;
+    w->told[0] = w->told[1] = 0;
+    w->way[0] = w->way[1] = 1.0f;
     w->est = (heading_estimate_t){0};
     for (int i = 0; i < 2; i++) {
         w->duty[i] = w->amps[i] = 0.0f;
@@ -421,9 +426,18 @@ static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, float gain
             clampf((float)gyro, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS));
 }
 
+/* As AM32 does: a command counts once it has come 6 times in a row, and only while
+ * the motor is stopped. */
+static void hear(world3d_t *w, int i, uint8_t command) {
+    bool turning = fabs(w->d->qvel[w->wheel_v[i]]) > ESC_STOPPED_RADS;
+    if (!command || turning) w->told[i] = 0;
+    else if (++w->told[i] >= 6) w->way[i] = command == ESC_CMD_REVERSED ? -1.0f : 1.0f;
+}
+
 static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
-    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f, dir = w->cfg.spin_dir;
+    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f;
     for (int i = 0; i < 2; i++) {
+        float dir = w->cfg.spin_dir * w->way[i];
         float duty = want[i] < w->ceil[i] ? want[i] : w->ceil[i];
         w->duty[i] += (duty - w->duty[i]) * dt / (ESC_TAU_S + dt);
         float amps = 0.0f;
@@ -759,7 +773,8 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     }
     m->opt.timestep = TICK_S / substeps;
     app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
-                          .attack = true, .stick_x = stick_x, .stick_y = stick_y };
+                          .attack = true, .stick_x = stick_x, .stick_y = stick_y,
+                          .trick = w->trick };
     if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->cfg, &w->est, trim, (float)TICK_S);
@@ -768,7 +783,15 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     const mjtNum *gyro = d->sensordata + w->gyro_s;
     app_wobble_step(&w->state, &w->cfg, &w->est, (float)gyro[0], (float)gyro[1], (float)TICK_S);
     app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
-    app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
+    trick_sense_t sense = {
+        .gyro_z = clampf((float)gyro[2], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .rpm_a = (float)fabs(d->qvel[w->wheel_v[0]]) * RAD_S_TO_RPM,
+        .rpm_b = (float)fabs(d->qvel[w->wheel_v[1]]) * RAD_S_TO_RPM,
+    };
+    trick_out_t out = tricks_tick(&w->tricks, &w->cfg, &cmd, &w->est, &w->state, &sense, (float)TICK_S);
+    app_motors_t u = out.motors;
+    hear(w, 0, out.esc_a);
+    hear(w, 1, out.esc_b);
 
     if (w->has_weapon) {
         double short_by = (w->weapon_dead ? 0.0 : w->weapon_target * w->weapon_left) - d->qvel[w->weapon_v];

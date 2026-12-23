@@ -76,6 +76,14 @@ add_hg_test(test_control_loop
     ${SRC_DIR}/app/control_loop.c
 )
 
+# The coin spin and car mode, against ESCs that can be told to reverse.
+add_hg_test(test_tricks
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+    ${SRC_DIR}/app/tricks.c
+)
+
 # Closed-loop digital-twin scenarios: plant + the real estimator and
 # controller, run headless with assertions on emergent behaviour.
 add_hg_test(test_scenarios

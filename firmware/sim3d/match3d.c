@@ -181,6 +181,10 @@ static void drivers(match3d_t *m) {
     w->weapon_target = off ? 0.0 : backwards ? -w->weapon_full : w->weapon_full;
     bool lift = opponent_lift(o, late->x, late->y, down, PILOT_PERIOD_S);
     w->arm_target = lift ? ARM_UP : 0.0;
+    if (m->cfg.practice) {
+        o->cmd_speed = o->cmd_turn = 0.0f;
+        w->weapon_target = w->arm_target = 0.0;
+    }
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
@@ -364,8 +368,10 @@ static void referee(match3d_t *m) {
     world3d_t *w = &m->w;
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
     double t = match3d_time(m), rpm = fabs(world3d_rpm(w));
+    const mjtNum *v = w->d->qvel + w->melty_v;
+    bool driving = w->tricks.phase == CAR_DRIVE && hypot(v[0], v[1]) > 0.2;
 
-    m->melty_slow_s = rpm < LYING_RPM ? m->melty_slow_s + TICK_S : 0.0;
+    m->melty_slow_s = rpm < LYING_RPM && !driving ? m->melty_slow_s + TICK_S : 0.0;
     /* Spinning on the spot is not moving: it has to travel when told to. */
     if (hypot((double)m->stick_x, (double)m->stick_y) > 0.2) m->melty_wants_s += TICK_S;
     if (hypot(q[0] - m->melty_mark_x, q[1] - m->melty_mark_y) > 0.1) {
@@ -499,7 +505,7 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));
     m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - w->wheel_r);
-    if (m->end) return;
+    if (m->end || m->cfg.practice) return;
     count_flips(m);
     score_hits(m);
     watch(m);
