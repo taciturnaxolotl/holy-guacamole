@@ -7,24 +7,39 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
   "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
-// `weapon` is what it swings and `full` how fast, rad/s. The first four exist: see docs/opponents.md.
+// `weapon` is what it swings and `full` how fast, rad/s. The first seven exist: see docs/opponents.md.
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
 const FOES = [
-  { id: "viper_wedge", kind: 4, robot: 1, name: "Viper wedge", c: "#3f9d6b", dark: true, wheel: VIPER },
-  { id: "viper_bar", kind: 5, robot: 2, name: "Viper bar", c: "#7a4fc0", dark: true, weapon: "bar", full: 1152, wheel: VIPER },
-  { id: "viper_drum", kind: 6, robot: 3, name: "Viper drum", c: "#1f8fa8", dark: true, weapon: "drum", full: 1089, wheel: VIPER },
-  { id: "ddt", kind: 5, robot: 4, name: "DDT", c: "#e8762c", weapon: "bar", full: 1152, wheel: { r: .025, wide: .016, track: .056, z: .0252 } },
-  { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true, weapon: "vertical", full: 1257 },
-  { id: "drum", kind: 6, name: "Drum", c: "#2f6fc4", dark: true, weapon: "drum", full: 1676 },
-  { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a", weapon: "bar", full: 838 },
-  { id: "wedge", kind: 4, name: "Wedge", c: "#e58ab0" },
-  { id: "rammer", kind: 0, name: "Rammer", c: "#d9d3c4" },
+  { id: "viper_wedge", kind: 4, robot: 1, name: "Viper wedge", c: "#3f9d6b", dark: true, wheel: VIPER,
+    about: "A real robot by FingerTech. No weapon, so it drives under you and shoves." },
+  { id: "viper_bar", kind: 5, robot: 2, name: "Viper bar", c: "#7a4fc0", dark: true, weapon: "bar", full: 1152, wheel: VIPER,
+    about: "A real robot by FingerTech. Swings a 53 g titanium bar at 11,000 rpm." },
+  { id: "viper_drum", kind: 6, robot: 3, name: "Viper drum", c: "#1f8fa8", dark: true, weapon: "drum", full: 1089, wheel: VIPER,
+    about: "A real robot by FingerTech. Spins a 42 g drum at 10,400 rpm." },
+  { id: "ddt", kind: 5, robot: 4, name: "DDT", c: "#e8762c", weapon: "bar", full: 1152, wheel: { r: .025, wide: .016, track: .056, z: .0252 },
+    about: "A real robot by Jamison Go. Swings a 105 g steel blade at 11,000 rpm, just off the floor." },
+  { id: "forked_vert", kind: 1, robot: 5, name: "Forked spinner", c: "#c23b6e", dark: true, weapon: "vertical", full: 2210, wheel: { r: .035, wide: .025, track: .056, z: .0351 },
+    about: "A real design by Azzaam Saqib. Forks get under you, then a 40 g blade hits at 21,100 rpm." },
+  { id: "viper_lifter", kind: 4, robot: 6, name: "Viper lifter", c: "#4b63c9", dark: true, wheel: VIPER,
+    about: "A real robot by FingerTech. Scoops you up and tips you over." },
+  { id: "helix", kind: 5, robot: 7, name: "Helix", c: "#e2553a", weapon: "bar", full: 584, wheel: { r: .0155, wide: .008, track: .045, z: .0156 },
+    about: "A real robot by Kyle Davis. A 10 inch steel ring spins all the way round it." },
+  { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true, weapon: "vertical", full: 1257,
+    about: "Made up. Its upright disc spins at 12,000 rpm and throws you into the air." },
+  { id: "drum", kind: 6, name: "Drum", c: "#2f6fc4", dark: true, weapon: "drum", full: 1676,
+    about: "Made up. Its small, heavy drum spins at 16,000 rpm." },
+  { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a", weapon: "bar", full: 838,
+    about: "Made up. Swings a flat steel bar at 8,000 rpm." },
+  { id: "wedge", kind: 4, name: "Wedge", c: "#e58ab0",
+    about: "Made up. No weapon, just a steep steel wedge." },
+  { id: "rammer", kind: 0, name: "Rammer", c: "#d9d3c4",
+    about: "Made up. No weapon and no plan. It charges." },
 ];
 
 /* ---------------------------------------------------------------- scene */
 
 THREE.ColorManagement.legacyMode = false;      // treat "#rrggbb" as sRGB
-const cv = $("view"), gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+const cv = $("view"), gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
 gl.outputEncoding = THREE.sRGBEncoding;
 gl.toneMapping = THREE.ACESFilmicToneMapping;
 gl.toneMappingExposure = .95;
@@ -248,6 +263,35 @@ const DRESS = {      // to the sizes in ../foes/*.xml
     bolts(g, [[-.052, -.031], [-.052, .031], [-.01, -.031], [-.01, .031]], .0165); add(g, cyl(.006, .003, "z"), steel, .04, 0, .0145);
     mount.position.set(.04, 0, -.0155); blade(w, .0762, .0138, .0032); return -.045;
   },
+  forked_vert(g, w, c) {
+    add(g, plate([[-.04, -.036], [-.036, -.04], [.026, -.04], [.03, -.036], [.03, .036], [.026, .04], [-.036, .04], [-.04, .036]], .029), c);
+    both(s => add(g, plate([[-.035, -.034], [.024, -.034], [.024, .034], [-.035, .034]], .003), black, 0, 0, .0145 * s)); bolts(g, [[-.03, -.028], [-.03, .028], [.018, -.028], [.018, .028]], .0165);
+    both(s => {      // an X-shaped plate each side of the blade
+      const f = plate([[.027, -.013], [.045, -.0125], [.114, -.0345], [.115, -.031], [.063, -.005], [.063, .005], [.115, .031], [.114, .0345], [.045, .0125], [.027, .013]], .0032, .0004); f.rotateX(Math.PI / 2); add(g, f, steel, 0, .019 * s, 0);
+    });
+    w.position.set(.056, 0, 0); add(w, cyl(.014, .03, "y"), black);
+    const d = plate([[-.029, -.006], [-.02, -.008], [0, -.0165], [.014, -.012], [.029, -.006], [.029, .006], [.02, .008], [0, .0165], [-.014, .012], [-.029, .006]], .0064); d.rotateX(Math.PI / 2); add(w, d, steel, 0, .008, 0);
+    disc(.014, .029, .0064, "y"); sweep.children.forEach(o => o.position.y = .008); return -.015;
+  },
+  viper_lifter(g, w, c) {
+    mount.position.set(-.045, 0, .02);
+    both(s => { const a = plate([[-.006, -.004], [.088, -.0045], [.092, 0], [.088, .0045], [-.006, .004]], .006); a.rotateX(Math.PI / 2); add(w, a, black, 0, .025 * s, 0); add(w, cyl(.005, .008, "y"), steel, 0, .025 * s, 0); });
+    add(w, box(.0394, .07, .002), steel, .1005, 0, -.0165).rotation.y = .991; add(w, box(.0352, .07, .002), steel, .127, 0, -.0398).rotation.y = .42;
+    return viper(g, c, [[0, .083]]);
+  },
+  helix(g, w, c) {
+    const round = (r, n = 40) => [...Array(n)].map((_, i) => [r * Math.cos(i / n * 6.2832), r * Math.sin(i / n * 6.2832)]);
+    both(s => add(g, plate(round(.062), .002), black, 0, 0, .0105 * s)); add(g, cyl(.05, .019, "z"), c); add(g, cyl(.028, .003, "z"), c, 0, 0, .012);
+    bolts(g, [[.05, .02], [.05, -.02], [-.05, .02], [-.05, -.02]], .012);
+    both(s => { add(g, box(.076, .008, .029), rubber, 0, .045 * s, 0); add(g, cyl(.0155, .008, "y"), rubber, .038, .045 * s, 0); });
+    mount.position.set(0, 0, -.005);
+    const rim = [...Array(72)].map((_, i) => { const a = i / 72 * 6.2832, back = Math.cos(a) < -.86; const r = i < 3 ? .1265 - .006 * i : i > 69 ? .092 : back ? .094 : .082; return [r * Math.cos(a), r * Math.sin(a)]; });
+    const shape = new THREE.Shape(rim.map(p => new THREE.Vector2(...p))); shape.holes.push(new THREE.Path(round(.0665).map(p => new THREE.Vector2(...p))));
+    add(w, new THREE.ExtrudeGeometry(shape, { depth: .0046, bevelEnabled: false }), steel, 0, 0, -.0023);
+    const band = new THREE.Shape(round(.1265).map(p => new THREE.Vector2(...p))); band.holes.push(new THREE.Path(round(.0665).map(p => new THREE.Vector2(...p))));
+    add(sweep, new THREE.ExtrudeGeometry(band, { depth: .0037, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: "#dfe3e6", transparent: true, opacity: .5, roughness: .45, metalness: .5, depthWrite: false }), 0, 0, -.0018).castShadow = false;
+    return -.038;
+  },
   vertical(g, w, c) {
     add(g, plate([[-.055, -.05], [.03, -.05], [.035, -.045], [.035, .045], [.03, .05], [-.055, .05]], .026), c, 0, 0, .001);
     add(g, plate([[-.05, -.04], [.012, -.04], [.012, .04], [-.05, .04]], .008), black, 0, 0, .017);
@@ -415,6 +459,17 @@ const trailUs = smudge("#2c2622"), trailThem = smudge("#888");
 /* ---------------------------------------------------------------- the match */
 
 // menu, count (3, 2, 1), fight, after (both off, coasting), result
+// The settings, by the name or id of their controls, remembered between visits.
+const opt = {}, controls = [...$("sets").elements].filter(e => e.type === "radio" || e.type === "checkbox");
+function settle() { for (const e of controls) if (e.type === "checkbox") opt[e.id] = e.checked; else if (e.checked) opt[e.name] = e.value; sound.on = opt.sound; }
+try {
+  const kept = JSON.parse(localStorage.getItem("melty-settings")) || {};
+  for (const e of controls) if (e.type === "checkbox") e.checked = kept[e.id] ?? e.checked; else if (kept[e.name] === e.value) e.checked = true;
+} catch { }
+settle();
+$("sets").addEventListener("change", () => { settle(); try { localStorage.setItem("melty-settings", JSON.stringify(opt)); } catch { } });
+$("sets").addEventListener("submit", e => e.preventDefault());
+
 let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, auto = false, called = "";
 let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false;
@@ -432,10 +487,30 @@ function tally(id, won) {
   if (won !== undefined) { (book[id] ||= [0, 0])[won ? 0 : 1]++; try { localStorage.setItem("melty-record", JSON.stringify(book)); } catch { } }
   return book[id];
 }
+// A tile for each opponent, with its picture taken on the page's own canvas.
+function lineup() {
+  const booth = new THREE.Scene(), eye = new THREE.PerspectiveCamera(24, 4 / 3, .02, 3), key = new THREE.DirectionalLight("#fff", 2.2);
+  eye.up.set(0, 0, 1); eye.position.set(.3, -.36, .27); eye.lookAt(.008, 0, .003); key.position.set(.3, -.5, .9);
+  booth.environment = scene.environment; booth.add(key, new THREE.HemisphereLight("#fff", "#a89b88", .9), foe);
+  foe.position.set(0, 0, 0); foe.quaternion.identity();
+  gl.setPixelRatio(1); gl.setSize(320, 240, false); gl.setClearColor(0, 0);
+  for (const f of FOES) {
+    dress(f); weapon.visible = true; sweep.visible = false; gl.render(booth, eye);
+    const b = document.createElement("button"), shot = document.createElement("canvas"); shot.width = 320; shot.height = 240;
+    shot.getContext("2d").drawImage(cv, 0, 0); b.type = "button"; b.dataset.v = f.id;
+    b.style.cssText = `--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}`; b.append(shot, f.name); $("foes").append(b);
+  }
+  $("foes").style.setProperty("--n", FOES.length); scene.add(foe); size();
+}
+function choose(f) {
+  dress(f); const r = tally(f.id);
+  $("who-name").textContent = f.name; $("about").textContent = f.about; $("tally").textContent = r ? `${r[0]} won, ${r[1]} lost` : "";
+  for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
+}
 function menu() {
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
-  $("foes").innerHTML = FOES.map((f, i) => { const r = tally(f.id); const head = i === 0 ? "<h2>Real robots</h2>" : i === 4 ? "<h2>Made up</h2>" : ""; return `${head}<button type="button" data-v="${f.id}" style="--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}" aria-pressed="${f === foeInfo}">${f.name}${r ? `<em>${r[0]} won, ${r[1]} lost</em>` : ""}</button>`; }).join("");
+  choose(foeInfo);
   driver(auto);
 }
 function driver(a) {
@@ -445,7 +520,7 @@ function driver(a) {
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, +$("calm").checked, ++seed);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed);
   read(sim.run(1, 0, 0, 0, 0));
   phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
@@ -618,10 +693,15 @@ function pose(p, slow, dt) {
 // How far the picture's middle is moved, as a share of the screen, to clear the panel.
 const aside = { x: 0, y: 0 }; let settled = false;
 function shoot(dt, p) {
-  const wide = cam.aspect, narrow = wide < 1 ? 1 / wide ** .8 : 1, mode = $("cam").value, panel = phase === "menu" || phase === "result";
+  // In the menu the robots go below the words, unless there is room beside them.
+  const tray = phase === "menu" ? $("tray").offsetHeight : 0, wide = cam.aspect,
+    words = tray && wide < 1.6 ? $("top").offsetHeight : 0,
+    narrow = wide < 1 ? 1 / wide ** .8 : 1, mode = opt.cam, panel = phase === "menu" || phase === "result";
+  scene.fog.near = 4 * narrow; scene.fog.far = 9 * narrow;      // it stands farther back on a tall screen
   let ease = 5;
   if (phase === "menu") {
-    const a = -1.25 + (calm ? 0 : .2 * Math.sin(since * .25)), d = .92 * narrow;
+    // Between the words and the tray.
+    const a = -1.25 + (calm ? 0 : .2 * Math.sin(since * .25)), room = Math.max(.3, 1 - (tray + words) / innerHeight), d = Math.max(.42 / room, (wide < 1 ? .74 : .56) / wide / (words ? 1 : .85));
     want.set(0, 0, .01); wantEye.set(d * Math.cos(a), d * Math.sin(a), d * .5); ease = 8;
   } else {
     const dx = p.fx - p.x, dy = p.fy - p.y, far = Math.hypot(dx / Math.min(1.5, wide), dy);
@@ -638,7 +718,8 @@ function shoot(dt, p) {
     }
   }
   const k = settled ? 1 - Math.exp(-ease * dt) : 1; settled = true; look.lerp(want, k); eye.lerp(wantEye, k);
-  aside.x = mix(aside.x, panel && wide > 1 ? .24 : 0, k); aside.y = mix(aside.y, panel && wide <= 1 ? .27 : 0, k);
+  const lift = (tray - words) / 2 / innerHeight;
+  aside.x = mix(aside.x, !panel || words || wide <= 1 ? 0 : tray ? .12 : .24, k); aside.y = mix(aside.y, tray ? lift : panel && wide <= 1 ? .27 : 0, k);
   cam.setViewOffset(innerWidth, innerHeight, -aside.x * innerWidth, aside.y * innerHeight, innerWidth, innerHeight);
   cam.position.copy(eye);
   shake *= Math.exp(-7 * dt);
@@ -678,7 +759,7 @@ function frame(now) {
     if (n < 3) call(String(3 - n), "", 440);
     else { phase = "fight"; since = 0; call("Fight", "", 880); }
   } else if ((phase === "fight" || phase === "after") && !paused) {
-    slow = +$("rate").value; if (stop > 0) { stop -= dt; slow *= .08; }
+    slow = +opt.rate; if (stop > 0) { stop -= dt; slow *= .08; }
     run(dt * slow);
     if (phase === "fight") {
       const n = Math.abs(s.count), whole = Math.floor(n) + (s.dead ? 1 : 0);
@@ -714,14 +795,15 @@ function frame(now) {
 
 /* ---------------------------------------------------------------- controls */
 
-$("foes").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; dress(FOES.find(f => f.id === b.dataset.v)); for (const o of $("foes").querySelectorAll("button")) o.setAttribute("aria-pressed", o === b); });
+$("foes").addEventListener("click", e => { const b = e.target.closest("button"); if (b) choose(FOES.find(f => f.id === b.dataset.v)); });
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) driver(b.dataset.v === "auto"); });
-$("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("sound").addEventListener("change", e => sound.on = e.target.checked); $("other").addEventListener("click", menu);
+$("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
 let held = false;
 for (const b of document.querySelectorAll(".set")) b.addEventListener("click", () => { held = paused; if (phase === "fight") pause(true); $("settings").showModal(); });
 $("done").addEventListener("click", () => $("settings").close());
+$("settings").addEventListener("click", e => { if (e.target === $("settings")) $("settings").close(); });      // the backdrop
 $("settings").addEventListener("close", () => { if (phase === "fight") pause(held); document.activeElement?.blur(); });
 
 addEventListener("keydown", e => {
@@ -751,13 +833,14 @@ cv.addEventListener("pointermove", e => {
 });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, () => { from = drag = null; thumb.hidden = true; });
 
-const fit = new ResizeObserver(() => {
+function size() {
   const w = innerWidth, h = innerHeight;
   gl.setPixelRatio(Math.min(2, devicePixelRatio || 1)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
-});
+}
+const fit = new ResizeObserver(size);
 fit.observe(document.documentElement);
 
-dress(FOES[0]); menu(); requestAnimationFrame(frame);
+lineup(); dress(FOES[0]); menu(); requestAnimationFrame(frame);
 (async () => {
   if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r));
   try { sim = await loadLive(); $("fight").disabled = false; $("fight").textContent = "Fight"; }

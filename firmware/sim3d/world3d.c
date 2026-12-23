@@ -29,6 +29,7 @@
 #define DRIFT_PHASE 0.7f                          /* sends it where the stick points, here */
 
 #define MAX_ROWS 800                                /* njmax in arena.xml */
+#define ARM_RAD_S 6.5                               /* the lifter's servo: 0.16 s per 60 degrees */
 #define FAR_M 0.24                                  /* apart: nothing hard can touch */
 #define FAR_STEPS 5                                 /* bigger steps then */
 
@@ -146,6 +147,12 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     int left = m->jnt_bodyid[joint(m, "foe_wl")];
     w->foe_wheel_r = m->geom_size[3 * m->body_geomadr[left]];
     w->foe_track = 2.0 * m->body_pos[3 * left + 1];
+    int arm = joint(m, "foe_arm"), sweep = mj_name2id(m, mjOBJ_GEOM, "weapon_sweep");
+    w->arm_q = arm >= 0 ? m->jnt_qposadr[arm] : -1;
+    if (sweep >= 0) {
+        const mjtNum *at = m->body_pos + 3 * m->geom_bodyid[sweep];
+        w->foe_reach = hypot(at[0], at[1]) + m->geom_size[3 * sweep];
+    }
     m->opt.enableflags |= mjENBL_ENERGY;
     for (int g = 0; g < m->ngeom && g < MAX_GEOMS; g++)
         w->give[g] = 1.0 / strength_of(w, g) + 1.0 / MOUNTS;
@@ -567,8 +574,9 @@ static void shake_boards(world3d_t *w) {
 /* Steps can be longer while nothing hard is near enough to touch. */
 static bool all_clear(const world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
+    double room = fmin(1.10, 1.217 - w->foe_reach);
     return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
-           fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < 1.10 &&
+           fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < room &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
            q[2] < w->wheel_r + 0.009;
 }
@@ -605,7 +613,14 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     if (w->has_weapon) {
         double short_by = (w->weapon_dead ? 0.0 : w->weapon_target * w->weapon_left) - d->qvel[w->weapon_v];
         d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
-            w->power ? mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque) : 0.0;
+            !w->power ? 0.0
+            : w->weapon_target < 0.0 ? mju_clip(1e-3 * short_by, -w->weapon_torque, w->weapon_brake)
+                                     : mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque);
+    }
+    if (w->arm_q >= 0) {
+        double most = ARM_RAD_S * TICK_S;
+        w->arm_asked += mju_clip(w->arm_target - w->arm_asked, -most, most);
+        d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "foe_arm")] = w->arm_asked;
     }
 
     static const char *const name[] = { "acc_a", "acc_b", "acc_c" };

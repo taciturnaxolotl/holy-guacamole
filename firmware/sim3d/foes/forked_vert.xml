@@ -1,0 +1,52 @@
+<mujoco model="Forked vertical spinner">
+  <!-- Azzaam Saqib's "Version 2", a design in progress. Published: 385 g budget; a
+       40.2 g AR500 blade (1.11e-5 kg m2) bolted to a 79 g, 1800 Kv hub motor on
+       3S, 48.5 J with the motor's bell at 21,100 rpm; 74 g of AR500 fork plates
+       that are its wedge, skids and weapon mount; 70 mm foam wheels sticking out
+       above and below; 3.7 m/s and about 2 N of push per wheel. Guessed: the
+       forks' length and spacing, the body's size and where everything sits. -->
+  <include file="../arena.xml"/>
+  <worldbody>
+    <body name="foe" pos="0.8 0 0.0351">
+      <freejoint name="foe"/>
+      <inertial pos="0.015 0 0" mass="0.276" diaginertia="2.8e-4 5.5e-4 7e-4"/>
+      <geom name="foe_box" type="box" pos="-0.005 0 0" size="0.035 0.04 0.0155"/>
+      <!-- X-shaped plates either side of the weapon, the same both ways up. -->
+      <geom name="foe_fork_l" type="box" pos="0.045 0.019 0" size="0.018 0.0016 0.011"/>
+      <geom name="foe_fork_r" type="box" pos="0.045 -0.019 0" size="0.018 0.0016 0.011"/>
+      <geom name="foe_toe_l" class="skid" type="box" pos="0.0775 0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
+      <geom name="foe_toe_r" class="skid" type="box" pos="0.0775 -0.019 -0.0215" size="0.0392 0.0016 0.002" euler="0 0.298 0"/>
+      <geom name="foe_toe_top_l" class="skid" type="box" pos="0.0775 0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
+      <geom name="foe_toe_top_r" class="skid" type="box" pos="0.0775 -0.019 0.0215" size="0.0392 0.0016 0.002" euler="0 -0.298 0"/>
+      <body name="foe_wl" pos="-0.015 0.056 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.035 0.0125" euler="1.5707963 0 0" mass="0.012"/>
+      </body>
+      <body name="foe_wr" pos="-0.015 -0.056 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.035 0.0125" euler="1.5707963 0 0" mass="0.012"/>
+      </body>
+      <body name="weapon" pos="0.056 0 0">
+        <joint name="weapon" axis="0 -1 0"/>
+        <!-- Blade and 45 g of motor bell. -->
+        <inertial pos="0 0 0" mass="0.085" diaginertia="1.2e-5 1.99e-5 1.2e-5"/>
+        <geom name="weapon_disc" priority="1" friction="0.1 0 0" type="cylinder" size="0.014 0.015" euler="1.5707963 0 0"/>
+        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.0285 0.003" pos="0 0.008 0" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
+        <geom name="bite_1" contype="2" conaffinity="0" type="box" pos=" 0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.0215 0.008 0" size="0.0075 0.0032 0.006" friction="0.5 0.002 0.0001"/>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="foe" body2="weapon"/>
+    <exclude body1="foe_wl" body2="weapon"/>
+    <exclude body1="foe_wr" body2="weapon"/>
+    <exclude body1="foe" body2="foe_wl"/>
+    <exclude body1="foe" body2="foe_wr"/>
+  </contact>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="0.006" forcerange="-0.07 0.07"/>
+    <velocity name="foe_r" joint="foe_wr" kv="0.006" forcerange="-0.07 0.07"/>
+    <motor name="weapon" joint="weapon"/>
+  </actuator>
+</mujoco>

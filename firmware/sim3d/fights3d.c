@@ -4,7 +4,8 @@
  *   fights3d run [fights] [setting=value ...]   results against one opponent
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum, or a real
- * robot: viper_wedge, viper_bar, viper_drum, ddt), blade_z (m), tactic (number, from
+ * robot: viper_wedge, viper_bar, viper_drum, ddt, forked_vert, viper_lifter,
+ * helix), blade_z (m), tactic (number, from
  * sim/pilot.c), seed, strength, flat (rpm), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), amps (per motor), throttle
  * (when attacking),

@@ -8,6 +8,8 @@
 #define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
+#define ARM_UP 1.5            /* rad, a lifting arm */
+#define TIPPED_S 0.15         /* s, how soon a driver sees that it is tipped up */
 #define OPP_DELAY_S 0.22f     /* the other driver's reaction time */
 
 /* The weapons of foes/<name>.xml. */
@@ -33,11 +35,16 @@ static const struct {
     double full, torque;      /* rad/s, N m */
     float  top_speed;         /* m/s, from the motors' free speed on 3S */
     bool   stuck_over;
+    bool   reverses;          /* turns its weapon the other way when on its back */
+    bool   lifter, all_round; /* see opponent_t */
 } robots[ROBOT_COUNT] = {
     [ROBOT_VIPER_WEDGE] = { "viper_wedge", OPP_WEDGE,    0.0, 0.0, 1.57f, false },
     [ROBOT_VIPER_BAR]   = { "viper_bar",   OPP_BAR,   1152.0, 0.1, 1.57f, false },
     [ROBOT_VIPER_DRUM]  = { "viper_drum",  OPP_DRUM,  1089.0, 0.1, 1.57f, true },
     [ROBOT_DDT]         = { "ddt",         OPP_BAR,   1152.0, 0.1, 2.05f, false },
+    [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, false, .reverses = true },
+    [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, false, .lifter = true },
+    [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, false, .all_round = true },
 };
 
 const char *match3d_robot_name(robot_t r) { return robots[r].name; }
@@ -89,6 +96,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = r ? robots[r].full : foes[kind].full;
     w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
+    w->weapon_brake = w->weapon_torque;      /* the same motor stops it */
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
 
     world3d_place_foe(w, START_X, 0.0, 3.14159265, 0.0, 0.0);
@@ -102,7 +110,11 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
     m->pilot.brain.tune = c->tune;
     opponent_init(&m->opp, kind);
-    if (r) m->opp.top_speed = robots[r].top_speed;
+    if (r) {
+        m->opp.top_speed = robots[r].top_speed;
+        m->opp.lifter = robots[r].lifter;
+        m->opp.all_round = robots[r].all_round;
+    }
     m->since_contact = m->since_blow = 1.0;
     m->last_x = m->melty_mark_x = -START_X;
     m->foe_mark_x = START_X;
@@ -128,7 +140,7 @@ static void drivers(match3d_t *m) {
     o->vy = (float)u[1];
     o->heading = (float)atan2(R[3], R[0]);
     o->omega = (float)(R[6] * u[3] + R[7] * u[4] + R[8] * u[5]);
-    o->weapon = w->has_weapon ? (float)(w->d->qvel[w->weapon_v] / w->weapon_full) : 0.0f;
+    o->weapon = w->has_weapon ? (float)fabs(w->d->qvel[w->weapon_v] / w->weapon_full) : 0.0f;
 
     sight_t s = {
         .x = (float)q[0], .y = (float)q[1], .vx = (float)v[0], .vy = (float)v[1],
@@ -149,10 +161,10 @@ static void drivers(match3d_t *m) {
     bool down = world3d_foe_up(w) < 0.0 && f[2] < 0.08;
     m->foe_down_s = down ? m->foe_down_s + (double)PILOT_PERIOD_S : 0.0;
     /* A spinning weapon is a gyroscope: it can hold the robot up on an edge,
-     * where it cannot steer. Drivers let the weapon slow down to drop flat. */
+     * where it cannot steer. Drivers brake the weapon to drop flat. */
     double flat = fabs(world3d_foe_up(w));
     m->foe_tilt_s = flat < 0.95 || f[2] > 0.05 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
-    if (m->foe_tilt_s > 0.25) m->foe_settling = true;
+    if (m->foe_tilt_s > TIPPED_S) m->foe_settling = true;
     else if (flat > 0.97 && f[2] < 0.05) m->foe_settling = false;
     /* On its back its weapon reaches the floor. Blips of it can kick the robot
      * over again, as real drums and vertical spinners do. */
@@ -160,7 +172,10 @@ static void drivers(match3d_t *m) {
     bool blip = over && fmod(m->foe_down_s, 1.2) < 0.6;
     bool off = over ? !blip : m->foe_settling;
     if (over) o->weapon = 1.0f;
-    w->weapon_target = off ? 0.0 : w->weapon_full;
+    bool backwards = m->cfg.robot && robots[m->cfg.robot].reverses && world3d_foe_up(w) < 0.0;
+    w->weapon_target = off ? 0.0 : backwards ? -w->weapon_full : w->weapon_full;
+    bool lift = opponent_lift(o, late->x, late->y, down, PILOT_PERIOD_S);
+    w->arm_target = lift ? ARM_UP : 0.0;
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
@@ -170,6 +185,7 @@ static void drivers(match3d_t *m) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
         if (m->dead == 2 || m->end) w->weapon_target = 0.0;
+        w->arm_target = 0.0;
     }
     if (match3d_time(m) < m->stunned_until) o->cmd_speed = o->cmd_turn = 0.0f;
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
