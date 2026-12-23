@@ -8,6 +8,9 @@
 Both start from the same state and get the same batches and random numbers. They round
 differently, so they can't agree exactly. Instead JAX also does the sums in double
 precision, and both are measured from that: MLX should be about as close as JAX is.
+What should not move has to be exactly equal. Two states are pushed on purpose to where
+the clipped gradients and the limits on the noise come into play. The random numbers MLX
+draws for itself can't match JAX's, so those are checked for being fresh and normal.
 """
 
 import argparse
@@ -27,14 +30,56 @@ NAMES = ("actor", "critic", "target", "log_alpha")
 
 
 def apart(a, b, start):
-    """Biggest difference in any array, as a part of how far that array has moved."""
+    """Biggest difference in any array, as a part of how far that array has moved.
+    Infinite for any difference at all in one that should not have moved."""
     worst = 0.0
     for x, y, z in zip(*(jax.tree.leaves(t) for t in (a, b, start))):
         x, y, z = (np.asarray(v, np.float64) for v in (x, y, z))
         moved = np.sqrt(((x - z) ** 2).mean())
+        off = np.sqrt(((x - y) ** 2).mean())
+        if not np.isfinite(off) or (moved == 0 and off > 0):
+            return np.inf
         if moved > 0:
-            worst = max(worst, np.sqrt(((x - y) ** 2).mean()) / moved)
+            worst = max(worst, off / moved)
     return worst
+
+
+def pushed(state, log_std, mean, loud):
+    """With this log_std, give or take a lot, so that part of it is past a limit, and
+    critics that care loud times as much, so that the actor's gradient is clipped too."""
+    W, b = (np.array(x) for x in state["actor"]["out"])
+    W[:, train.ACTIONS:] = np.random.default_rng(7).normal(size=W[:, train.ACTIONS:].shape) * 2 / np.sqrt(len(W))
+    b[:train.ACTIONS], b[train.ACTIONS:] = mean, log_std
+    louder = [np.asarray(x) * np.float32(loud) for x in state["critic"]["out"]]
+    return state | {"actor": state["actor"] | {"out": [W, b]}, "critic": state["critic"] | {"out": louder}}
+
+
+def own_noise(fast, state, at):
+    """many() draws its own noise and picks its own batches. Is that all it does?"""
+    used, updates = [], fast.updates
+
+    def spy(s, batches, noise, on):
+        used.append(np.array(noise))
+        return updates(s, batches, noise, on)
+
+    fast.updates = spy
+    try:
+        end, log = fast.many(fast.load(state), at, jax.random.key(1), 1.0)
+        fast.many(fast.load(state), at, jax.random.key(2), 1.0)
+        fast.many(fast.load(state), at, jax.random.key(1), 1.0)
+    finally:
+        fast.updates = updates
+    x, other, again = used
+    flat = x.reshape(-1, x.shape[-2] * x.shape[-1])         # a row for each time noise is needed
+    near = np.abs(np.corrcoef(np.concatenate([flat, other.reshape(flat.shape)]))
+                  - np.eye(2 * len(flat))).max()
+    sides = np.abs(np.corrcoef(x.reshape(-1, x.shape[-1]).T) - np.eye(x.shape[-1])).max()
+    n = x.size
+    fine = {"mean 0": abs(x.mean()) < 5 / np.sqrt(n), "spread 1": abs(x.std() - 1) < 5 / np.sqrt(2 * n),
+            "normal tails": abs((x ** 4).mean() - 3) < 5 * np.sqrt(96 / n),
+            "never repeated": near < 6 / np.sqrt(flat.shape[1]) and sides < 6 * np.sqrt(x.shape[-1] / n),
+            "the same from the same key": np.array_equal(x, again)}
+    return end, log, x, fine
 
 
 def main():
@@ -55,7 +100,7 @@ def main():
     state = jax.device_get(state)
     normal = jax.random.normal
 
-    def exactly(b, on):
+    def exactly(state, b, on):
         jax.config.update("jax_enable_x64", True)
         jax.random.normal = lambda k, shape: normal(k, shape, np.float32)     # the same numbers
         try:
@@ -87,25 +132,57 @@ def main():
     print(f"batches: at most {gap:.1e} apart")
     bad = gap > 1e-5
 
-    print(f"{'':28s}{'MLX off by':>12s}{'JAX off by':>12s}   as a part of the distance moved")
-    for n, on in ((1, 1.0), (10, 0.0), (10, 1.0), (50, 1.0)):
-        b = {k: v[:n] for k, v in rows.items()}
+    # The way train.py calls it, against the same batches and noise handed over ready made.
+    few = at | {"at": at["at"][:5]}
+    end, log, noise, fine = own_noise(fast, state, few)
+    same, log2 = fast.updates(fast.load(state), {k: v[:5] for k, v in rows.items()}, mlx_learner.mx.array(noise), 1.0)
+    gap = apart(fast.save(same), fast.save(end), state)
+    fine["used as drawn"] = gap < ROOM[10] and all(abs(log[k] - log2[k]) <= 1e-3 * abs(log2[k]) + 1e-6 for k in log)
+    print("its own noise: " + ", ".join(k if v else f"NOT {k}" for k, v in fine.items()))
+    bad |= not all(fine.values())
+
+    # A state that has learned a little, so Adam remembers something, with rewards big enough to clip.
+    big = rows | {"r": rows["r"] * 300}
+    warm = jax.device_get(many(state, {k: v[-10:] for k, v in rows.items()}, jax.random.key(9), 1.0))[0]
+    # (Critics this loud can't store so small a step exactly, so there Adam's mean is the test of them.)
+    mx, hard = mlx_learner.mx, {}
+    for name, log_std, mean in (("high", 1.0, 0.0), ("low", -5.0, 2.0)):
+        for loud in 10.0 ** np.arange(1, 7):
+            st = pushed(warm, log_std, mean, loud)
+            g = fast.grads(fast.load(st), {k: mx.array(v[0]) for k, v in big.items()}, *mx.array(noise[:, 0]))
+            size = {k: float(mx.sqrt(sum((x * x).sum() for x in part))) for k, part in zip(("critic", "actor"), g)}
+            size["alpha"] = abs(g[2]["logp"].item() - 0.5 * train.ACTIONS)
+            if size["actor"] > 20:
+                break
+        hard[name] = st
+        y = train.np_actor({"mean": 0, "std": 1} | st["actor"], rows["o"][0])[1]
+        edge = np.mean(y == (1 if name == "high" else -5))
+        print(f"{name} noise: {edge:.0%} of it at the limit, gradients (clipped at 10) of "
+              + ", ".join(f"{v:.3g} for {k}" for k, v in size.items()))
+        assert (0.02 < edge < 0.98 and min(size["critic"], size["actor"]) > 10
+                and (name == "high" or size["alpha"] > 10)), "this no longer tests what it should"
+
+    print(f"{'':33s}{'MLX off by':>12s}{'JAX off by':>12s}   as a part of the distance moved")
+    for case, start, n, on in (("", state, 1, 1.0), ("", state, 10, 0.0), ("", state, 10, 1.0), ("", state, 50, 1.0),
+                               ("high", hard["high"], 1, 1.0), ("low", hard["low"], 1, 1.0), ("low", hard["low"], 1, 0.0)):
+        b = {k: v[:n] for k, v in (big if case else rows).items()}
         noise = np.stack([[normal(k, (args.batch, train.ACTIONS)) for k in jax.random.split(k2)]
                           for k2 in jax.random.split(key, n)], 1)
-        s1, log1 = jax.device_get(many(state, b, key, on))
-        s2, log2 = fast.updates(fast.load(state), b, mlx_learner.mx.array(noise), on)
-        s2, true = fast.save(s2), exactly(b, on)
+        s1, log1 = jax.device_get(many(start, b, key, on))
+        s2, log2 = fast.updates(fast.load(start), b, mx.array(noise), on)
+        s2, true = fast.save(s2), exactly(start, b, on)
         assert all(p[1][0].count == q[1][0].count for p, q in zip(s1["opt"], s2["opt"]))
-        off = [[apart(true[k], s[k], state[k]) for k in NAMES]
-               + [apart(*([getattr(o[1][0], v) for o in t["opt"]] for t in (true, s, state))) for v in ("mu", "nu")]
+        off = [[apart(true[k], s[k], start[k]) for k in NAMES]
+               + [apart(*([getattr(o[1][0], v) for o in t["opt"]] for t in (true, s, start))) for v in ("mu", "nu")]
                for s in (s2, s1)]
+        label = f"{case:4s} {n:3d} updates{'' if on else '*':1s}"
         for name, m, j in zip(NAMES + ("Adam's mean", "Adam's square"), *off):
-            wrong = m > max(5 * j, ROOM[n])
+            wrong = not m <= max(5 * j, ROOM[n])
             bad |= wrong
-            print(f"{n:3d} updates{'' if on else '*':1s} {name:14s}  {m:12.1e}{j:12.1e}{'   <- WRONG' if wrong else ''}")
+            print(f"{label} {name:14s}  {m:12.1e}{j:12.1e}{'   <- WRONG' if wrong else ''}")
         logs = max(abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1)
-        bad |= logs > 1e-2
-        print(f"{n:3d} updates{'' if on else '*':1s} losses         {logs:12.1e} from JAX")
+        bad |= not logs <= 1e-2
+        print(f"{label} losses         {logs:12.1e} from JAX")
     print("* while the actor is held still\n" + ("NOT the same" if bad else "They match."))
     raise SystemExit(int(bad))
 
