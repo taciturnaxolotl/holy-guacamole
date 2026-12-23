@@ -37,6 +37,12 @@ python3 sim3d/learn/train.py test runs/night1 --fights 40
 from docs/driving.md. Test with the same settings you trained with. `learning` times the
 network alone, to pick `--width`, `--batch` and `--players`.
 
+`--learner mlx`, after `train` or `learning`, does the learning on the Mac's GPU
+(`pip install mlx`), and `--learner mlx-cpu` on its CPU with Apple's matrix code. Runs can
+change from one to another when restarted, as they save the same files. The learner itself is
+`learner()` in `train.py`; `mlx_learner.py` copies it, so after changing either run
+`python3 sim3d/learn/check_mlx.py`, which compares them.
+
 Start a new folder when the simulator changes. A network trained on old damage or judging
 rules has learned the wrong game.
 
