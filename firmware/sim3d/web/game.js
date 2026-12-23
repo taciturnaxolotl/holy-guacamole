@@ -618,7 +618,7 @@ $("sets").addEventListener("submit", e => e.preventDefault());
 
 let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, auto = false, called = "";
 let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
-const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false;
+const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false, padHold = false, padBack = false;
 
 const START = { frameUs: 0, frameThem: 0, boardUs: 0, boardThem: 0, motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
 const read = view => {
@@ -676,6 +676,16 @@ function begin() {
   phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); mend(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
 }
+// Leave a match early. It doesn't go on the record.
+function quit() {
+  if (phase === "after") return result();       // it is already decided
+  if (phase !== "fight" && phase !== "count") return;
+  pause(false); drag = null; $("thumb").hidden = true;
+  sparks.length = 0; for (const o of bits) o.visible = false;
+  document.querySelectorAll(".hit").forEach(e => e.remove());
+  wipe(); trailUs.clear(); trailThem.clear();
+  menu(); $("fight").focus({ preventScroll: true });
+}
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
 function call(text, small = "", beep = 0) {
@@ -706,7 +716,10 @@ function sticks() {
     if (Math.hypot(rx, ry) > .12) { x = rx; y = -ry; }
     if (Math.abs(lx) > .15) trim = lx;
     if (fire && !padFire && (phase === "menu" || phase === "result")) begin();
-    padFire = fire;
+    const hold = pad.buttons[9]?.pressed, back = pad.buttons[8]?.pressed;
+    if (hold && !padHold && phase === "fight") pause(!paused);
+    if (back && !padBack) quit();
+    padFire = fire; padHold = hold; padBack = back;
   }
   return { x, y, trim };
 }
@@ -967,6 +980,7 @@ $("who").addEventListener("click", e => { const b = e.target.closest("button"); 
 $("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
+$("quit").addEventListener("click", quit);
 let held = false;
 for (const b of document.querySelectorAll(".set")) b.addEventListener("click", () => { held = paused; if (phase === "fight") pause(true); $("settings").showModal(); });
 $("done").addEventListener("click", () => $("settings").close());
@@ -978,6 +992,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
   if (k === "t" && playing) driver(!auto);
+  if (k === "x" && !e.repeat) quit();
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
   if (k === "enter" && (phase === "menu" || phase === "result") && document.activeElement?.tagName !== "BUTTON") begin();
   keys.add(k);
