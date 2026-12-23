@@ -30,14 +30,41 @@ Upright numbers are published; *slanted* ones are worked out or guessed:
 - **Top speeds** are the drive motors' free speed on 3S.
 - **DDT's** weight is the class limit; its wheels, body and blade height are guesses
   from one photo.
-- **The Viper bar's height** is a guess too. Photos show it lying over the top of the
-  robot. In the model its front tip passes about 6 mm above the melty's top
-  plate when both sit flat. `blade_z=-0.008` lowers it 8 mm, which makes it hit.
+- **The Vipers' shape** is measured from FingerTech's STEP file of the bar version.
+  It sits 5 degrees nose down on its wedge, and the bar leans down a little more, so
+  the bar's front tip passes 34 mm above the floor. The melty's top is at 36 mm.
+  Where the drum sits on the drum version is a guess.
 - **Weights inside each robot**, so how easily they turn and tip, are guesses.
 - **How they are driven** is the simulator's own driver for a wedge, bar or drum.
 
-FingerTech publishes STEP files of whole Vipers, which would settle the Viper's
-shape. Their pages state no licence, so the files must stay out of this repository.
+FingerTech's pages state no licence for that file, so it must stay out of this
+repository. It is linked from the horizontal spinner's page below.
+
+## Results
+
+40 matches each on 2026-12-23, seeds 201 to 240, the all-in-one driver. "Quicker"
+is half the wheel and rotor inertia and 8 A per motor instead of 5
+(`wheels=0.5 amps=8`).
+
+| Opponent | Wins | Wins, quicker melty |
+|---|---|---|
+| Viper wedge | 31 | 33 |
+| Viper drum | 38 | 34 |
+| Viper bar | 4 | 4 |
+| Viper bar, 3 mm lower (`blade_z=-0.003`) | 8 | |
+| Viper bar, 3 mm higher | 4 | |
+| DDT | 3 | 5 |
+| *Made-up wedge* | 17 | |
+| *Made-up drum* | 31 | |
+| *Made-up bar* | 10 | |
+
+- **Bars are the problem**, whether made up or real. In nearly every loss the melty
+  broke. DDT ended 17 of the 40 matches within 6 s.
+- **The made-up wedge was too hard**: it does 2.7 m/s and weighs 454 g, against
+  1.57 m/s and 313 g for a Viper.
+- **The quicker melty won no more**: 76 of 160 both ways. It did not cross the floor
+  faster on average either, so this says nothing about a robot that does.
+- How much damage each part survives is a guess, and decides the bar matches.
 
 ## Sources
 
