@@ -11,7 +11,7 @@
     <body name="foe" pos="0.8 0 0.0156">
       <freejoint name="foe"/>
       <inertial pos="0 0 0" mass="0.284" diaginertia="2.8e-4 2.8e-4 5.2e-4"/>
-      <geom name="foe_plates" type="cylinder" size="0.064 0.0115"/>
+      <geom name="foe_plates" user="300" type="cylinder" size="0.064 0.0115"/>
       <body name="foe_wl" pos="0.038 0.045 0">
         <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
         <geom class="tyre" type="cylinder" size="0.0155 0.004" euler="1.5707963 0 0" mass="0.0075"/>
@@ -31,10 +31,10 @@
       <body name="weapon" pos="0 0 -0.005">
         <joint name="weapon" axis="0 0 1"/>
         <inertial pos="0 0 0" mass="0.14" diaginertia="3e-4 4.5e-4 7.5e-4"/>
-        <geom name="weapon_disc" priority="1" friction="0.1 0 0" type="cylinder" size="0.076 0.0023"/>
-        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.1265 0.0023" contype="4" conaffinity="0"/>
-        <geom name="bite_1" contype="2" conaffinity="0" type="box" pos="0.1005 0 0" size="0.0265 0.012 0.0024" friction="0.5 0.002 0.0001"/>
-        <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.082 0 0" size="0.012 0.038 0.0024" friction="0.5 0.002 0.0001"/>
+        <geom name="weapon_disc" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.076 0.0023"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.1265 0.0023" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos="0.1005 0 0" size="0.0265 0.012 0.0024" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.082 0 0" size="0.012 0.038 0.0024" friction="0.5 0.002 0.0001"/>
       </body>
     </body>
   </worldbody>

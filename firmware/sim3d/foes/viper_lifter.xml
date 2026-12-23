@@ -21,11 +21,11 @@
       <body name="foe_arm" pos="-0.045 0 0.02">
         <joint name="foe_arm" axis="0 -1 0" range="0 1.5708" limited="true"/>
         <inertial pos="0.085 0 -0.008" mass="0.045" diaginertia="2.5e-5 1.1e-4 1.2e-4"/>
-        <geom name="foe_arm_l" type="box" pos="0.045 0.025 0" size="0.045 0.003 0.004"/>
-        <geom name="foe_arm_r" type="box" pos="0.045 -0.025 0" size="0.045 0.003 0.004"/>
+        <geom name="foe_arm_l" user="275" type="box" pos="0.045 0.025 0" size="0.045 0.003 0.004"/>
+        <geom name="foe_arm_r" user="275" type="box" pos="0.045 -0.025 0" size="0.045 0.003 0.004"/>
         <!-- The scoop lies on the wedge and ends in a flatter lip at the floor. -->
-        <geom name="foe_scoop" class="skid" type="box" pos="0.1005 0 -0.0165" size="0.0197 0.035 0.001" euler="0 0.991 0"/>
-        <geom name="foe_scoop_lip" class="skid" type="box" pos="0.1270 0 -0.0398" size="0.0176 0.035 0.001" euler="0 0.42 0"/>
+        <geom name="foe_scoop" user="1300" class="skid" type="box" pos="0.1005 0 -0.0165" size="0.0197 0.035 0.001" euler="0 0.991 0"/>
+        <geom name="foe_scoop_lip" user="1300" class="skid" type="box" pos="0.1270 0 -0.0398" size="0.0176 0.035 0.001" euler="0 0.42 0"/>
       </body>
     </body>
   </worldbody>

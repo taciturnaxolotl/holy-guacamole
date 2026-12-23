@@ -10,7 +10,7 @@
       <freejoint name="foe"/>
       <inertial pos="-0.01 0 0" mass="0.317" diaginertia="4.5e-4 5e-4 9e-4"/>
       <geom name="foe_box" type="box" pos="-0.03 0 0" size="0.035 0.045 0.014"/>
-      <geom name="foe_arm" type="box" pos="0.025 0 0.002" size="0.028 0.014 0.012"/>
+      <geom name="foe_arm" user="275" type="box" pos="0.025 0 0.002" size="0.028 0.014 0.012"/>
       <geom name="foe_skid" class="skid" type="sphere" pos="0.03 0 -0.0191" size="0.006"/>
       <geom name="foe_skid_top" class="skid" type="sphere" pos="0.035 0 0.0191" size="0.006"/>
       <body name="foe_wl" pos="-0.045 0.056 0">
@@ -25,9 +25,9 @@
         <joint name="weapon" axis="0 0 1"/>
         <!-- As a slab: 139 J at 11,000 rpm. The real one has its weight nearer the rim. -->
         <inertial pos="0 0 0" mass="0.105" diaginertia="7e-6 2.03e-4 2.1e-4"/>
-        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.0755 0.0016" contype="4" conaffinity="0"/>
-        <geom name="bite_1" contype="2" conaffinity="0" type="box" pos=" 0.0381 0 0" size="0.0381 0.0138 0.0016" friction="0.5 0.002 0.0001"/>
-        <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.0381 0 0" size="0.0381 0.0138 0.0016" friction="0.5 0.002 0.0001"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.0755 0.0016" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos=" 0.0381 0 0" size="0.0381 0.0138 0.0016" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.0381 0 0" size="0.0381 0.0138 0.0016" friction="0.5 0.002 0.0001"/>
       </body>
     </body>
   </worldbody>

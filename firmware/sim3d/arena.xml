@@ -4,7 +4,8 @@
        Units: metres, kg, s. z up. The melty is the v3.4h puck, resting height
        21 mm at the wheel axles. Its teeth are on body y, its wheels on body x.
        Contact softness is a guess: about 0.2 ms, bouncing back at a third of the
-       speed, for steel on printed nylon. -->
+       speed, for steel on printed nylon. user is a shape's yield strength in MPa, which
+       shares out a hit's energy; without one it is nylon, about 50. -->
   <!-- Not Euler or implicitfast: they leave out how gyroscopic forces change over
        a step, which feeds energy to anything spinning this fast and throws it
        about. implicit takes a little away instead. -->
@@ -38,9 +39,9 @@
       <inertial pos="0 0 0" mass="0.404" diaginertia="6.4e-4 6.4e-4 1.22e-3"/>
       <!-- The priority lets the teeth grip a wedge, which only the floor finds slippery. -->
       <geom name="frame" priority="1" conaffinity="3" type="cylinder" size="0.0725 0.0145"/>
-      <geom name="ring" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
-      <geom name="tooth_n" priority="1" conaffinity="3" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
-      <geom name="tooth_s" priority="1" conaffinity="3" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <geom name="ring" user="1300" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
+      <geom name="tooth_n" user="1300" priority="1" conaffinity="3" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <geom name="tooth_s" user="1300" priority="1" conaffinity="3" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
       <!-- Low-friction feet front and back, half a millimetre up. Not on the real
            robot, so world3d.c switches them off unless world3d_build() asks for them. -->
       <geom name="foot_n" class="skid" type="sphere" pos="0  0.055 -0.0155" size="0.005"/>

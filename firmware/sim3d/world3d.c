@@ -39,19 +39,16 @@
 #define SWING_STEP_S 4e-5
 static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
     /* Held at its two ends, so it bends easily up and down but not sideways. */
-    [BOARD_MAIN] = { { 0.0, 0.013, 0.0 }, { 1500, 1500, 550 }, { 16.0, 16.0, 5.6 } },
+    [BOARD_MAIN] = { { 0.0, 0.013, 0.0 }, { 1500, 1500, 550 }, { 22.0, 22.0, 7.2 } },
     /* Small, standing on edge against the bay wall. */
-    [BOARD_ESC]  = { { 0.0, -0.040, 0.0 }, { 1500, 1500, 1500 }, { 16.0, 16.0, 16.0 } },
+    [BOARD_ESC]  = { { 0.0, -0.040, 0.0 }, { 1500, 1500, 1500 }, { 22.0, 22.0, 22.0 } },
     /* Small boards wrapped in tape or foam. */
-    [BOARD_FOE]  = { { -0.02, 0.0, 0.0 }, { 250, 250, 250 }, { 16.0, 16.0, 16.0 } },
+    [BOARD_FOE]  = { { -0.02, 0.0, 0.0 }, { 250, 250, 250 }, { 22.0, 22.0, 22.0 } },
 };
 
-/* What the shapes are made of: yield strength, MPa. The softer side of a hit
+/* Yield strength, MPa, of shapes whose model gives none. The softer side of a hit
  * crushes further under the same force, so it takes more of the energy. */
 #define NYLON 50.0
-#define ALUMINIUM 275.0
-#define TITANIUM 880.0
-#define STEEL 1300.0
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
 static float clampf(float v, float lo, float hi) {
@@ -79,17 +76,6 @@ static void set_feet(mjModel *m, bool on) {
         int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
         m->geom_contype[g] = m->geom_conaffinity[g] = on;
     }
-}
-
-static double strength_of(const world3d_t *w, int g) {
-    const mjModel *m = w->m;
-    const char *name = m->names + m->name_geomadr[g];
-    if (w->has_weapon && m->geom_bodyid[g] == m->dof_bodyid[w->weapon_v])
-        return strcmp(m->names, "Viper with the horizontal spinner") == 0 ? TITANIUM : STEEL;
-    if (strcmp(name, "ring") == 0 || strncmp(name, "tooth", 5) == 0) return STEEL;
-    if (strcmp(name, "foe_wedge") == 0 && strcmp(m->names, "wedge") == 0) return STEEL;
-    if (strncmp(name, "foe_fork", 8) == 0 || strcmp(name, "foe_arm") == 0) return ALUMINIUM;
-    return NYLON;
 }
 
 bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
@@ -154,8 +140,15 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
         w->foe_reach = hypot(at[0], at[1]) + m->geom_size[3 * sweep];
     }
     m->opt.enableflags |= mjENBL_ENERGY;
-    for (int g = 0; g < m->ngeom && g < MAX_GEOMS; g++)
-        w->give[g] = 1.0 / strength_of(w, g) + 1.0 / MOUNTS;
+    if (m->ngeom > MAX_GEOMS) {
+        fprintf(stderr, "more than %d shapes\n", MAX_GEOMS);
+        world3d_free(w);
+        return false;
+    }
+    for (int g = 0; g < m->ngeom; g++) {
+        double yield = m->nuser_geom ? m->geom_user[g * m->nuser_geom] : 0.0;
+        w->give[g] = 1.0 / (yield > 0.0 ? yield : NYLON) + 1.0 / MOUNTS;
+    }
 
     set_feet(m, false);
     app_config_default(&w->cfg);
