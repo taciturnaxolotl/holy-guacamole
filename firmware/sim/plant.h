@@ -136,6 +136,7 @@ float plant_true_omega(const plant_t *p);     /* rad/s */
 float plant_true_alpha(const plant_t *p);     /* rad/s^2, over the last step */
 void  plant_position(const plant_t *p, float *x, float *y);  /* metres */
 void  plant_velocity(const plant_t *p, float *vx, float *vy); /* m/s */
+void  plant_wheel_rpm(const plant_t *p, float *a, float *b);  /* motor rpm */
 float plant_wheel_slip(const plant_t *p);     /* worst wheel, m/s */
 float plant_battery_volts(const plant_t *p);  /* under load */
 float plant_battery_mah(const plant_t *p);    /* used so far */

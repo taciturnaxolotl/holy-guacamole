@@ -61,6 +61,14 @@ add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 add_hg_test(test_fault_log ${SRC_DIR}/safety/fault_log.c)
 add_hg_test(test_log_store ${SRC_DIR}/safety/fault_log.c ${SRC_DIR}/safety/log_store.c)
 
+# Downloading logs over USB, against stand-ins for TinyUSB and the flash.
+add_hg_test(test_usb_log
+    ${SRC_DIR}/safety/fault_log.c
+    ${SRC_DIR}/safety/log_store.c
+    ${SRC_DIR}/safety/usb_log.c
+)
+target_include_directories(test_usb_log PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/fake_usb)
+
 # Throttle command per speed level, including the attack ceiling.
 add_hg_test(test_control_loop
     ${SRC_DIR}/control/drift.c
@@ -121,6 +129,24 @@ add_hg_test(test_speed_sweep
     ${SIM_DIR}/plant.c
     ${SIM_DIR}/opponent.c
     ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/estimation/imu_convert.c
+    ${SRC_DIR}/estimation/accel_cal.c
+    ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/control/drift.c
+    ${SRC_DIR}/control/pid.c
+    ${SRC_DIR}/app/control_loop.c
+)
+
+# Tuning the plant from a flight log: simulated sessions with known answers.
+add_hg_test(test_log_fit
+    ${EKF_SRCS}
+    ${SIM_DIR}/log_fit.c
+    ${SIM_DIR}/log_file.c
+    ${SIM_DIR}/log_sim.c
+    ${SIM_DIR}/plant.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/imu_synth.c
+    ${SRC_DIR}/safety/fault_log.c
     ${SRC_DIR}/estimation/imu_convert.c
     ${SRC_DIR}/estimation/accel_cal.c
     ${SRC_DIR}/estimation/heading_ekf.c

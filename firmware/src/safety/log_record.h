@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "app/control_loop.h"
+#include "estimation/heading_estimate.h"
 #include "imu/imu_spi.h"
 
 #define LOG_FORMAT_VERSION 2u
@@ -63,15 +65,47 @@ static inline uint16_t log_quant_turn16(float rad) {
     return (uint16_t)(int32_t)(rad * (65536.0f / 6.28318530718f));
 }
 
-static inline void log_set_imu(fault_record_t *r, const imu_sample_t s[IMU_COUNT]) {
-    r->a_xyz[0] = s[IMU_A].accel_x;
-    r->a_xyz[1] = s[IMU_A].accel_y;
-    r->a_xyz[2] = s[IMU_A].accel_z;
-    r->a_gyro_z = s[IMU_A].gyro_z;
-    r->b_xy[0] = s[IMU_B].accel_x;
-    r->b_xy[1] = s[IMU_B].accel_y;
-    r->c_xy[0] = s[IMU_C].accel_x;
-    r->c_xy[1] = s[IMU_C].accel_y;
+/* Everything one sample is made from. */
+typedef struct {
+    uint64_t now_us;
+    const heading_estimate_t *est;
+    const imu_sample_t  *raw;           /* IMU_COUNT readings */
+    const app_command_t *cmd;
+    const app_motors_t  *motors;
+    float    heading_trim;              /* rad */
+    uint16_t rpm_a, rpm_b, batt_mv;
+    bool     calibrating;
+    uint8_t  faults;
+    uint64_t rc_age_us, est_age_us;     /* UINT64_MAX = never */
+} log_inputs_t;
+
+/* max_gap_50us and LOG_FAST are filled in by fault_log_sample(). */
+static inline fault_record_t log_pack(const log_inputs_t *in) {
+    const imu_sample_t *s = in->raw;
+    return (fault_record_t){
+        .t_10us = (uint32_t)(in->now_us / 10u),
+        .heading = log_quant_turn16(in->est->heading),
+        .omega = (int16_t)log_quant(in->est->omega, LOG_OMEGA_PER_RADS, INT16_MIN, INT16_MAX),
+        .a_xyz = { s[IMU_A].accel_x, s[IMU_A].accel_y, s[IMU_A].accel_z },
+        .a_gyro_z = s[IMU_A].gyro_z,
+        .b_xy = { s[IMU_B].accel_x, s[IMU_B].accel_y },
+        .c_xy = { s[IMU_C].accel_x, s[IMU_C].accel_y },
+        .rpm_a = in->rpm_a,
+        .rpm_b = in->rpm_b,
+        .batt_mv = in->batt_mv,
+        .throttle_a = (uint8_t)log_quant(in->motors->throttle_a, 255.0f, 0, 255),
+        .throttle_b = (uint8_t)log_quant(in->motors->throttle_b, 255.0f, 0, 255),
+        .stick_x = (int8_t)log_quant(in->cmd->stick_x, 127.0f, -127, 127),
+        .stick_y = (int8_t)log_quant(in->cmd->stick_y, 127.0f, -127, 127),
+        .heading_trim = (uint8_t)(log_quant_turn16(in->heading_trim) >> 8),
+        .flags = (uint8_t)((in->cmd->armed ? LOG_ARMED : 0u) |
+                           ((uint32_t)in->cmd->mode << LOG_MODE_SHIFT) |
+                           (in->cmd->attack ? LOG_ATTACK : 0u) |
+                           (in->calibrating ? LOG_CAL : 0u)),
+        .faults = in->faults,
+        .rc_age_4ms = log_quant_age(in->rc_age_us, 4000u),
+        .est_age_100us = log_quant_age(in->est_age_us, 100u),
+    };
 }
 
 /* The channels that were not logged come back as zero. */

@@ -130,7 +130,12 @@
 <!-- ============ FLIGHT LOG ============ -->
 <div id="view_log" class="view">
   <div class="bar">
-    <button id="dump" disabled>Pull RAM log</button>
+    <select id="logsel"><option value="0">RAM (not saved yet)</option></select>
+    <button id="dump" disabled>Download</button>
+    <button id="openlog">Open file</button>
+    <input id="logfile" type="file" accept=".guac" style="display:none">
+    <button id="savelog" disabled>Save .guac</button>
+    <button id="savecsv" disabled>Save CSV</button>
     <progress id="prog" max="100" value="0"></progress>
     <span id="dumpinfo">no log loaded</span>
     <span id="dumpstats"></span>
@@ -149,6 +154,17 @@
       <div>
         <p><b>Pack voltage (mV)</b></p>
         <div class="chartwrap"><svg id="c_batt" class="chart" style="height:110px"></svg><div id="tip_batt" class="tooltip"></div></div>
+      </div>
+    </div>
+
+    <div class="cols-2">
+      <div>
+        <p><b>Throttle (%)</b> (<span style="color:green">A</span>, <span style="color:blue">B</span>)</p>
+        <div class="chartwrap"><svg id="c_thr" class="chart" style="height:110px"></svg><div id="tip_thr" class="tooltip"></div></div>
+      </div>
+      <div>
+        <p><b>Inner accelerometer (g)</b> (<span style="color:green">towards the middle</span>, <span style="color:blue">sideways</span>)</p>
+        <div class="chartwrap"><svg id="c_acc" class="chart" style="height:110px"></svg><div id="tip_acc" class="tooltip"></div></div>
       </div>
     </div>
 
@@ -195,6 +211,7 @@ function setConn(on, text) {
   $("connect").textContent = on ? "Disconnect" : "Connect";
   $("dump").disabled = !on;
   $("boot").disabled = !on;
+  if (on) send("LOGS\n"); else setLogs([]);
 }
 async function connect() {
   if (port) { await teardown(); return; }
@@ -253,10 +270,16 @@ async function readLoop(p) {
   } catch (e) { if (!closing) raw("port error: " + e.message); }
   if (port === p && !closing) { port = null; setConn(false); }
 }
-async function send(text) {
-  if (!port || !port.writable) return;
-  const w = port.writable.getWriter();
-  try { await w.write(new TextEncoder().encode(text)); } finally { w.releaseLock(); }
+let sending = Promise.resolve();    /* one writer at a time */
+function send(text) {
+  const p = port;
+  const job = sending.then(async () => {
+    if (!p || !p.writable) return;
+    const w = p.writable.getWriter();
+    try { await w.write(new TextEncoder().encode(text)); } finally { w.releaseLock(); }
+  });
+  sending = job.catch(() => {});
+  return job;
 }
 async function poll() {
   if (port && !dumping) {
@@ -272,9 +295,20 @@ function raw(s) {
 }
 
 /* ---------- protocol parsing ---------- */
+let logRows = [];
+function setLogs(rows) {
+  const sel = $("logsel"), keep = sel.value;
+  sel.innerHTML = '<option value="0">RAM (not saved yet)</option>' + rows.map(r =>
+    `<option value="${r.n}">Saved log #${r.seq}: ${(r.ms/1000).toFixed(1)} s, ${r.samples} samples</option>`).join("");
+  sel.value = [...sel.options].some(o => o.value === keep) && keep !== "0" ? keep : rows.length ? "1" : "0";
+}
 function handleLine(l) {
   raw(l);
-  let m = l.match(/^STATUS t=(\d+)ms armed=(\d) mode=(\d) faults=0x([0-9a-f]+) esc_ok=(\d) motor_fault=(\d) drop=(\d+)(?: imu=([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{2}))?/);
+  let m = l.match(/^LOG n=(\d+) seq=(\d+) samples=(\d+) ms=(\d+)/);
+  if (m) { logRows.push({ n:+m[1], seq:+m[2], samples:+m[3], ms:+m[4] }); return; }
+  if (/^LOGS \d+/.test(l)) { setLogs(logRows); logRows = []; return; }
+  if (l.startsWith("Flight log saved")) { send("LOGS\n"); return; }
+  m = l.match(/^STATUS t=(\d+)ms armed=(\d) mode=(\d) faults=0x([0-9a-f]+) esc_ok=(\d) motor_fault=(\d) drop=(\d+)(?: imu=([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{2}))?/);
   if (m) {
     Object.assign(live, { t:+m[1], armed:m[2]==="1", mode:+m[3], faults:parseInt(m[4],16), escOk:m[5]==="1", motorFault:m[6]==="1", drop:+m[7] });
     if (m[8]) live.imu = [parseInt(m[8],16), parseInt(m[9],16), parseInt(m[10],16)];
@@ -520,93 +554,140 @@ function setProgress(got, total) {
   p.value = frac * 100;
   $("dumpinfo").textContent = `reading ${(frac * 100).toFixed(0)}% (${got}/${total} samples)`;
 }
+/* Layout: firmware/src/safety/log_record.h */
+const LOG_VERSION = 2, SAMPLE_SIZE = 40, MAX_SAMPLES = 10240, MAX_EVENTS = 256;
+const LSM6_G = 0.010417;
+function decodeSample(dv, o) {
+  const flags = dv.getUint8(o + 35);
+  return {
+    t: dv.getUint32(o, true) / 100,
+    hdg: dv.getUint16(o + 4, true) * 360 / 65536,
+    omega: dv.getInt16(o + 6, true) / 32,
+    aRad: -dv.getInt16(o + 8, true) * LSM6_G,
+    aTan: dv.getInt16(o + 10, true) * LSM6_G,
+    raw: [0,1,2,3,4,5,6,7].map(k => dv.getInt16(o + 8 + 2*k, true)),
+    rpmA: dv.getUint16(o + 24, true),
+    rpmB: dv.getUint16(o + 26, true),
+    batt: dv.getUint16(o + 28, true),
+    thrA: dv.getUint8(o + 30) / 2.55,
+    thrB: dv.getUint8(o + 31) / 2.55,
+    stickX: dv.getInt8(o + 32) / 1.27,
+    stickY: dv.getInt8(o + 33) / 1.27,
+    trim: dv.getUint8(o + 34) * 360 / 256,
+    armed: !!(flags & 1), mode: (flags >> 1) & 3, attack: !!(flags & 8), cal: !!(flags & 16), fast: !!(flags & 32),
+    faults: dv.getUint8(o + 36),
+    rcAge: dv.getUint8(o + 37) === 255 ? 65535 : dv.getUint8(o + 37) * 4,
+    estAge: dv.getUint8(o + 38) / 10,
+    gap: dv.getUint8(o + 39) * 50,
+  };
+}
+/* A .guac file is the download without its checksums: 16-byte header, events, samples. */
+function decodeLog(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 16 || dv.getUint32(0, true) !== 0x43415547) throw new Error("not a flight log");
+  if (dv.getUint16(4, true) !== LOG_VERSION || dv.getUint16(6, true) !== SAMPLE_SIZE)
+    throw new Error(`log format ${dv.getUint16(4, true)}, this page reads ${LOG_VERSION}`);
+  const nEvents = dv.getUint32(8, true), nSamples = dv.getUint32(12, true);
+  const base = 16 + nEvents * 8;
+  if (nEvents > MAX_EVENTS || nSamples > MAX_SAMPLES || bytes.length < base + nSamples * SAMPLE_SIZE)
+    throw new Error("log is cut short");
+  const events = [], samples = [];
+  for (let i = 0; i < nEvents; i++) {
+    const o = 16 + i * 8;
+    events.push({ t: dv.getUint32(o, true), code: dv.getUint16(o+4, true), arg: dv.getUint16(o+6, true) });
+  }
+  for (let i = 0; i < nSamples; i++) samples.push(decodeSample(dv, base + i * SAMPLE_SIZE));
+  return { bytes, events, samples };
+}
+function showLog(l) {
+  log = l;
+  $("savelog").disabled = $("savecsv").disabled = false;
+  renderLog();
+}
+function saveFile(name, data, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function saveCsv() {
+  const cols = ["hdg","omega","rpmA","rpmB","batt","thrA","thrB","stickX","stickY","trim","mode","armed","attack","cal","faults","rcAge","estAge","gap"];
+  const names = ["t_ms","heading_deg","spin_rad_s","rpm_a","rpm_b","pack_mv","throttle_a_pct","throttle_b_pct","stick_x_pct","stick_y_pct","trim_deg","mode","armed","attack","calibrating","faults","radio_age_ms","imu_age_ms","tick_gap_us",
+    "a_x","a_y","a_z","a_gyro_z","b_x","b_y","c_x","c_y"];
+  const rows = log.samples.map(s => [s.t.toFixed(2), ...cols.map(c => +(+s[c]).toFixed(3)), ...s.raw].join(","));
+  saveFile(log.name + ".csv", names.join(",") + "\n" + rows.join("\n") + "\n", "text/csv");
+}
+async function openLog(file) {
+  try {
+    showLog(Object.assign(decodeLog(new Uint8Array(await file.arrayBuffer())), { name: file.name.replace(/\.guac$/, "") }));
+  } catch (e) { $("dumpinfo").textContent = `${file.name}: ${e.message}`; }
+}
 async function dump() {
   if (!port || dumping) return;
   dumping = true;
   const t0 = performance.now();
-  $("dumpinfo").textContent = "starting binary dump...";
+  $("dumpinfo").textContent = "starting download...";
   $("dumpstats").textContent = "";
   let retries = 0;
+  const which = +$("logsel").value;
   try {
-    /* 1. Pause capture & read header + events */
-    let beginFrame = null;
-    for (let attempt = 0; attempt < 3 && !beginFrame; attempt++) {
+    /* 1. Hold capture and read the header and events. */
+    let begin = null;
+    for (let attempt = 0; attempt < 3 && !begin; attempt++) {
       try {
         const p = readBinFrame("GUAC", 16, dv => {
           const ver = dv.getUint16(4, true), sz = dv.getUint16(6, true), nev = dv.getUint32(8, true);
-          return (ver === 1 && sz === 24 && nev <= 1024) ? 16 + nev * 8 + 4 : 0;
+          return (ver === LOG_VERSION && sz === SAMPLE_SIZE && nev <= MAX_EVENTS) ? 16 + nev * 8 + 4 : 0;
         }, 1500);
-        await send("BBEGIN\n");
-        beginFrame = await p;
+        await send(`BBEGIN ${which}\n`);
+        begin = await p;
       } catch (e) { retries++; }
     }
-    if (!beginFrame) throw new Error("BBEGIN failed");
+    if (!begin) throw new Error("no answer (is the firmware older than this page?)");
+    const head = begin.subarray(0, begin.length - 4);
+    const nSamples = new DataView(begin.buffer, begin.byteOffset).getUint32(12, true);
+    const bytes = new Uint8Array(head.length + nSamples * SAMPLE_SIZE);
+    bytes.set(head);
 
-    const bdv = new DataView(beginFrame.buffer, beginFrame.byteOffset, beginFrame.byteLength);
-    const nEvents = bdv.getUint32(8, true);
-    const nSamples = bdv.getUint32(12, true);
-    const events = [];
-    for (let i = 0; i < nEvents; i++) {
-      const o = 16 + i * 8;
-      events.push({ t: bdv.getUint32(o, true), code: bdv.getUint16(o+4, true), arg: bdv.getUint16(o+6, true) });
-    }
-
-    /* 2. Pull samples in 32-record (784 B) CRC-checked chunks — fits inside
-     * macOS's 1 KB TTY buffer so Web Serial never drops bytes or retries. */
-    const samples = [];
-    const CHUNK = 32;
+    /* 2. Pull samples in 24-record (976 B) CRC-checked chunks: they fit inside
+     * macOS's 1 KB TTY buffer, so Web Serial never drops bytes. */
+    const CHUNK = 24;
     let lastUi = 0;
     for (let start = 0; start < nSamples; start += CHUNK) {
       const want = Math.min(CHUNK, nSamples - start);
-      let cframe = null;
-      for (let attempt = 0; attempt < 4 && !cframe; attempt++) {
+      let frame = null;
+      for (let attempt = 0; attempt < 4 && !frame; attempt++) {
         try {
           const p = readBinFrame("GCHK", 12, dv => {
             const s0 = dv.getUint32(4, true), cnt = dv.getUint16(8, true);
-            return (s0 === start && cnt === want) ? 12 + cnt * 24 + 4 : 0;
+            return (s0 === start && cnt === want) ? 12 + cnt * SAMPLE_SIZE + 4 : 0;
           }, 200);
           await send(`BREAD ${start} ${want}\n`);
-          cframe = await p;
+          frame = await p;
         } catch (e) { retries++; }
       }
-      if (!cframe) throw new Error(`BREAD ${start} failed`);
-      const cdv = new DataView(cframe.buffer, cframe.byteOffset, cframe.byteLength);
-      for (let i = 0; i < want; i++) {
-        const o = 12 + i * 24;
-        samples.push({
-          t: cdv.getUint32(o, true),
-          rcAge: cdv.getUint16(o + 4, true),
-          estAge: cdv.getUint16(o + 6, true),
-          batt: cdv.getUint16(o + 8, true),
-          gap: cdv.getUint16(o + 10, true),
-          faults: cdv.getUint16(o + 12, true),
-          hdg: cdv.getInt16(o + 14, true) / 100,
-          omega: cdv.getInt16(o + 16, true) / 100,
-          rpmA: cdv.getUint16(o + 18, true),
-          rpmB: cdv.getUint16(o + 20, true),
-          armed: cdv.getUint8(o + 22) === 1,
-          mode: cdv.getUint8(o + 23),
-        });
-      }
+      if (!frame) throw new Error(`samples from ${start} did not arrive`);
+      bytes.set(frame.subarray(12, 12 + want * SAMPLE_SIZE), head.length + start * SAMPLE_SIZE);
       const now = performance.now();
-      if (samples.length === nSamples || now - lastUi >= 40) {
+      if (start + want === nSamples || now - lastUi >= 40) {
         lastUi = now;
-        setProgress(samples.length, nSamples);
+        setProgress(start + want, nSamples);
       }
     }
 
-    /* 3. Resume capture */
+    /* 3. Let capture go on. */
     await send("BEND\n");
     const elapsedMs = Math.round(performance.now() - t0);
-    const p = $("prog"); p.value = 100;
-    setTimeout(() => p.classList.remove("on"), 400);
-    raw(`BDUMP ok: ${samples.length} samples, ${events.length} events in ${elapsedMs} ms (retries=${retries})`);
-    log = { samples, events, elapsedMs };
-    renderLog();
+    $("prog").value = 100;
+    setTimeout(() => $("prog").classList.remove("on"), 400);
+    raw(`download ok: ${nSamples} samples in ${elapsedMs} ms (retries=${retries})`);
+    const label = $("logsel").selectedOptions[0].textContent.match(/#(\d+)/);
+    showLog(Object.assign(decodeLog(bytes), { elapsedMs, name: label ? `guac-log-${label[1]}` : "guac-ram-log" }));
   } catch (e) {
     binSink = null;
     try { await send("BEND\n"); } catch (_) {}
-    $("dumpinfo").textContent = "dump failed: " + e.message;
+    $("dumpinfo").textContent = "download failed: " + e.message;
   } finally {
     dumping = false;
   }
@@ -712,19 +793,22 @@ function renderLog() {
 
   mk("c_hdg","tip_hdg","hdg",130,"green",[{label:"heading",fmt:r=>r.hdg.toFixed(1)+"°"},{label:"mode",fmt:r=>MODES[r.mode]}],"°");
   mk("c_omega","tip_omega","omega",90,"purple",[{label:"omega",fmt:r=>r.omega.toFixed(2)+" rad/s"},{label:"rpm",fmt:r=>Math.round(Math.abs(r.omega)*9.5493)}],"");
-  {
-    const h=110, W=svgWidth("c_rpm");
-    const scA = scale(s,"rpmA",t0,t1,W,h,pad), scB = scale(s,"rpmB",t0,t1,W,h,pad);
+  const mk2 = (id, tip, keyA, keyB, h, fields) => {
+    const W=svgWidth(id);
+    const scA = scale(s,keyA,t0,t1,W,h,pad), scB = scale(s,keyB,t0,t1,W,h,pad);
     const ymin=Math.min(scA.ymin,scB.ymin), ymax=Math.max(scA.ymax,scB.ymax);
     const sc={x:scA.x,y:v=>h-pad-(v-ymin)/(ymax-ymin)*(h-2*pad),ymin,ymax};
-    $("c_rpm").innerHTML = grid($("c_rpm"),W,h,sc,"",pad) +
-      `<path fill="none" stroke="green" stroke-width="1.3" d="${linePath(s,"rpmA",sc)}"/>` +
-      `<path fill="none" stroke="blue" stroke-width="1.3" d="${linePath(s,"rpmB",sc)}"/>`;
-    hover("c_rpm","tip_rpm",s,sc,[{label:"ESC A",fmt:r=>r.rpmA+" rpm"},{label:"ESC B",fmt:r=>r.rpmB+" rpm"}],W,h,pad);
-  }
+    $(id).innerHTML = grid($(id),W,h,sc,"",pad) +
+      `<path fill="none" stroke="green" stroke-width="1.3" d="${linePath(s,keyA,sc)}"/>` +
+      `<path fill="none" stroke="blue" stroke-width="1.3" d="${linePath(s,keyB,sc)}"/>`;
+    hover(id,tip,s,sc,fields,W,h,pad);
+  };
+  mk2("c_rpm","tip_rpm","rpmA","rpmB",110,[{label:"ESC A",fmt:r=>r.rpmA+" rpm"},{label:"ESC B",fmt:r=>r.rpmB+" rpm"}]);
+  mk2("c_thr","tip_thr","thrA","thrB",110,[{label:"A",fmt:r=>r.thrA.toFixed(0)+"%"},{label:"B",fmt:r=>r.thrB.toFixed(0)+"%"},{label:"stick",fmt:r=>r.stickX.toFixed(0)+" / "+r.stickY.toFixed(0)+"%"},{label:"attack",fmt:r=>r.attack?"yes":"no"}]);
+  mk2("c_acc","tip_acc","aRad","aTan",110,[{label:"towards the middle",fmt:r=>r.aRad.toFixed(1)+" g"},{label:"sideways",fmt:r=>r.aTan.toFixed(1)+" g"}]);
   mk("c_batt","tip_batt","batt",110,"#b60",[{label:"pack",fmt:r=>(r.batt/1000).toFixed(2)+" V"},{label:"per cell",fmt:r=>(r.batt/1000/CELLS).toFixed(2)+" V"}],"");
   mk("c_gap","tip_gap","gap",90,"blue",[{label:"worst gap",fmt:r=>r.gap+" µs"}],"");
-  mk("c_est","tip_est","estAge",90,"purple",[{label:"est age",fmt:r=>r.estAge+" ms"},{label:"rc age",fmt:r=>fmtAge(r.rcAge)}],"");
+  mk("c_est","tip_est","estAge",90,"purple",[{label:"est age",fmt:r=>r.estAge>=25.5?"stale":r.estAge.toFixed(1)+" ms"},{label:"rc age",fmt:r=>fmtAge(r.rcAge)}],"");
 
   const W=svgWidth("c_fault"), FH=145, rowH=(FH-24)/FAULTS.length;
   let strip = `<line class="axis" x1="0" x2="${W}" y1="${FH-14}" y2="${FH-14}"/>`;
@@ -796,6 +880,10 @@ async function bootsel(){
 if(!("serial" in navigator)){$("conn").textContent="Web Serial needs Chrome or Edge";$("connect").disabled=true;}
 $("connect").onclick=connect;
 $("dump").onclick=dump;
+$("openlog").onclick=()=>$("logfile").click();
+$("logfile").onchange=e=>{const f=e.target.files[0]; e.target.value=""; if(f) openLog(f);};
+$("savelog").onclick=()=>saveFile(log.name+".guac", log.bytes, "application/octet-stream");
+$("savecsv").onclick=saveCsv;
 $("boot").onclick=bootsel;
 $("tab_live").onclick=e=>{e.preventDefault();showView("live");};
 $("tab_health").onclick=e=>{e.preventDefault();showView("health");};
