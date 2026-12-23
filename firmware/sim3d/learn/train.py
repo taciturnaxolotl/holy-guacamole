@@ -111,11 +111,11 @@ def best(w):
     return lambda o: np.tanh(np_actor(w, o)[0])
 
 
-def player(k, build, foes, robot, weights, out, stop):
+def player(k, build, foes, robot, focus, weights, out, stop):
     """Play matches for ever. Early ones are the rules, plain or with slow noise."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     lib, rng = library(build), np.random.default_rng([k, time.time_ns()])
-    w = None
+    w, lost = None, np.full(len(foes), 0.5)         # how often each has beaten us lately
     while not stop.is_set():
         while True:
             try:
@@ -130,6 +130,10 @@ def player(k, build, foes, robot, weights, out, stop):
                 for (ep, info), who in zip(pair, ("rules", "network")):
                     out.put((ep, info | {"who": who, "lead": pair[1][1]["won"] - pair[0][1]["won"]}))
             continue
+        # Practise more against those it loses to. The pairs above stay even, to judge by.
+        odds = 1 - focus + focus * (0.1 + lost)
+        which = int(rng.choice(len(foes), p=odds / odds.sum()))
+        foe = int(foes[which])
         drift = np.zeros(ACTIONS)
         amount = rng.choice([0.0, 0.3, 0.7])
 
@@ -143,6 +147,7 @@ def player(k, build, foes, robot, weights, out, stop):
         ep, info = play(lib, act, foe, seed, **luck)
         info["who"] = "warm" if w is None else "practice"
         if info["ok"]:
+            lost[which] += 0.1 * (1 - info["won"] - lost[which])
             out.put((ep, info))
 
 
@@ -276,7 +281,7 @@ def train(args):
     ctx = mp.get_context("spawn")
     out, stop = ctx.Queue(maxsize=200), ctx.Event()
     inbox = [ctx.Queue() for _ in range(args.players)]
-    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat), inbox[k], out, stop), daemon=True)
+    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat), args.focus, inbox[k], out, stop), daemon=True)
             for k in range(args.players)]
     for c in crew:
         c.start()
@@ -506,6 +511,8 @@ def main():
     t.add_argument("--width", type=int, default=256)
     t.add_argument("--lr", type=float, default=3e-4)
     t.add_argument("--stay", type=float, default=0.01, help="cost of correcting the rules")
+    t.add_argument("--focus", type=float, default=0.0,
+                   help="1: practise mostly against the opponents it loses to. 0: all alike")
     t.add_argument("--gamma", type=float, default=0.99)
     t.add_argument("--ahead", type=int, default=3, help="steps of real reward in each target")
     t.add_argument("--memory", type=int, default=3_000_000)
