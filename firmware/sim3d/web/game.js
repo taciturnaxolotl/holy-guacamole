@@ -212,7 +212,6 @@ const DRESS = {      // to the sizes in ../foes/*.xml
     both(s => {
       const arm = plate([[.0, -.012], [.04, -.012], [.068, .018], [.066, .03], [.054, .032], [.0, .014]], .008); arm.rotateX(Math.PI / 2);
       add(g, arm, c, 0, .031 * s, .001); add(g, cyl(.006, .004, "y"), steel, .06, .037 * s, .024);
-      add(g, plate([[.03, -.003], [.082, -.003], [.082, .003], [.03, .003]], .004), steel, 0, .042 * s, -.016);
     });
     w.position.set(.06, 0, .024);
     const d = plate([...Array(40)].map((_, i) => { const a = i / 40 * 2 * Math.PI, t = i % 20; const r = t < 2 ? .04 : t < 4 ? .036 : .0305; return [r * Math.cos(a), r * Math.sin(a)]; }), .012);
@@ -390,7 +389,7 @@ function tally(id, won) {
 }
 function menu() {
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: .0201 }; call("");
-  $("menu").hidden = false; $("result").hidden = $("score").hidden = $("foot").hidden = true;
+  $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
   $("foes").innerHTML = FOES.map(f => { const r = tally(f.id); return `<button type="button" data-v="${f.id}" style="--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}" aria-pressed="${f === foeInfo}">${f.name}${r ? `<em>${r[0]} won, ${r[1]} lost</em>` : ""}</button>`; }).join("");
   driver(auto);
 }
@@ -404,7 +403,7 @@ function begin() {
   sim.start(foeInfo.id, foeInfo.kind, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, ++seed);
   read(sim.run(1, 0, 0, 0, 0));
   phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
-  $("menu").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
+  $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
 }
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
@@ -441,6 +440,8 @@ function sticks() {
   return { x, y, trim };
 }
 
+// What a replay needs. The first 17 are blended between steps.
+const FILMED = ["x", "y", "z", "qw", "qx", "qy", "qz", "fx", "fy", "fz", "fqw", "fqx", "fqy", "fqz", "weapon", "rpm", "led", "time", "wheelL", "wheelR"];
 // Run the physics for `dt` of match time, keeping every step for the replay.
 let pace = 1;
 function run(dt) {
@@ -452,8 +453,8 @@ function run(dt) {
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
     read(sim.run(STEP, auto ? 0 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim));
-    if (phase === "fight" || since < .4) film.push(Object.values(s).slice(0, 17).concat(s.time));
-    notice();
+    if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
+    if (phase !== "result") notice();
   }
   if (film.length > 6000) film.splice(0, 2000);
   if (asked) pace = mix(pace, done / asked, .05);
@@ -529,7 +530,7 @@ function result() {
   $("cards").hidden = !judged;
   $("cards").innerHTML = "<tr><th></th><th>Damage</th><th>Control</th><th>Aggression</th><th>You</th></tr>" + best.cards.map((c, i) => `<tr><td>Judge ${i + 1}</td>${c.map((n, k) => `<td>${n} of ${[6, 6, 5][k]}</td>`).join("")}<td>${c[0] + c[1] + c[2]} of 17</td></tr>`).join("");
   $("stats").innerHTML = [[`${Math.round(best.dealt)} J`, "damage done"], [`${Math.round(best.taken)} J`, "damage taken"], [`${Math.round(best.hit)} J`, "best hit"]].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
-  $("result").hidden = false; $("foot").hidden = true;
+  $("result").hidden = false; $("foot").hidden = true; for (const o of bits) o.visible = false;
 }
 
 /* ---------------------------------------------------------------- drawing */
@@ -559,7 +560,7 @@ function pose(p, slow, dt) {
   lit = on ? 1 : lit * Math.exp(-dt / .07); arc.visible = pool.visible = lit > .02;
   arc.position.copy(melty.position); arc.quaternion.setFromUnitVectors(Z, up).multiply(qa.setFromAxisAngle(Z, p.led));
   pool.position.set(p.x, p.y, 0); pool.rotation.z = p.led;
-  for (const k of [0, 1]) wheels[k] && (wheels[k].visible = !(k ? s.wheelR : s.wheelL) || (k ? s.wheelR : s.wheelL) < 1);
+  for (const k of [0, 1]) wheels[k] && (wheels[k].visible = !((k ? p.wheelR : p.wheelL) >= 1));
   const near = clamp(1.2 - p.z / .15, 0, 1);
   for (const o of arc.children) o.material.opacity = lit;
   pool.children[0].material.opacity = lit * near;
@@ -600,18 +601,18 @@ function shoot(dt, p) {
 }
 
 const blend = (a, b, k) => {
-  const o = {}; ["x", "y", "z", "qw", "qx", "qy", "qz", "fx", "fy", "fz", "fqw", "fqx", "fqy", "fqz", "weapon", "rpm", "led"].forEach((n, i) => o[n] = mix(a[i], b[i], k));
+  const o = {}; FILMED.forEach((n, i) => o[n] = i < 17 ? mix(a[i], b[i], k) : a[i]);
   qa.set(a[4], a[5], a[6], a[3]).slerp(qb.set(b[4], b[5], b[6], b[3]), k); [o.qx, o.qy, o.qz, o.qw] = qa.toArray();
   qa.set(a[11], a[12], a[13], a[10]).slerp(qb.set(b[11], b[12], b[13], b[10]), k); [o.fqx, o.fqy, o.fqz, o.fqw] = qa.toArray();
   if (Math.abs(a[14] - b[14]) > 3.2) o.weapon = b[14];
   o.spin = turnRate(a[14], b[14], b[17] - a[17] || 1);
   return o;
 };
-// The last big hit, round and round at a twelfth of the speed.
+// The biggest hit once more, at a twelfth of the speed.
 const REEL = 1 / 12, BEFORE = .1, AFTER = .3;
 function replay(dt) {
   const from = film.findIndex(f => f[17] >= bigAt - BEFORE), at = bigAt - BEFORE + reel;
-  reel += dt * REEL; if (reel > BEFORE + AFTER) reel = 0;
+  reel += dt * REEL;
   let i = Math.max(from, 0); while (i < film.length - 2 && film[i + 1][17] < at) i++;
   const a = film[i], b = film[i + 1] || a;
   return blend(a, b, clamp((at - a[17]) / (b[17] - a[17] || 1), 0, 1));
@@ -639,7 +640,11 @@ function frame(now) {
       else if (whole >= (s.dead ? 1 : 4)) call(String(Math.min(10, whole)), `${s.count < 0 ? "Holy Guacamole" : foeInfo.name} is ${s.dead ? "down" : "not moving"}`, 520);
       else if (since > .8 || called !== "|Fight") call("");
     } else if (since > 1.9) result();
-  } else if (phase === "result" && film.length > 2) { p = replay(dt); slow = REEL; }
+  } else if (phase === "result") {
+    const again = film.length > 2 && bigAt > 0 && reel < BEFORE + AFTER;
+    if (again) { p = replay(dt); slow = REEL; } else run(dt);      // then the robots where they stopped
+    if ($("reel").hidden === again) { $("reel").hidden = !again; settled = false; }
+  }
 
   pose(p, slow, dt);
   const go = auto ? { x: s.stickX, y: s.stickY } : u, m = Math.hypot(go.x, go.y);

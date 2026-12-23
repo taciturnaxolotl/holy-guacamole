@@ -80,6 +80,8 @@ void world3d_place_foe(world3d_t *w, double x, double y, double heading, double 
 
 /* The opponent's forward speed, m/s, and turn rate, rad/s counter-clockwise,
  * until told otherwise. On its back it still goes the way it is told. */
+/* Put an opponent's wheel (0 left, 1 right) on, or take it off. */
+void world3d_foe_wheel(world3d_t *w, int k, bool on);
 void world3d_drive_foe(world3d_t *w, double speed, double turn);
 
 /* One firmware tick, with the sticks held as given. */

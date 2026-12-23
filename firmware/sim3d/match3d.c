@@ -155,7 +155,7 @@ static void wear_parts(match3d_t *m) {
     }
     for (int k = 0; k < 2; k++) {
         w->motor_dead[k] = m->wear[PART_MOTOR_A + k] >= 1.0;
-        w->foe_wheel_dead[k] = m->wear[PART_FOE_L + k] >= 1.0;
+        if (!w->foe_wheel_dead[k] && m->wear[PART_FOE_L + k] >= 1.0) world3d_foe_wheel(w, k, false);
     }
     w->weapon_dead = m->wear[PART_WEAPON] >= 1.0;
     if (w->weapon_dead) m->opp.weapon_type = WEAPON_NONE;     /* it rams instead */

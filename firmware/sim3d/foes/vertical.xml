@@ -23,6 +23,7 @@
         <!-- 25 J at 12,000 rpm -->
         <inertial pos="0 0 0" mass="0.054" diaginertia="1.8e-5 3.17e-5 1.8e-5"/>
         <geom name="weapon_disc" priority="1" friction="0.1 0 0" type="cylinder" size="0.031 0.006" euler="1.5707963 0 0"/>
+        <geom name="weapon_sweep" priority="1" friction="0.1 0 0" type="cylinder" size="0.04 0.005" euler="1.5707963 0 0" contype="4" conaffinity="0"/>
         <geom name="bite_1" contype="2" conaffinity="0" type="box" pos=" 0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
         <geom name="bite_2" contype="2" conaffinity="0" type="box" pos="-0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
       </body>

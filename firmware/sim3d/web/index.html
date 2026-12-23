@@ -39,6 +39,7 @@ button:hover{background:#000b}
 
 /* what the referee calls */
 #call{position:fixed;left:0;right:0;top:24%;text-align:center;pointer-events:none;font:700 clamp(84px,19vmin,190px)/.85 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 3px 0 #0006,0 0 40px #0008}
+#reel{position:fixed;left:50%;transform:translateX(-50%);top:max(100px,14%);padding:5px 14px;background:var(--ink);color:var(--paper);font:700 24px/1.1 "Barlow Condensed","Arial Narrow",sans-serif}
 #call small{display:block;font-size:clamp(24px,4.4vmin,40px);line-height:1.1;margin-bottom:6px}
 #call.pop{animation:pop .28s ease-out}
 @keyframes pop{from{transform:scale(1.5);opacity:0}}
@@ -105,6 +106,7 @@ kbd{font:600 14px Barlow,sans-serif;background:#1d150d1a;border-radius:3px;paddi
   <div class="side foe" id="foeside"><b id="foename"></b><div class="hp"><i id="hpt"></i></div><div class="parts"><span id="blade">weapon</span><span id="wheelL">wheel</span><span id="wheelR">wheel</span></div></div>
 </div>
 <div id="call" role="status"></div>
+<div id="reel" hidden>Replay</div>
 <div id="thumb" hidden><i></i></div>
 
 <div id="foot" hidden>

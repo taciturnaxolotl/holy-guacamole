@@ -120,6 +120,13 @@ void world3d_wheel_inertia(world3d_t *w, double times) {
     world3d_reset(w);
 }
 
+void world3d_foe_wheel(world3d_t *w, int k, bool on) {
+    int body = w->m->dof_bodyid[w->foe_wheel_v[k]];
+    w->foe_wheel_dead[k] = !on;
+    for (int g = w->m->body_geomadr[body], n = w->m->body_geomnum[body]; n > 0; g++, n--)
+        w->m->geom_contype[g] = w->m->geom_conaffinity[g] = on;
+}
+
 void world3d_reset(world3d_t *w) {
     mj_resetData(w->m, w->d);
     set_walls(w->m, 1);
@@ -136,8 +143,9 @@ void world3d_reset(world3d_t *w) {
     w->weapon_dead = false;
     for (int k = 0; k < 2; k++) {
         w->hurt_motor[k] = w->hurt_foe_wheel[k] = 0.0;
-        w->motor_dead[k] = w->foe_wheel_dead[k] = false;
+        w->motor_dead[k] = false;
     }
+    for (int k = 0; k < 2; k++) world3d_foe_wheel(w, k, true);
     world3d_drive_foe(w, 0.0, 0.0);
     w->never_flips = false;
 }
