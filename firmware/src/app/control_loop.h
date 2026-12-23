@@ -73,6 +73,16 @@ typedef struct {
     float target_rpm_max;     /* RPM at full stick deflection when PID enabled */
     drift_mod_t mod_mode;     /* DRIFT_MOD_SINUSOIDAL or DRIFT_MOD_SQUARE */
 
+    /* Grip control: keep the spin throttle within slip_margin of the one that
+     * just holds the present spin, omega / omega_free. More than that spins the
+     * wheels against the floor, and a spinning tyre barely slows a slide. It
+     * matters after a hit and during spin-up; at speed it does nothing.
+     * 0 turns it off. */
+    float slip_margin;        /* fraction of full throttle */
+    float omega_free;         /* rad/s; no-load body speed at full throttle:
+                                 KV (rpm/V) * pack volts * 2 pi / 60
+                                 * wheel radius / r_w */
+
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */
     float rpm_med;            /* SPEED_MED target RPM */

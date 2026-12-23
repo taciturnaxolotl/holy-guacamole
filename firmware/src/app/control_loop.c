@@ -13,11 +13,27 @@ static pid_t rpm_pid;
 #define DT_MIN 0.0f
 #define DT_MAX 0.1f
 
+/* Drift authority given up per unit of throttle that grip control holds back. */
+#define GRIP_AUTHORITY_SLOPE 2.0f
+
 /* How far the body turns between commanding a throttle and feeling the
  * thrust: the first-order ESC/motor lag, plus half a control period because
  * each command is held until the next one. Signed with omega. */
 static float drive_lead(const app_config_t *cfg, float omega, float dt) {
     return atanf(omega * cfg->esc_tau_s) + 0.5f * omega * dt;
+}
+
+/* Grip control: hold back the spin throttle, and the drift authority on top
+ * of it, while the robot is much slower than the throttle asks for. */
+static void grip_limit(const app_config_t *cfg, float omega, float *base,
+                       float *authority) {
+    if (cfg->slip_margin <= 0.0f) return;
+    float most = fabsf(omega) / cfg->omega_free + cfg->slip_margin;
+    if (*base <= most) return;
+    float cap = cfg->max_authority - GRIP_AUTHORITY_SLOPE * (*base - most);
+    if (cap < cfg->slip_margin) cap = cfg->slip_margin;
+    if (*authority > cap) *authority = cap;
+    *base = most;
 }
 
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
@@ -67,6 +83,11 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
         base = cmd->base;
     }
 
+    float authority, phi;
+    drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
+                     &authority, &phi);
+    grip_limit(cfg, est->omega, &base, &authority);
+
     /* Spin-only mode: equal throttle, no drift. */
     if (cmd->mode == DRIVE_MODE_SPIN) {
         out.throttle_a = base;
@@ -75,10 +96,6 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     }
 
     /* Drift mode. */
-
-    float authority, phi;
-    drift_from_stick(cmd->stick_x, cmd->stick_y, cfg->max_authority,
-                     &authority, &phi);
     float heading = est->heading - state->heading_trim;
     phi -= cfg->drift_phase + drive_lead(cfg, est->omega, dt);
     drift_throttles_t d = drift_compute(heading, base, authority, phi, cfg->mod_mode);
@@ -93,6 +110,8 @@ void app_config_default(app_config_t *cfg) {
     cfg->esc_tau_s = 0.003f;
     cfg->pid_enabled = false;
     cfg->target_rpm_max = 4250.0f;
+    cfg->slip_margin = 0.0f;
+    cfg->omega_free = 510.0f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;
     cfg->rpm_low = 1000.0f;
     cfg->rpm_med = 2000.0f;
