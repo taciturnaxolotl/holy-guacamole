@@ -214,8 +214,8 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
  * driver on the trim stick. `trick`: trick_t, from a person only. */
 const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
     trick_phase_t p = m.w.tricks.phase;
-    /* The light only shows the way while it spins flat, so nobody trims by it then. */
-    bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW;
+    /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
+    bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
     m.w.trick = manual ? (trick_t)trick : TRICK_NONE;
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,

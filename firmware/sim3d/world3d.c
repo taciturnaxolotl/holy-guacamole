@@ -56,6 +56,7 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
 #define CUT_HIGH 28           /* and up it */
 #define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
 #define MAX_JOINTS 32
+#define SLOW_RPM 150.0
 #define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
@@ -828,9 +829,11 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);
-    if (fabsf(shown - w->shown_prev) > 3.14159265f) {
-        const mjtNum *R = d->xmat + 9 * w->melty_body;
-        w->led_error = wrap_pi((float)atan2(R[4], R[1]) - 1.5707963f);
-    }
+    const mjtNum *R = d->xmat + 9 * w->melty_body;
+    float light = (float)atan2(R[4], R[1]) - 1.5707963f;
+    if (fabsf(shown - w->shown_prev) > 3.14159265f) w->led_error = wrap_pi(light);
+    /* Not turning, as in car mode: whoever drives sees it go the wrong way instead. */
+    else if (fabs(world3d_rpm(w)) < SLOW_RPM && fabs(R[8]) > 0.9)
+        w->led_error = wrap_pi(R[8] > 0.0 ? light - shown : light + shown);
     w->shown_prev = shown;
 }
