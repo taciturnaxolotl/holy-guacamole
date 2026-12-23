@@ -48,6 +48,13 @@ void driver_default(driver_t *d) {
     d->camera.on = false;
 }
 
+void driver_beginner(driver_t *d) {
+    driver_default(d);
+    d->delay_s = 0.35f;
+    d->aim_noise_m = 0.12f;
+    d->beginner = true;
+}
+
 void pilot_init(pilot_t *p, const tactic_t *t, const driver_t *d, uint64_t seed) {
     *p = (pilot_t){0};
     p->tactic = *t;
@@ -187,7 +194,17 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
 
     if (t->path == PATH_FIGHTER) {
         brain_output_t o = ask_brain(p, s, rpm, half);
-        p->out = (pilot_out_t){ o.stick_x, o.stick_y, o.trim, o.attack };
+        p->out = (pilot_out_t){ o.stick_x, o.stick_y, o.trim, o.attack, o.brake };
+        return p->out;
+    }
+
+    if (d->beginner) {
+        float ex = s->opp_x - s->x + p->err_x, ey = s->opp_y - s->y + p->err_y;
+        float far = sqrtf(ex * ex + ey * ey) + 1e-3f, off = fabsf(s->led_error);
+        if (off > 0.6f) p->trimming = true;
+        if (off < 0.15f) p->trimming = false;
+        p->out = (pilot_out_t){ .stick_x = ex / far, .stick_y = ey / far, .attack = true,
+                                .trim = p->trimming ? (s->led_error > 0.0f ? 0.6f : -0.6f) : 0.0f };
         return p->out;
     }
 
@@ -218,7 +235,8 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
         want *= choose_path(p, s, dist, half, &ux, &uy);
     }
     brain_vec_t stick = brain_stick((brain_vec_t){ ux, uy }, want, (brain_vec_t){ s->x, s->y },
-                                    (brain_vec_t){ s->vx, s->vy }, half);
+                                    (brain_vec_t){ s->vx, s->vy }, half,
+                                    BRAIN_WALL_ROOM);
     p->out.stick_x = stick.x;
     p->out.stick_y = stick.y;
     p->out.attack = t->attack_range_m < 0.0f || dist < t->attack_range_m;

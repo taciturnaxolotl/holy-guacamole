@@ -1,0 +1,44 @@
+<mujoco model="horizontal bar spinner">
+  <!-- Low box with a 130 mm bar in front, turning counter-clockwise at the height of
+       the melty's ring. It can drive on its back. -->
+  <include file="../arena.xml"/>
+  <worldbody>
+    <body name="foe" pos="0.8 0 0.0201">
+      <freejoint name="foe"/>
+      <inertial pos="-0.012 0 0" mass="0.31" diaginertia="5e-4 6e-4 1e-3"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.0225 0 0" size="0.0375 0.05 0.015"/>
+      <geom name="foe_arm" type="box" pos="0.03 0 -0.0095" size="0.03 0.012 0.0035"/>
+      <geom name="foe_arm_top" type="box" pos="0.03 0 0.0095" size="0.03 0.012 0.0035"/>
+      <geom name="foe_skid" class="skid" type="sphere" pos="0.04 0 -0.0135" size="0.006"/>
+      <geom name="foe_skid_top" class="skid" type="sphere" pos="0.04 0 0.0135" size="0.006"/>
+      <body name="foe_wl" pos="-0.055 0.062 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
+      </body>
+      <body name="foe_wr" pos="-0.055 -0.062 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
+      </body>
+      <body name="weapon" pos="0.045 0 0">
+        <joint name="weapon" axis="0 0 1"/>
+        <!-- 45 J at 8,000 rpm -->
+        <inertial pos="0 0 0" mass="0.104" diaginertia="3e-6 1.27e-4 1.28e-4"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.064 0.003" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos=" 0.0325 0 0" size="0.0325 0.009 0.003" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.0325 0 0" size="0.0325 0.009 0.003" friction="0.5 0.002 0.0001"/>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="foe" body2="weapon"/>
+    <exclude body1="foe_wl" body2="weapon"/>
+    <exclude body1="foe_wr" body2="weapon"/>
+    <exclude body1="foe" body2="foe_wl"/>
+    <exclude body1="foe" body2="foe_wr"/>
+  </contact>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="0.004" forcerange="-0.05 0.05"/>
+    <velocity name="foe_r" joint="foe_wr" kv="0.004" forcerange="-0.05 0.05"/>
+    <motor name="weapon" joint="weapon"/>
+  </actuator>
+</mujoco>

@@ -1,0 +1,30 @@
+<mujoco model="Viper with its wedge">
+  <!-- FingerTech Viper kit. Published: 313 g, 165 x 140 x 30 mm, 57 mm wheels, 33:1
+       motors (524 rpm on 3S), 3 mm plastic wedge. Shape measured from
+       FingerTech's CAD: it sits nose down by 5 degrees, on its wedge. -->
+  <include file="../arena.xml"/>
+  <worldbody>
+    <body name="foe" pos="0.8 0 0.0287">
+      <freejoint name="foe"/>
+      <inertial pos="0.005 0 0" mass="0.297" diaginertia="5e-4 4.5e-4 9e-4"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.0178 0 -0.0017" size="0.052 0.058 0.0145" euler="0 0.089 0"/>
+      <geom name="foe_wedge" conaffinity="1" class="skid" type="box" pos="0.0513 0 -0.0092" size="0.0232 0.083 0.0015" euler="0 0.9 0"/>
+      <body name="foe_wl" pos="-0.045 0.0691 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0286 0.0095" euler="1.5707963 0 0" mass="0.008"/>
+      </body>
+      <body name="foe_wr" pos="-0.045 -0.0691 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0286 0.0095" euler="1.5707963 0 0" mass="0.008"/>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="foe" body2="foe_wl"/>
+    <exclude body1="foe" body2="foe_wr"/>
+  </contact>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="0.006" forcerange="-0.1 0.1"/>
+    <velocity name="foe_r" joint="foe_wr" kv="0.006" forcerange="-0.1 0.1"/>
+  </actuator>
+</mujoco>

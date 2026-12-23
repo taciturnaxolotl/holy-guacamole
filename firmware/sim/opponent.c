@@ -62,62 +62,131 @@ static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* Drives like someone who has fought spinners: aims where the target will be,
- * slows down rather than overshoot, and backs off while its weapon is slow. */
-static void careful_steer(opponent_t *o, float tx, float ty, float tvx, float tvy,
-                          float target_omega, float arena_half) {
-    float dx = tx - o->x, dy = ty - o->y;
-    float dist = sqrtf(dx * dx + dy * dy);
-    float lead = clampf(dist / o->top_speed, 0.0f, 0.4f);
-    float lim = arena_half - 0.09f;
-    dx = clampf(tx + tvx * lead, -lim, lim) - o->x;
-    dy = clampf(ty + tvy * lead, -lim, lim) - o->y;
-    float err = wrap_pi(atan2f(dy, dx) - o->heading);
-    float turn = clampf(12.0f * err, -o->top_turn, o->top_turn);
-    float facing = clampf(cosf(err), 0.0f, 1.0f);
-    bool dangerous = fabsf(target_omega) > 230.0f;
-    float speed;
+/* How a person who has fought spinners drives. */
+#define REACTION_S 0.22f      /* the target is seen this late */
+#define TURN_GAIN 10.0f       /* rad/s asked for per rad off */
+#define TURN_FIX 6.0f         /* more stick while it does not turn as asked, 1/s */
+#define FAST_RAD_S 230.0f     /* a melty this fast bites */
+#define WEAK_RAD_S 130.0f     /* and this slow it is easy prey */
+#define CREEP 0.35f           /* of full speed */
+#define SCOOP_M 0.18f         /* a target this close ahead is on the scoop */
+#define LIFT_S 2.0f           /* holds it up at most this long */
+#define STUCK_S 0.35f
+#define UNSTICK_S 0.30f
 
-    if (o->weapon_type != WEAPON_NONE && o->weapon < 0.8f && dist < 0.8f) {
-        float bx = o->x - 0.2f * cosf(o->heading), by = o->y - 0.2f * sinf(o->heading);
-        bool room = fabsf(bx) < lim && fabsf(by) < lim;
-        speed = room ? -o->top_speed : 0.0f;
-    } else if (dangerous && dist < 0.8f && dist > 0.3f) {
-        /* Creep, so that it cannot be sidestepped. */
-        speed = 0.35f * o->top_speed * facing * facing;
-    } else {
-        speed = o->top_speed * facing * facing * facing;
+typedef struct { float x, y; } spot_t;
+
+/* Point the front, or the back if `reverse`, at a spot and go there. */
+static void drive_to(opponent_t *o, spot_t to, float speed, bool reverse, float dt) {
+    float want = atan2f(to.y - o->y, to.x - o->x) - (reverse ? 3.14159265f : 0.0f);
+    float err = wrap_pi(want - o->heading);
+    float rate = clampf(TURN_GAIN * err, -o->top_turn, o->top_turn);
+    /* It turns less than asked while the weapon's motor twists it round. */
+    o->turn_fix = clampf(o->turn_fix + TURN_FIX * (rate - o->omega) * dt,
+                         -o->top_turn, o->top_turn);
+    if (rate * o->turn_fix < 0.0f && fabsf(err) > 0.3f) o->turn_fix = 0.0f;
+    /* Curve in rather than stop to aim. */
+    float go = clampf(1.4f * cosf(err) - 0.2f, 0.0f, 1.0f) * speed;
+    /* Full stick is full stick: what one wheel gains to turn, both lose ahead. */
+    float turn = rate + o->turn_fix;
+    float most = clampf(o->top_speed - o->half_w * fabsf(turn), 0.0f, o->top_speed);
+    if (go > most) go = most;
+    opponent_command(o, reverse ? -go : go, turn);
+}
+
+/* Away from the target, the way that leaves most room. */
+static void keep_away(opponent_t *o, spot_t foe, float lim, float dt) {
+    spot_t best = { 0.0f, 0.0f };
+    float most = -1e9f;
+    for (int i = 0; i < 12; i++) {
+        float a = 0.5235988f * (float)i;
+        spot_t s = { clampf(o->x + 0.5f * cosf(a), -lim, lim),
+                     clampf(o->y + 0.5f * sinf(a), -lim, lim) };
+        float mx = 0.5f * (o->x + s.x), my = 0.5f * (o->y + s.y);
+        float room = hypotf(s.x - foe.x, s.y - foe.y) + hypotf(mx - foe.x, my - foe.y);
+        /* Corners are traps, and turning round takes time. */
+        float corner = clampf(hypotf(s.x, s.y) - 0.9f, 0.0f, 1.0f);
+        float turn = fabsf(sinf(a - o->heading));
+        float score = room - corner - 0.2f * turn + 0.5f * hypotf(s.x - o->x, s.y - o->y);
+        if (score > most) {
+            most = score;
+            best = s;
+        }
     }
-    opponent_command(o, speed, turn);
+    bool back = cosf(atan2f(best.y - o->y, best.x - o->x) - o->heading) < 0.0f;
+    drive_to(o, best, o->top_speed, back, dt);
 }
 
 void opponent_steer(opponent_t *o, float tx, float ty, float tvx, float tvy,
-                    float target_omega, float arena_half) {
+                    float target_omega, float arena_half, float dt) {
     if (o->kind == OPP_STILL) {
         opponent_command(o, 0.0f, 0.0f);
         return;
     }
-    if (o->careful) {
-        careful_steer(o, tx, ty, tvx, tvy, target_omega, arena_half);
+    float lim = arena_half - 0.09f, spin = fabsf(target_omega);
+    float dist = hypotf(tx - o->x, ty - o->y);
+    bool fast = spin > FAST_RAD_S, weak = spin < WEAK_RAD_S;
+    bool armed = o->weapon_type != WEAPON_NONE;
+
+    /* Against a wall or on its edge: back off with a twist and try again. */
+    bool pushing = fabsf(o->cmd_speed) > 0.3f * o->top_speed && dist > 0.25f;
+    bool still = hypotf(o->vx, o->vy) < 0.1f;
+    o->stuck_s = pushing && still ? o->stuck_s + dt : 0.0f;
+    if (o->stuck_s > STUCK_S) {
+        o->unstick_s = UNSTICK_S;
+        o->unstick_speed = o->cmd_speed > 0.0f ? -o->top_speed : o->top_speed;
+        o->stuck_s = 0.0f;
+    }
+    if (o->unstick_s > 0.0f) {
+        o->unstick_s -= dt;
+        opponent_command(o, o->unstick_speed, 0.5f * o->top_turn);
         return;
     }
-    float dx = tx - o->x, dy = ty - o->y;
-    float dist = sqrtf(dx * dx + dy * dy);
-    float err = wrap_pi(atan2f(dy, dx) - o->heading);
-    float turn = clampf(10.0f * err, -o->top_turn, o->top_turn);
 
-    /* Drive in only when roughly pointing at the target. */
-    float speed = o->top_speed * clampf(cosf(err) * 1.5f - 0.5f, 0.0f, 1.0f);
+    /* Where the target is now, and will be when it gets there. One without a
+     * weapon does better chasing than cutting it off. */
+    float lead = (armed ? REACTION_S : 0.0f) + clampf(dist / o->top_speed, 0.0f, 0.4f);
+    spot_t now = { clampf(tx + tvx * REACTION_S, -lim, lim),
+                   clampf(ty + tvy * REACTION_S, -lim, lim) };
+    spot_t meet = { clampf(tx + tvx * lead, -lim, lim), clampf(ty + tvy * lead, -lim, lim) };
 
-    if (o->kind == OPP_PATIENT && fabsf(target_omega) > 230.0f && dist < 0.9f) {
-        /* Back away while facing the spinner, unless a wall is behind. */
-        float bx = o->x - 0.2f * cosf(o->heading), by = o->y - 0.2f * sinf(o->heading);
-        bool room = fabsf(bx) < arena_half - 0.05f && fabsf(by) < arena_half - 0.05f;
-        speed = room ? -o->top_speed : o->top_speed;
-    } else if (o->kind == OPP_PATIENT && fabsf(target_omega) > 230.0f) {
-        speed = 0.0f;
+    /* Wait for the weapon, unless the target is as slow. */
+    bool wait = armed && o->weapon < (weak ? 0.4f : 0.8f);
+    if (o->kind == OPP_PATIENT) wait = fast;
+    if (wait) {
+        if (dist < (armed ? 0.5f : 0.9f)) keep_away(o, now, lim, dt);
+        else drive_to(o, meet, 0.0f, false, dt);      /* turn to face it */
+        return;
     }
-    opponent_command(o, speed, turn);
+    /* Creep in on one that bites, so that it cannot be sidestepped. */
+    bool creep = o->careful && fast && dist < 0.8f && dist > 0.3f;
+    if (o->all_round) creep = false;
+    bool back = o->all_round && cosf(atan2f(meet.y - o->y, meet.x - o->x) - o->heading) < 0.0f;
+    drive_to(o, meet, creep ? CREEP * o->top_speed : o->top_speed, back, dt);
+}
+
+bool opponent_lift(opponent_t *o, float tx, float ty, bool on_its_back, float dt) {
+    if (!o->lifter) return false;
+    float c = cosf(o->heading), s = sinf(o->heading), dx = tx - o->x, dy = ty - o->y;
+    float ahead = dx * c + dy * s, aside = -dx * s + dy * c;
+    bool on_scoop = ahead > 0.0f && ahead < SCOOP_M && fabsf(aside) < 0.07f;
+    if (o->lift_s > 0.0f) {
+        o->lift_s += dt;
+        /* The arm needs a moment to do anything, so do not give up on it at once. */
+        bool done = o->righting ? o->lift_s > 0.8f
+                                : o->lift_s > LIFT_S || (!on_scoop && o->lift_s > 0.4f);
+        if (done) {
+            o->lift_s = 0.0f;
+            o->lower_s = 0.5f;
+        }
+    } else if (o->lower_s > 0.0f) {
+        o->lower_s -= dt;
+    } else if (on_scoop || on_its_back) {
+        o->lift_s = dt;
+        o->righting = on_its_back;
+    }
+    if (o->righting && o->lift_s > 0.0f) opponent_command(o, -o->top_speed, 0.0f);
+    return o->lift_s > 0.0f;
 }
 
 void opponent_step(opponent_t *o, float dt) {

@@ -11,3 +11,4 @@ build/
 compile_commands.json
 build-web/
 build-sim3d/
+MUJOCO_LOG.TXT

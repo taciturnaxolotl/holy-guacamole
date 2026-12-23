@@ -1,0 +1,62 @@
+<mujoco model="Helix">
+  <!-- Kyle Davis's Helix, a ring spinner designed in 2025. Published: a 10 inch, one
+       toothed AR500 ring with a counterweight, opening 133 mm or less, 159 g in the
+       first version, 128 J; two RS2205 motors on 4S; tank treads between 2 mm carbon
+       plates; drives either way up. Guessed: the ring's weight now (140 g), which
+       with 128 J gives 5,600 rpm (the published tip speed would need 8,700, more
+       than those motors can turn it); the body's height, the ring's height, the
+       weight as the class limit, and the treads, here two linked wheels a side. -->
+  <include file="../arena.xml"/>
+  <worldbody>
+    <body name="foe" pos="0.8 0 0.0156">
+      <freejoint name="foe"/>
+      <inertial pos="0 0 0" mass="0.284" diaginertia="2.8e-4 2.8e-4 5.2e-4"/>
+      <geom name="foe_plates" user="300" type="cylinder" size="0.064 0.0115"/>
+      <body name="foe_wl" pos="0.038 0.045 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0155 0.004" euler="1.5707963 0 0" mass="0.0075"/>
+      </body>
+      <body name="foe_wl_back" pos="-0.038 0.045 0">
+        <joint name="foe_wl_back" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0155 0.004" euler="1.5707963 0 0" mass="0.0075"/>
+      </body>
+      <body name="foe_wr" pos="0.038 -0.045 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0155 0.004" euler="1.5707963 0 0" mass="0.0075"/>
+      </body>
+      <body name="foe_wr_back" pos="-0.038 -0.045 0">
+        <joint name="foe_wr_back" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.0155 0.004" euler="1.5707963 0 0" mass="0.0075"/>
+      </body>
+      <body name="weapon" pos="0 0 -0.005">
+        <joint name="weapon" axis="0 0 1"/>
+        <inertial pos="0 0 0" mass="0.14" diaginertia="3e-4 4.5e-4 7.5e-4"/>
+        <geom name="weapon_disc" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.076 0.0023"/>
+        <geom name="weapon_sweep" user="1300" priority="1" friction="0.1 0 0" type="cylinder" size="0.1265 0.0023" contype="4" conaffinity="0"/>
+        <geom name="bite_1" user="1300" contype="2" conaffinity="0" type="box" pos="0.1005 0 0" size="0.0265 0.012 0.0024" friction="0.5 0.002 0.0001"/>
+        <geom name="bite_2" user="1300" contype="2" conaffinity="0" type="box" pos="-0.082 0 0" size="0.012 0.038 0.0024" friction="0.5 0.002 0.0001"/>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="foe" body2="weapon"/>
+    <exclude body1="foe_wl" body2="weapon"/>
+    <exclude body1="foe_wr" body2="weapon"/>
+    <exclude body1="foe" body2="foe_wl"/>
+    <exclude body1="foe" body2="foe_wr"/>
+    <exclude body1="foe_wl_back" body2="weapon"/>
+    <exclude body1="foe_wr_back" body2="weapon"/>
+    <exclude body1="foe" body2="foe_wl_back"/>
+    <exclude body1="foe" body2="foe_wr_back"/>
+  </contact>
+  <equality>
+    <!-- The tread makes both ends of a side turn together. -->
+    <joint joint1="foe_wl_back" joint2="foe_wl"/>
+    <joint joint1="foe_wr_back" joint2="foe_wr"/>
+  </equality>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="0.003" forcerange="-0.05 0.05"/>
+    <velocity name="foe_r" joint="foe_wr" kv="0.003" forcerange="-0.05 0.05"/>
+    <motor name="weapon" joint="weapon"/>
+  </actuator>
+</mujoco>

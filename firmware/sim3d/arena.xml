@@ -1,32 +1,61 @@
-<mujoco model="holy guacamole against a vertical spinner">
-  <!-- Units: metres, kg, s. z up. The melty is the v3.4h puck, resting height
+<mujoco model="holy guacamole">
+  <!-- The arena and the melty. Load one of foes/*.xml, which adds an opponent.
+       Their wheels stick out behind, so that none can stand on its tail.
+       Units: metres, kg, s. z up. The melty is the v3.4h puck, resting height
        21 mm at the wheel axles. Its teeth are on body y, its wheels on body x.
        Contact softness is a guess: about 0.2 ms, bouncing back at a third of the
-       speed, for steel on printed nylon. -->
+       speed, for steel on printed nylon. user is a shape's yield strength in MPa, which
+       shares out a hit's energy; without one it is nylon, about 50. -->
+  <!-- Not Euler or implicitfast: they leave out how gyroscopic forces change over
+       a step, which feeds energy to anything spinning this fast and throws it
+       about. implicit takes a little away instead. -->
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="2e-5" integrator="implicitfast" cone="elliptic" impratio="10" gravity="0 0 -9.80665">
+  <option timestep="2e-5" integrator="implicit" cone="elliptic" impratio="10" gravity="0 0 -9.80665">
     <flag eulerdamp="disable"/>
   </option>
-  <size njmax="500" nconmax="100"/>
+  <size njmax="800" nconmax="150"/>
   <default>
-    <geom condim="3" solref="0.0002 0.32" solimp="0.95 0.99 0.0005" friction="0.3 0.002 0.0001"/>
+    <geom condim="3" conaffinity="9" solref="0.0002 0.32" solimp="0.95 0.99 0.0005" friction="0.3 0.002 0.0001"/>
     <default class="tyre"><geom solref="0.003 0.7" priority="1" friction="1 0.002 0.0001"/></default>
+    <!-- Skids: without a priority the floor's higher friction would win. -->
+    <default class="skid"><geom priority="1" friction="0.05 0 0"/></default>
   </default>
   <worldbody>
-    <geom name="floor" type="plane" size="1.22 1.22 0.1"/>
-    <geom name="wall_e" type="box" pos=" 1.24 0 0.3" size="0.02 1.26 0.3"/>
-    <geom name="wall_w" type="box" pos="-1.24 0 0.3" size="0.02 1.26 0.3"/>
-    <geom name="wall_n" type="box" pos="0  1.24 0.3" size="1.26 0.02 0.3"/>
-    <geom name="wall_s" type="box" pos="0 -1.24 0.3" size="1.26 0.02 0.3"/>
+    <!-- Bits: 1 is anything solid. 2 is a weapon's teeth, which only bite the
+         melty: let into the floor or a wall they would spend the whole weapon
+         on one kick and throw their robot metres high. 4 is a plain disc in
+         their place, which only the arena feels. 8 is our own teeth. Whatever is
+         nylon leaves out the bits of the other robot's teeth: they do not bounce
+         off it but slice in, which world3d.c works out. -->
+    <!-- 8 ft square and 4 ft high. -->
+    <geom name="floor" type="plane" size="1.22 1.22 0.1" conaffinity="13"/>
+    <geom name="roof" type="plane" pos="0 0 1.22" size="1.22 1.22 0.1" euler="3.1415927 0 0" conaffinity="13"/>
+    <geom name="wall_e" conaffinity="13" type="box" pos=" 1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_w" conaffinity="13" type="box" pos="-1.24 0 0.61" size="0.02 1.26 0.61"/>
+    <geom name="wall_n" conaffinity="13" type="box" pos="0  1.24 0.61" size="1.26 0.02 0.61"/>
+    <geom name="wall_s" conaffinity="13" type="box" pos="0 -1.24 0.61" size="1.26 0.02 0.61"/>
 
     <body name="melty" pos="0 0 0.0211">
       <freejoint name="melty"/>
-      <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis. -->
-      <inertial pos="0 0 0" mass="0.404" diaginertia="6.4e-4 6.4e-4 1.22e-3"/>
-      <geom name="frame" type="cylinder" size="0.0725 0.0145"/>
-      <geom name="ring" type="cylinder" size="0.078 0.00238"/>
-      <geom name="tooth_n" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
-      <geom name="tooth_s" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis.
+           The other two are from the CAD parts. How far they add up past the third
+           is twice the sum of mass times height squared, 2.0e-5, and that alone
+           sets how far steering tips it: see docs/driving.md, "Reaction wheels". -->
+      <inertial pos="0 0 0" mass="0.404" diaginertia="6.8e-4 5.8e-4 1.22e-3"/>
+      <!-- The priority lets the teeth grip a wedge, which only the floor finds slippery. -->
+      <!-- The frame's top and bottom edges are domed: steps through the CAD's outline. -->
+      <geom name="frame" priority="1" conaffinity="1" type="cylinder" size="0.0725 0.0095"/>
+      <geom name="frame_1" priority="1" conaffinity="1" type="cylinder" size="0.0712 0.012"/>
+      <geom name="frame_2" priority="1" conaffinity="1" type="cylinder" size="0.0697 0.0133"/>
+      <geom name="frame_3" priority="1" conaffinity="1" type="cylinder" size="0.068 0.0141"/>
+      <geom name="frame_4" priority="1" conaffinity="1" type="cylinder" size="0.066 0.0145"/>
+      <geom name="ring" user="1300" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
+      <geom name="tooth_n" user="1300" priority="1" contype="8" conaffinity="2" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <geom name="tooth_s" user="1300" priority="1" contype="8" conaffinity="2" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
+      <!-- Low-friction feet front and back, half a millimetre up. Not on the real
+           robot, so world3d.c switches them off unless world3d_build() asks for them. -->
+      <geom name="foot_n" class="skid" type="sphere" pos="0  0.055 -0.0155" size="0.005"/>
+      <geom name="foot_s" class="skid" type="sphere" pos="0 -0.055 -0.0155" size="0.005"/>
       <!-- Where the three IMUs sit; world3d.c moves them to imu_geom's places. -->
       <site name="imu_a"/><site name="imu_b"/><site name="imu_c"/>
       <!-- Forward throttle spins the robot counter-clockwise. -->
@@ -41,51 +70,19 @@
         <geom name="tyre_b" class="tyre" type="cylinder" size="0.021 0.0057" euler="0 1.5707963 0"/>
       </body>
     </body>
-
-    <!-- 1 lb box on two driven wheels and a slippery front skid, with a two-tooth
-         weapon in front that cuts upwards. -->
-    <body name="foe" pos="0.8 0 0.0201">
-      <freejoint name="foe"/>
-      <inertial pos="0.01 0 0.008" mass="0.34" diaginertia="6e-4 7e-4 1.1e-3"/>
-      <geom name="foe_box" type="box" pos="-0.02 0 0.006" size="0.055 0.05 0.018"/>
-      <geom name="foe_fork_l" type="box" pos="0.045 0.035 0.022" size="0.02 0.005 0.012"/>
-      <geom name="foe_fork_r" type="box" pos="0.045 -0.035 0.022" size="0.02 0.005 0.012"/>
-      <geom name="foe_skid" type="sphere" pos="0.04 0 -0.014" size="0.006" friction="0.02 0 0"/>
-      <body name="foe_wl" pos="-0.045 0.062 0">
-        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
-        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
-      </body>
-      <body name="foe_wr" pos="-0.045 -0.062 0">
-        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
-        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
-      </body>
-      <body name="weapon" pos="0.06 0 0.024">
-        <joint name="weapon" axis="0 -1 0"/>
-        <!-- 25 J at 12,000 rpm -->
-        <inertial pos="0 0 0" mass="0.054" diaginertia="1.8e-5 3.17e-5 1.8e-5"/>
-        <geom name="weapon_disc" type="cylinder" size="0.031 0.006" euler="1.5707963 0 0"/>
-        <geom name="bite_1" type="box" pos=" 0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
-        <geom name="bite_2" type="box" pos="-0.034 0 0" size="0.006 0.006 0.005" friction="0.5 0.002 0.0001"/>
-      </body>
-    </body>
   </worldbody>
   <contact>
-    <!-- The floor only holds the tyres up; world3d.c adds their grip. -->
-    <pair geom1="floor" geom2="tyre_a" condim="1" solref="0.003 0.7"/>
-    <pair geom1="floor" geom2="tyre_b" condim="1" solref="0.003 0.7"/>
+    <!-- world3d.c holds the tyres up, as springs, and adds their grip. These act only
+         once the tread is squashed flat onto the hub. -->
+    <pair geom1="floor" geom2="tyre_a" condim="1" solref="0.001 0.7" margin="-0.0022"/>
+    <pair geom1="floor" geom2="tyre_b" condim="1" solref="0.001 0.7" margin="-0.0022"/>
     <exclude body1="melty" body2="wheel_a"/>
     <exclude body1="melty" body2="wheel_b"/>
-    <exclude body1="foe" body2="weapon"/>
-    <exclude body1="foe" body2="foe_wl"/>
-    <exclude body1="foe" body2="foe_wr"/>
   </contact>
   <actuator>
     <!-- Torque; world3d.c works out the motors. -->
     <motor name="motor_a" joint="wheel_a"/>
     <motor name="motor_b" joint="wheel_b"/>
-    <velocity name="foe_l" joint="foe_wl" kv="0.004" forcerange="-0.05 0.05"/>
-    <velocity name="foe_r" joint="foe_wr" kv="0.004" forcerange="-0.05 0.05"/>
-    <motor name="weapon" joint="weapon"/>
   </actuator>
   <sensor>
     <accelerometer name="acc_a" site="imu_a"/>

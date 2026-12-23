@@ -2,13 +2,12 @@
  * Command line for the 3D simulator.
  *
  *   run3d hit [rpm] [weapon 0..1] [fights]   a vertical spinner drives in at 2 m/s
- *   run3d drive [stick] [inverted] [aware] [tread]
+ *   run3d drive [stick] [inverted] [aware] [tread] [drift_phase]
  *                                            travel speed and direction, with the
  *                                            tread that many times as stiff;
  *                                            aware 0 steers as if never flipped
  *   run3d wayup [rpm] [inverted] [fights]    hits, checking that the firmware
  *                                            knows which way up it is
- *   run3d record hit|flip|drive|drive-aware  one run as JSON, for the replay page
  *   run3d check                              quick checks; fails with status 1
  *
  * Run it from firmware/, or set ARENA_XML.
@@ -24,6 +23,9 @@
 #define FOE_SPEED 2.0
 
 static world3d_t w;
+
+/* The opponent drives in for the first 0.2 s, then stops. */
+static void charge(void) { world3d_drive_foe(&w, w.d->time < 0.2 ? FOE_SPEED : 0.0, 0.0); }
 
 static double height(void) { return w.d->qpos[w.melty_q + 2]; }
 
@@ -45,7 +47,8 @@ typedef struct {
 static hit_result_t run_hit(double secs) {
     hit_result_t r = { .min_rpm = 1e9 };
     while (w.d->time < secs) {
-        world3d_tick(&w, 0.0f, 0.0f, false, w.d->time < 0.2 ? FOE_SPEED : 0.0);
+        charge();
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
         double rpm = fabs(world3d_rpm(&w));
         r.thrown = fmax(r.thrown, height() - 0.021);
         r.tilt = fmax(r.tilt, acos(fmax(-1.0, fmin(1.0, world3d_up(&w)))));
@@ -90,7 +93,8 @@ static void wayup(double rpm, bool inverted, int fights) {
         double run = 0.0;
         bool wrong = false;
         while (w.d->time < 3.0) {
-            world3d_tick(&w, 0.0f, 1.0f, true, w.d->time < 0.2 ? FOE_SPEED : 0.0);
+            charge();
+            world3d_tick(&w, 0.0f, 1.0f, world3d_trim(&w));
             wrong = w.state.upside_down != (world3d_up(&w) < 0.0);
             if (fabs(world3d_rpm(&w)) < 600.0) {
                 run = 0.0;
@@ -126,7 +130,7 @@ static travel_t travel(double stick, bool inverted, bool aware) {
     for (int i = 0; i < 10000; i++) {
         bool go = i >= 4000;
         if (i == 6000) { x0 = q[0]; y0 = q[1]; }
-        world3d_tick(&w, 0.0f, go ? (float)stick : 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, go ? (float)stick : 0.0f, world3d_trim(&w));
         if (i < 6000) continue;
         rpm += world3d_rpm(&w);
         tilt += acos(fmin(1.0, fabs(world3d_up(&w))));
@@ -134,48 +138,6 @@ static travel_t travel(double stick, bool inverted, bool aware) {
     }
     return (travel_t){ hypot(q[0] - x0, q[1] - y0) / (n * TICK_S),
                        atan2(q[1] - y0, q[0] - x0) * 57.2958, rpm / n, tilt / n * 57.2958 };
-}
-
-/* Positions in 0.1 mm, quaternions and angles in 1/10000, every millisecond. */
-static void record(const char *what) {
-    bool drive = strncmp(what, "drive", 5) == 0;
-    if (drive) {
-        world3d_reset(&w);
-        w.never_flips = strcmp(what, "drive-aware") != 0;
-        world3d_place_foe(&w, 0.9, 0.9, -2.4, 0.0, 0.0);
-        world3d_place(&w, 0.0, -0.5, 3300.0, 0.0, true);
-    } else {
-        /* The first run that shows it. */
-        bool flip = strcmp(what, "flip") == 0;
-        for (long s = 1; ; s++) {
-            if (s > 200) {
-                fprintf(stderr, "no such run\n");
-                exit(1);
-            }
-            set_up_hit(3500.0, 1.0, s, false);
-            hit_result_t r = run_hit(2.0);
-            if (flip ? r.inverted : !r.inverted && r.thrown > 0.15) {
-                set_up_hit(3500.0, 1.0, s, false);
-                break;
-            }
-        }
-    }
-    double secs = drive ? 4.0 : 2.0;
-    printf("{\"name\":\"%s\",\"dt\":0.001,\"frames\":[", what);
-    for (int i = 0; w.d->time < secs; i++) {
-        bool go = drive && w.d->time > 2.5;
-        if (i % 2 == 0) {
-            const mjtNum *q = w.d->qpos + w.melty_q, *f = w.d->qpos + w.foe_q;
-            printf("%s[", i ? "," : "");
-            for (int k = 0; k < 7; k++) printf("%.0f,", q[k] * 1e4);
-            for (int k = 0; k < 7; k++) printf("%.0f,", f[k] * 1e4);
-            printf("%.0f,%.0f,%.0f,%d]", fmod(w.d->qpos[w.weapon_q], 6.2831853) * 1e4,
-                   world3d_rpm(&w), (double)w.led_error * 1e4, go);
-        }
-        world3d_tick(&w, 0.0f, go ? 1.0f : 0.0f, drive,
-                     !drive && w.d->time < 0.2 ? FOE_SPEED : 0.0);
-    }
-    printf("]}\n");
 }
 
 static int failed;
@@ -192,7 +154,7 @@ static double energy_gained(long seed) {
     w.power = false;
     double last = 1e9, gain = 0.0;
     while (w.d->time < 1.0) {
-        world3d_tick(&w, 0.0f, 0.0f, false, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
         if (world3d_pressed(&w)) continue;
         double e = w.d->energy[0] + w.d->energy[1];
         gain = fmax(gain, e - last);
@@ -207,8 +169,95 @@ static double notices_after(void) {
     world3d_turn_over(&w);
     double t0 = w.d->time;
     while (w.state.upside_down == before && w.d->time < t0 + 1.0)
-        world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     return w.d->time - t0;
+}
+
+/* The most energy gained in one tick while flying free, spinning and tilted,
+ * with the motors off, J. */
+static double flight_gain(void) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, false);
+    w.d->qpos[w.melty_q + 2] = 0.3;
+    w.d->qvel[w.melty_v + 2] = 1.0;
+    w.d->qvel[w.melty_v + 3] = 40.0;
+    w.power = false;
+    double before = 0.0, first = 0.0;
+    for (int i = 0; i < 400; i++) {
+        mj_energyPos(w.m, w.d);
+        mj_energyVel(w.m, w.d);
+        before = w.d->energy[0] + w.d->energy[1];
+        if (i == 0) first = before;
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    }
+    return before - first;
+}
+
+/* A sudden change of speed straight up, as from a kick. A board on springs swings
+ * back through its mounts at nearly that speed. Returns its fastest swing, m/s. */
+static double kicked(double by) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
+    w.d->qpos[w.melty_q + 2] = 0.3;
+    w.power = false;
+    world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    w.d->qvel[w.melty_v + 2] += by;
+    for (int i = 0; i < 40; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    return w.board[BOARD_MAIN].worst;
+}
+
+/* The Viper's bar let into the top of our nylon, deeper each time, and left to cut
+ * at a coarse step. Returns the largest gap between the cutting that was counted and
+ * the energy the robots lost, J. Negative if it cannot load. */
+static double cut_error(void) {
+    double worst = 0.0, cut = 0.0;
+    world3d_free(&w);
+    if (!world3d_init(&w, "sim3d/foes/viper_bar.xml", 1.0)) return -1.0;
+    w.weapon_full = 1152.0;
+    w.m->opt.timestep = 1e-4;
+    w.m->opt.disableflags |= mjDSBL_CONTACT;   /* only the cutting may take energy */
+    world3d_raise_weapon(&w, -0.004);
+    for (int n = 1; n <= 8; n++) {
+        world3d_reset(&w);
+        world3d_open_floor(&w);
+        w.power = false;
+        world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
+        world3d_place_foe(&w, 0.1665 - 0.005 * n, 0.0, 3.14159265, 1.0, 0.0);
+        w.d->qpos[w.weapon_q] = 1.2;
+        w.d->qpos[w.melty_q + 2] += 0.5;       /* clear of the floor and its springy tyres */
+        w.d->qpos[w.foe_q + 2] += 0.5;
+        double e[2];
+        for (int i = 0; i <= 40; i++) {
+            if (i == 0 || i == 40) {
+                mj_fwdPosition(w.m, w.d);
+                mj_energyPos(w.m, w.d);
+                mj_energyVel(w.m, w.d);
+                e[i / 40] = w.d->energy[0] + w.d->energy[1];
+            }
+            if (i < 40) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+        }
+        double counted = w.cut[0] + w.cut[1];
+        worst = fmax(worst, fabs(counted - (e[0] - e[1])));
+        cut += counted;
+    }
+    expect("the bar cuts our nylon, J", cut > 5.0, cut);
+    return worst;
+}
+
+/* Share of two seconds at full stick, from speed, spent off the floor. */
+static double hopping(bool inverted) {
+    world3d_reset(&w);
+    world3d_open_floor(&w);
+    world3d_place(&w, 0.0, 0.0, 3000.0, 0.0, inverted);
+    w.state.upside_down = inverted;
+    int off = 0, n = 4000;
+    for (int i = 0; i < n; i++) {
+        world3d_tick(&w, 0.0f, 1.0f, world3d_trim(&w));
+        off += w.d->qpos[w.melty_q + 2] > 0.0235;
+    }
+    return (double)off / n;
 }
 
 static int check(void) {
@@ -217,12 +266,35 @@ static int check(void) {
     w.tyre_mu = 0.8;
     world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
     while (world3d_rpm(&w) < 3000.0 && w.d->time < 5.0)
-        world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     expect("0 to 3000 rpm in 1.9 to 2.7 s, as the flat simulator", w.d->time > 1.9 && w.d->time < 2.7,
            w.d->time);
     double off = world3d_rpm(&w) / 9.549297 - (double)w.est.omega;
     expect("the heading filter knows the spin within 1 rad/s", fabs(off) < 1.0, off);
     w.tyre_mu = 1.0;
+
+    /* Any step has to keep the robot's clock and the world's together. */
+    double step = w.m->opt.timestep;
+    w.m->opt.timestep = 4e-5;
+    world3d_reset(&w);
+    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+    double drift = w.d->time / (1000 * TICK_S) - 1.0;
+    expect("the world keeps the robot's time, share off", fabs(drift) < 1e-6, drift);
+    /* Steering tips it onto its rim, which throws it into the air, unless the
+     * wheels also oppose the rocking. */
+    w.cfg.steer_slip_max = 0.2f;
+    w.cfg.steer_flat_rpm = 2000.0f;
+    double hop = hopping(false);
+    expect("steering makes it hop, share off the floor", hop > 0.05, hop);
+    w.cfg.rock_damp = 0.01f;
+    hop = hopping(false);
+    expect("not with the wheels opposing the rocking", hop < 0.01, hop);
+    hop = hopping(true);
+    expect("nor on its back", hop < 0.01, hop);
+    w.cfg.steer_slip_max = w.cfg.steer_flat_rpm = w.cfg.rock_damp = 0.0f;
+    double flown = flight_gain();
+    expect("flying free adds no energy, J", flown < 0.05, flown);
+    w.m->opt.timestep = step;
 
     double gain = 0.0;
     for (long s = 1; s <= 4; s++) gain = fmax(gain, energy_gained(s));
@@ -238,18 +310,22 @@ static int check(void) {
     world3d_reset(&w);
     world3d_open_floor(&w);
     world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, false);
-    for (int i = 0; i < 400; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    for (int i = 0; i < 400; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     double over = notices_after();
-    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     double back = notices_after();
     expect("notices being turned over at speed within 0.1 s", over < 0.1, over);
     expect("and being turned back", back < 0.1 && !w.state.upside_down, back);
+    double swung = kicked(4.0);
+    expect("a 4 m/s kick swings the board at 3.4 to 4 m/s", swung > 3.4 && swung < 4.0, swung);
+    double cut = cut_error();
+    expect("cuts count for what the robots lose, J off", cut >= 0.0 && cut < 0.1, cut);
     return failed ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
     const char *xml = getenv("ARENA_XML"), *cmd = argc > 1 ? argv[1] : "";
-    if (!world3d_init(&w, xml ? xml : "sim3d/arena.xml", 1.0)) return 1;
+    if (!world3d_init(&w, xml ? xml : "sim3d/foes/vertical.xml", 1.0)) return 1;
     int status = 0;
     if (strcmp(cmd, "hit") == 0) {
         int fights = argc > 4 ? atoi(argv[4]) : 24;
@@ -260,18 +336,19 @@ int main(int argc, char **argv) {
         wayup(argc > 2 ? atof(argv[2]) : 3500.0, argc > 3 && atoi(argv[3]),
               fights > 0 ? fights : 1);
     } else if (strcmp(cmd, "drive") == 0) {
-        if (argc > 5 && atof(argv[5]) > 0.0)
-            for (int k = 0; k < 2; k++) w.m->pair_solref[2 * k] /= sqrt(atof(argv[5]));
+        if (argc > 5 && atof(argv[5]) > 0.0) {
+            w.tread_k *= atof(argv[5]);
+            w.tread_c *= sqrt(atof(argv[5]));
+        }
+        if (argc > 6) w.cfg.drift_phase = (float)atof(argv[6]);
         travel_t t = travel(argc > 2 ? atof(argv[2]) : 1.0, argc > 3 && atoi(argv[3]),
                             argc <= 4 || atoi(argv[4]));
         printf("%.2f m/s towards %+.0f deg (90 is where the stick points), %.0f rpm, tilt %.1f deg, "
                "LED %+.0f deg off\n", t.speed, t.dir, t.rpm, t.tilt, (double)w.led_error * 57.2958);
-    } else if (strcmp(cmd, "record") == 0 && argc > 2) {
-        record(argv[2]);
     } else if (strcmp(cmd, "check") == 0) {
         status = check();
     } else {
-        fprintf(stderr, "usage: run3d hit|drive|wayup|record|check ...\n");
+        fprintf(stderr, "usage: run3d hit|drive|wayup|check ...\n");
         status = 2;
     }
     world3d_free(&w);

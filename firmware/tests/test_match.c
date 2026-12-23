@@ -216,6 +216,33 @@ static void test_brain_lets_go_when_blind(void) {
     }
 }
 
+/* Slide along the x axis at `speed` from `from`, and say whether it braked. */
+static bool brakes(float from, float speed, float brake_s) {
+    brain_config_t c;
+    brain_t b;
+    double now = 0.0;
+    brain_config_default(&c);
+    brain_init(&b, &c);
+    b.tune.brake_s = brake_s;
+    bool braked = false;
+    for (int i = 0; i < 24; i++) {
+        now += 1.0 / 120.0;
+        brain_input_t in = { .now = now, .foe = { 0.0f, -0.8f, 0.0f, true }, .spin = 200.0f,
+                             .me = { from + speed * (float)i / 120.0f, 0.0f, 0.0f, true },
+                             .spin_valid = true };
+        braked = brain_step(&b, &in).brake;
+    }
+    return braked;
+}
+
+static void test_brakes_before_a_wall(void) {
+    ASSERT_TRUE(brakes(0.0f, 3.0f, 0.5f));
+    ASSERT_TRUE(brakes(0.0f, -3.0f, 0.5f));
+    ASSERT_TRUE(!brakes(0.0f, 3.0f, 0.0f));     /* turned off */
+    ASSERT_TRUE(!brakes(0.5f, 0.6f, 0.5f));     /* driving */
+    ASSERT_TRUE(!brakes(-1.0f, 2.0f, 0.5f));    /* a long way to go */
+}
+
 static void test_program_can_drive(void) {
     match_config_t c;
     match_config_default(&c);
@@ -248,6 +275,7 @@ int main(void) {
     RUN_TEST(test_brain_does_not_stay_swapped);
     RUN_TEST(test_cornered_side_is_steady);
     RUN_TEST(test_brain_lets_go_when_blind);
+    RUN_TEST(test_brakes_before_a_wall);
     RUN_TEST(test_program_can_drive);
     return test_report();
 }

@@ -2,6 +2,7 @@
 #   pip install mujoco
 #   cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
 #   build-sim3d/run3d check
+#   build-sim3d/fights3d run 8 opponent=drum
 # Or point -DMUJOCO_DIR at a folder with include/ and the library.
 
 cmake_minimum_required(VERSION 3.13)
@@ -24,8 +25,10 @@ endif()
 list(GET MUJOCO_LIB 0 MUJOCO_LIB)
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-add_executable(run3d
-    run3d.c
+set(SIM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../sim)
+set(ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_library(world3d STATIC
     world3d.c
     ${SRC_DIR}/math/linalg.c
     ${SRC_DIR}/estimation/imu_geom.c
@@ -37,15 +40,32 @@ add_executable(run3d
     ${SRC_DIR}/control/pid.c
     ${SRC_DIR}/app/control_loop.c
 )
-target_include_directories(run3d PRIVATE ${SRC_DIR})
-target_include_directories(run3d SYSTEM PRIVATE ${MUJOCO_DIR}/include)
-target_compile_definitions(run3d PRIVATE _GNU_SOURCE)
-target_compile_options(run3d PRIVATE -O2 -Wall -Wextra)
-target_link_libraries(run3d PRIVATE ${MUJOCO_LIB} m)
+target_include_directories(world3d PUBLIC ${SRC_DIR})
+target_include_directories(world3d SYSTEM PUBLIC ${MUJOCO_DIR}/include)
+target_compile_definitions(world3d PUBLIC _GNU_SOURCE)
+target_compile_options(world3d PUBLIC -O2 -Wall -Wextra)
+target_link_libraries(world3d PUBLIC ${MUJOCO_LIB} m)
+
+add_executable(run3d run3d.c)
+target_link_libraries(run3d PRIVATE world3d)
+
+# Whole matches, with the flat simulator's drivers.
+add_executable(fights3d
+    fights3d.c
+    match3d.c
+    ${SIM_DIR}/pilot.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/camera.c
+    ${ROOT_DIR}/brain/brain.c
+)
+target_include_directories(fights3d PRIVATE ${SIM_DIR} ${ROOT_DIR})
+target_link_libraries(fights3d PRIVATE world3d)
 
 # The Mac wheel's library asks for a framework that the wheel does not have.
 if(APPLE)
     get_filename_component(MUJOCO_NAME ${MUJOCO_LIB} NAME)
-    add_custom_command(TARGET run3d POST_BUILD COMMAND install_name_tool -change
-        @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:run3d>)
+    foreach(program run3d fights3d)
+        add_custom_command(TARGET ${program} POST_BUILD COMMAND install_name_tool -change
+            @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:${program}>)
+    endforeach()
 endif()

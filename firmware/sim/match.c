@@ -108,6 +108,7 @@ void match_step_command(match_t *m, const app_command_t *cmd, float trim_stick) 
         m->led_error = wrap_pi(plant_true_heading(m->plant) - shown);
     m->shown_prev = shown;
 
+    app_hold_step(&m->state, &m->cfg.control, cmd, &m->est, MATCH_DT);
     m->motors = app_control_tick(&m->cfg.control, cmd, &m->est, &m->state, MATCH_DT);
     plant_step(m->plant, m->motors.throttle_a, m->motors.throttle_b, MATCH_DT);
     log_contacts(m, rpm);
@@ -135,6 +136,11 @@ void match_step(match_t *m, const pilot_out_t *in) {
     cmd.mode = DRIVE_MODE_DRIFT;
     cmd.speed = SPEED_HIGH;     /* as rc_to_command() */
     cmd.attack = in->attack;
+    if (in->brake) {
+        cmd.speed = SPEED_OFF;
+        cmd.attack = false;
+        waiting = true;         /* nor steer */
+    }
     cmd.stick_x = waiting ? 0.0f : in->stick_x;
     cmd.stick_y = waiting ? 0.0f : in->stick_y;
     match_step_command(m, &cmd, in->trim);
@@ -159,7 +165,7 @@ pilot_out_t match_autopilot(match_t *m) {
 
     const sight_t *late = pilot_delayed(&m->pilot, m->cfg.driver.delay_s);
     opponent_steer(&m->opp, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM,
-                   m->cfg.plant.arena_half_m);
+                   m->cfg.plant.arena_half_m, PILOT_PERIOD_S);
     if (m->t < m->cfg.head_start_s) opponent_command(&m->opp, 0.0f, 0.0f);
     return out;
 }
