@@ -821,6 +821,8 @@ plain disc rides instead. The arena has a roof at 1.2 m.
 
 ### The dojo, and what the referee does about pins
 
+![Guac in the dojo, about to hit the pins](dojo.png)
+
 `sim3d/foes/dojo.xml` has no opponent: a 454 g block to hit, six 35 g pins, a ball and
 three fixed posts. Nothing breaks and there is no clock. The page adds up the energy
 guac loses in each hit. How much the things weigh, grip and bounce is a guess.
