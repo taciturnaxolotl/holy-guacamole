@@ -89,7 +89,9 @@ kbd{font:600 14px Barlow,sans-serif;background:#1d150d1a;border-radius:3px;paddi
 #thumb{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:3px solid #fff8;pointer-events:none}
 #thumb i{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:#fffc}
 @media(max-width:560px){
-  .parts span{font-size:11px;padding:3px 4px}.side b{font-size:17px}#clock{font-size:30px;min-width:74px;padding:9px 8px 5px}.side{padding:6px 8px}
+  .parts{display:grid;grid-template-columns:1fr 1fr;gap:3px}.parts span{font-size:12px;padding:3px 0;text-align:center}.parts .wide{grid-column:1/-1}
+  .side{padding:6px 8px;min-width:0}.side b{font-size:clamp(14px,4.2vw,17px);white-space:nowrap}#clock{font-size:26px;min-width:64px;padding:9px 6px 5px}
+  .parts [data-short]{font-size:0}.parts [data-short]::after{content:attr(data-short);font-size:12px}
   #foot{gap:8px}#spin .big{font-size:32px}#spin span{font-size:14px}#tools{flex-wrap:nowrap;gap:6px}#tools button{padding:0 10px;font-size:16px;white-space:nowrap}
   #result{padding:18px}table{font-size:15px}
   .foes button{min-height:42px;font-size:21px}.go,.pick button{min-height:54px}.go{font-size:26px;padding:0 24px}
@@ -101,9 +103,9 @@ kbd{font:600 14px Barlow,sans-serif;background:#1d150d1a;border-radius:3px;paddi
 <canvas id="view" aria-label="The arena"></canvas>
 
 <div id="score" hidden>
-  <div class="side"><b>Holy Guacamole</b><div class="hp"><i id="hpu"></i></div><div class="parts"><span id="motorA">motor</span><span id="motorB">motor</span><span id="boardUs">electronics</span></div></div>
+  <div class="side"><b>Holy Guacamole</b><div class="hp"><i id="hpu"></i></div><div class="parts"><span id="motorA">motor</span><span id="motorB">motor</span><span id="boardUs" class="wide" data-short="board">electronics</span></div></div>
   <div id="clock">2:00</div>
-  <div class="side foe" id="foeside"><b id="foename"></b><div class="hp"><i id="hpt"></i></div><div class="parts"><span id="blade">weapon</span><span id="wheelL">wheel</span><span id="wheelR">wheel</span><span id="boardThem">electronics</span></div></div>
+  <div class="side foe" id="foeside"><b id="foename"></b><div class="hp"><i id="hpt"></i></div><div class="parts"><span id="blade">weapon</span><span id="wheelL">wheel</span><span id="wheelR">wheel</span><span id="boardThem" data-short="board">electronics</span></div></div>
 </div>
 <div id="call" role="status"></div>
 <div id="reel" hidden>Replay</div>
