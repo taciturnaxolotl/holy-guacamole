@@ -10,8 +10,8 @@
     <body name="foe" pos="0.8 0 0.0287">
       <freejoint name="foe"/>
       <inertial pos="0.005 0 0" mass="0.334" diaginertia="5.5e-4 5e-4 1e-3"/>
-      <geom name="foe_box" type="box" pos="-0.0178 0 -0.0017" size="0.052 0.058 0.0145" euler="0 0.089 0"/>
-      <geom name="foe_wedge" class="skid" type="box" pos="0.0513 0 -0.0092" size="0.0232 0.083 0.0015" euler="0 0.9 0"/>
+      <geom name="foe_box" conaffinity="1" type="box" pos="-0.0178 0 -0.0017" size="0.052 0.058 0.0145" euler="0 0.089 0"/>
+      <geom name="foe_wedge" conaffinity="1" class="skid" type="box" pos="0.0513 0 -0.0092" size="0.0232 0.083 0.0015" euler="0 0.9 0"/>
       <body name="foe_wl" pos="-0.045 0.0691 0">
         <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
         <geom class="tyre" type="cylinder" size="0.0286 0.0095" euler="1.5707963 0 0" mass="0.008"/>

@@ -98,6 +98,8 @@ typedef struct {
     bool   motor_dead[2], foe_wheel_dead[2], weapon_dead;
     /* How well a damaged part still works, 0 to 1. */
     double motor_left[2], foe_wheel_left[2], weapon_left;
+    int    tooth[2][2], teeth[2];       /* what slices: our two, and theirs */
+    int    nylon[2][MAX_GEOMS], nylons[2];   /* and what each robot has to slice */
     double give[MAX_GEOMS];   /* how much of a hit each shape soaks up, relatively */
 
     board_t board[BOARDS];
