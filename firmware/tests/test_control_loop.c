@@ -4,6 +4,8 @@
 
 #include "app/control_loop.h"
 
+#include <math.h>
+
 static app_motors_t run(const app_config_t *cfg, bool armed, bool attack) {
     app_command_t cmd = { .armed = armed, .mode = DRIVE_MODE_SPIN,
                           .speed = SPEED_HIGH, .attack = attack };
@@ -55,6 +57,168 @@ static void test_grip_control_holds_throttle_back_only_when_slow(void) {
     slow.omega = -slow.omega;
     on = app_control_tick(&cfg, &cmd, &slow, &state, CONTROL_DT);
     ASSERT_NEAR(0.5f * (on.throttle_a + on.throttle_b), 0.38f, 1e-3f);
+}
+
+static void wheels_for(app_state_t *st, const app_config_t *cfg, float wheel_rpm, float secs) {
+    heading_estimate_t est = { .omega = 200.0f };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
+        app_wheels_step(st, cfg, &est, wheel_rpm, CONTROL_DT);
+}
+
+static bool steers(const app_config_t *cfg, const app_state_t *st) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                          .speed = SPEED_MED, .stick_y = 1.0f };
+    heading_estimate_t est = { .omega = 200.0f };
+    app_motors_t m = app_control_tick(cfg, &cmd, &est, st, CONTROL_DT);
+    return fabsf(m.throttle_a - m.throttle_b) > 0.05f;
+}
+
+static void test_no_steering_while_the_wheels_run_away(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.steer_slip_max == 0.0f);   /* off until tried on the robot */
+    float rolling = 200.0f * RAD_S_TO_RPM * cfg.wheel_per_body;
+    app_state_t st = {0};
+    wheels_for(&st, &cfg, 2.0f * rolling, 0.2f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    cfg.steer_slip_max = 0.2f;
+    wheels_for(&st, &cfg, 1.1f * rolling, 0.2f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    wheels_for(&st, &cfg, 1.5f * rolling, 0.05f);
+    ASSERT_TRUE(!steers(&cfg, &st));
+    /* Back once they have gripped again, or if the telemetry stops. */
+    wheels_for(&st, &cfg, rolling, 0.1f);
+    ASSERT_TRUE(steers(&cfg, &st));
+    wheels_for(&st, &cfg, 1.5f * rolling, 0.05f);
+    wheels_for(&st, &cfg, 0.0f, 0.1f);
+    ASSERT_TRUE(steers(&cfg, &st));
+}
+
+/* A gyro that reads a steady lean plus one that swings round once a turn, in rad. */
+static void wobble_for(app_state_t *st, const app_config_t *cfg, float steady,
+                       float swing, float secs) {
+    heading_estimate_t est = { .omega = 200.0f };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++) {
+        float turned = est.omega * CONTROL_DT * (float)i;
+        app_wobble_step(st, cfg, &est, est.omega * (steady + swing * cosf(turned)),
+                        est.omega * swing * sinf(turned), CONTROL_DT);
+    }
+}
+
+static float spin_throttle(const app_config_t *cfg, const app_state_t *st) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_SPIN, .speed = SPEED_HIGH };
+    heading_estimate_t est = { .omega = 200.0f };
+    return app_control_tick(cfg, &cmd, &est, st, CONTROL_DT).throttle_a;
+}
+
+static void test_calms_a_wobble(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.wobble_max == 0.0f);       /* off until tried on the robot */
+    app_state_t st = {0};
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    float full = spin_throttle(&cfg, &st);
+
+    cfg.wobble_max = 0.03f;
+    wobble_for(&st, &cfg, 0.0f, 0.01f, 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.2f);
+    ASSERT_TRUE(st.wobbling);
+    ASSERT_TRUE(spin_throttle(&cfg, &st) < full);
+    ASSERT_NEAR(spin_throttle(&cfg, &st), 200.0f / cfg.omega_free + cfg.wobble_slip, 1e-4f);
+    wobble_for(&st, &cfg, 0.0f, 0.0f, 0.3f);
+    ASSERT_TRUE(!st.wobbling);
+
+    /* It gives up on one that never settles, and starts afresh after a calm. */
+    wobble_for(&st, &cfg, 0.0f, 0.08f, WOBBLE_MAX_S + 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.0f, 0.0f, 0.3f);
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.2f);
+    ASSERT_TRUE(st.wobbling);
+}
+
+static void test_a_crooked_gyro_is_not_a_wobble(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.wobble_max = 0.03f;
+    app_state_t st = {0};
+    wobble_for(&st, &cfg, 0.05f, 0.0f, 6.0f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.05f, 0.0f, 1.0f);
+    ASSERT_TRUE(st.wobble < 0.005f);
+}
+
+/* How far apart steering pulls the two motors at this spin. */
+static float pull(const app_config_t *cfg, float rpm) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                          .speed = SPEED_MED, .stick_y = 1.0f };
+    heading_estimate_t est = { .omega = rpm / RAD_S_TO_RPM };
+    app_state_t st = {0};
+    app_motors_t m = app_control_tick(cfg, &cmd, &est, &st, CONTROL_DT);
+    return fabsf(m.throttle_a - m.throttle_b);
+}
+
+static void test_steers_no_harder_than_the_spin_holds_flat(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.steer_flat_rpm == 0.0f);   /* off until tried on the robot */
+    float full = pull(&cfg, 3600.0f), slow = pull(&cfg, 1750.0f);
+    cfg.steer_flat_rpm = 3500.0f;
+    ASSERT_NEAR(pull(&cfg, 3600.0f), full, 1e-4f);
+    ASSERT_NEAR(pull(&cfg, 1750.0f), slow / 8.0f, 0.02f);
+    ASSERT_NEAR(pull(&cfg, -1750.0f), slow / 8.0f, 0.02f);
+}
+
+/* Full speed asked for; returns whether steering is held afterwards. */
+static bool held_after(app_state_t *st, const app_config_t *cfg, float rpm, float secs) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .attack = true };
+    heading_estimate_t est = { .omega = rpm / RAD_S_TO_RPM };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++)
+        app_hold_step(st, cfg, &cmd, &est, CONTROL_DT);
+    return st->holding;
+}
+
+static void test_steering_waits_for_the_spin_to_come_back(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    app_state_t st = {0};
+    ASSERT_TRUE(cfg.hold_below == 0.0f);   /* off until tried on the robot */
+    ASSERT_TRUE(!held_after(&st, &cfg, 1000.0f, 0.1f));
+    cfg.hold_below = 0.45f;                /* about 1640 rpm at 75% throttle */
+    cfg.hold_until = 0.62f;                /* about 2260 */
+    ASSERT_TRUE(!held_after(&st, &cfg, 2000.0f, 0.1f));
+    ASSERT_TRUE(held_after(&st, &cfg, 1500.0f, 0.1f));
+    ASSERT_TRUE(!steers(&cfg, &st));
+    ASSERT_TRUE(held_after(&st, &cfg, 2000.0f, 0.1f));
+    ASSERT_TRUE(!held_after(&st, &cfg, 2400.0f, 0.1f));
+    ASSERT_TRUE(steers(&cfg, &st));
+}
+
+static void test_a_robot_that_cannot_spin_up_gets_its_steering_back(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.hold_below = 0.45f;
+    app_state_t st = {0};
+    ASSERT_TRUE(held_after(&st, &cfg, 800.0f, HOLD_MAX_S - 0.1f));
+    ASSERT_TRUE(!held_after(&st, &cfg, 800.0f, 5.0f));
+    /* Spinning up once more arms it again. */
+    ASSERT_TRUE(!held_after(&st, &cfg, 2500.0f, 0.1f));
+    ASSERT_TRUE(held_after(&st, &cfg, 800.0f, 0.1f));
+}
+
+static void test_the_hold_scales_with_the_speed_switch(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.hold_below = 0.45f;
+    app_state_t st = {0};
+    app_command_t slow = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_LOW };
+    heading_estimate_t est = { .omega = 900.0f / RAD_S_TO_RPM };
+    app_hold_step(&st, &cfg, &slow, &est, CONTROL_DT);
+    ASSERT_TRUE(!st.holding);
+    app_hold_step(&st, &cfg, &(app_command_t){ .armed = true, .mode = DRIVE_MODE_DRIFT, .attack = true },
+                  &est, CONTROL_DT);
+    ASSERT_TRUE(st.holding);
 }
 
 static void spin_for(app_state_t *st, float omega, float secs) {
@@ -128,6 +292,13 @@ int main(void) {
     RUN_TEST(test_attack_is_still_faster_than_normal_spin);
     RUN_TEST(test_disarmed_attack_is_off);
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
+    RUN_TEST(test_no_steering_while_the_wheels_run_away);
+    RUN_TEST(test_steers_no_harder_than_the_spin_holds_flat);
+    RUN_TEST(test_calms_a_wobble);
+    RUN_TEST(test_a_crooked_gyro_is_not_a_wobble);
+    RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
+    RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);
+    RUN_TEST(test_the_hold_scales_with_the_speed_switch);
     RUN_TEST(test_way_up_follows_the_spin_both_ways);
     RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
     RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);

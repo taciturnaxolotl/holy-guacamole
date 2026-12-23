@@ -25,13 +25,13 @@ static float drive_lead(const app_config_t *cfg, float omega, float dt) {
 
 /* Grip control: hold back the spin throttle, and the drift authority on top
  * of it, while the robot is much slower than the throttle asks for. */
-static void grip_limit(const app_config_t *cfg, float omega, float *base,
-                       float *authority) {
-    if (cfg->slip_margin <= 0.0f) return;
-    float most = fabsf(omega) / cfg->omega_free + cfg->slip_margin;
+static void grip_limit(const app_config_t *cfg, float margin, float omega,
+                       float *base, float *authority) {
+    if (margin <= 0.0f) return;
+    float most = fabsf(omega) / cfg->omega_free + margin;
     if (*base <= most) return;
     float cap = cfg->max_authority - GRIP_AUTHORITY_SLOPE * (*base - most);
-    if (cap < cfg->slip_margin) cap = cfg->slip_margin;
+    if (cap < margin) cap = margin;
     if (*authority > cap) *authority = cap;
     *base = most;
 }
@@ -55,6 +55,102 @@ void app_state_step(app_state_t *state, const heading_estimate_t *est,
     state->heading_trim -= state->upside_down ? -turn : turn;
 }
 
+void app_wheels_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float wheel_rpm, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+
+    float spin = fabsf(est->omega), excess = 0.0f;
+    if (wheel_rpm > 0.0f && spin > WHEELS_MIN_OMEGA) {
+        excess = wheel_rpm / (cfg->wheel_per_body * spin * RAD_S_TO_RPM) - 1.0f;
+    }
+    state->wheel_excess += (excess - state->wheel_excess) * dt / (WHEELS_SMOOTH_S + dt);
+
+    if (cfg->steer_slip_max > 0.0f && state->wheel_excess > cfg->steer_slip_max) {
+        state->no_steer_s = WHEELS_HOLD_S;
+    } else if (state->no_steer_s > 0.0f) {
+        state->no_steer_s -= dt;
+    }
+}
+
+void app_wobble_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float gyro_x, float gyro_y, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+
+    float swing = 0.0f;
+    if (fabsf(est->omega) > WOBBLE_MIN_OMEGA) {
+        float x = gyro_x / est->omega, y = gyro_y / est->omega;
+        swing = hypotf(x - state->lean_x, y - state->lean_y);
+        float k = dt / (WOBBLE_STEADY_S + dt);
+        state->lean_x += (x - state->lean_x) * k;
+        state->lean_y += (y - state->lean_y) * k;
+    }
+    state->wobble += (swing - state->wobble) * dt / (WOBBLE_SMOOTH_S + dt);
+
+    if (cfg->wobble_max <= 0.0f || state->wobble < WOBBLE_CALM * cfg->wobble_max) {
+        state->wobbling = false;
+        state->wobbled_s = 0.0f;
+    } else if (state->wobbling) {
+        state->wobbled_s += dt;
+        if (state->wobbled_s >= WOBBLE_MAX_S) state->wobbling = false;
+    } else if (state->wobble > cfg->wobble_max && state->wobbled_s < WOBBLE_MAX_S) {
+        state->wobbling = true;
+    }
+}
+
+/* The speed the switches ask for, in rpm; 0 leaves it to the analog throttle. */
+static float asked_rpm(const app_config_t *cfg, const app_command_t *cmd) {
+    if (cmd->attack) return cfg->rpm_attack;
+    switch (cmd->speed) {
+        case SPEED_LOW:  return cfg->rpm_low;
+        case SPEED_MED:  return cfg->rpm_med;
+        case SPEED_HIGH: return cfg->rpm_high;
+        case SPEED_OFF:
+        default:         return 0.0f;
+    }
+}
+
+/* The throttle for that when nothing regulates speed. */
+static float open_throttle(const app_config_t *cfg, const app_command_t *cmd) {
+    float rpm = asked_rpm(cfg, cmd);
+    if (rpm <= 0.0f) return cmd->base;
+    /* rpm_attack / target_rpm_max is full throttle, so the attack level gets
+     * its own ceiling. */
+    float most = cmd->attack ? cfg->attack_throttle_max : 1.0f;
+    float base = rpm / cfg->target_rpm_max;
+    return base < most ? base : most;
+}
+
+void app_hold_step(app_state_t *state, const app_config_t *cfg,
+                   const app_command_t *cmd, const heading_estimate_t *est, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+    if (cfg->hold_below <= 0.0f || !cmd->armed || cmd->mode != DRIVE_MODE_DRIFT) {
+        state->holding = false;
+        state->held_s = 0.0f;
+        return;
+    }
+    float rpm = asked_rpm(cfg, cmd);
+    float full = cfg->pid_enabled && rpm > 0.0f ? rpm / RAD_S_TO_RPM
+                                                : open_throttle(cfg, cmd) * cfg->omega_free;
+    float spin = fabsf(est->omega);
+    if (spin >= cfg->hold_until * full) {
+        state->holding = false;
+        state->held_s = 0.0f;
+    } else if (state->holding) {
+        state->held_s += dt;
+        if (state->held_s >= HOLD_MAX_S) state->holding = false;
+    } else if (spin < cfg->hold_below * full && state->held_s < HOLD_MAX_S) {
+        state->holding = true;
+    }
+}
+
+/* Steer no harder than the spin can hold the robot flat. */
+static void flat_limit(const app_config_t *cfg, float omega, float *authority) {
+    if (cfg->steer_flat_rpm <= 0.0f) return;
+    float share = fabsf(omega) * RAD_S_TO_RPM / cfg->steer_flat_rpm;
+    float cap = cfg->max_authority * share * share * share;
+    if (*authority > cap) *authority = cap;
+}
+
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
                               const app_state_t *state, float dt) {
@@ -70,36 +166,13 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
         return out;
     }
 
-    /* Determine target RPM from discrete speed level or attack button. */
-    float target_rpm = 0.0f;
-    if (cmd->attack) {
-        target_rpm = cfg->rpm_attack;
-    } else {
-        switch (cmd->speed) {
-            case SPEED_LOW:  target_rpm = cfg->rpm_low;  break;
-            case SPEED_MED:  target_rpm = cfg->rpm_med;  break;
-            case SPEED_HIGH: target_rpm = cfg->rpm_high; break;
-            case SPEED_OFF:
-            default:         target_rpm = 0.0f;          break;
-        }
-    }
-
-    /* If no speed target, fall back to analog base throttle. */
+    float target_rpm = asked_rpm(cfg, cmd);
     float base;
     if (target_rpm > 0.0f && cfg->pid_enabled) {
         float current_rpm = fabsf(est->omega) * RAD_S_TO_RPM;
         base = pid_compute(&rpm_pid, target_rpm, current_rpm, dt);
-    } else if (target_rpm > 0.0f) {
-        /* PID disabled but speed level set: map level to fixed throttle. */
-        base = target_rpm / cfg->target_rpm_max;
-        if (base > 1.0f) base = 1.0f;
-        /* rpm_attack / target_rpm_max is full throttle, and nothing here
-         * regulates speed, so the attack level gets its own ceiling. */
-        if (cmd->attack && base > cfg->attack_throttle_max) {
-            base = cfg->attack_throttle_max;
-        }
     } else {
-        base = cmd->base;
+        base = open_throttle(cfg, cmd);
     }
 
     /* On its back the robot's own idea of the arena is a mirror image. */
@@ -107,7 +180,11 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     float authority, phi;
     drift_from_stick(cmd->stick_x, mirror * cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
-    grip_limit(cfg, est->omega, &base, &authority);
+    if (state->no_steer_s > 0.0f || state->holding || state->wobbling) authority = 0.0f;
+    float margin = cfg->slip_margin;
+    if (state->wobbling && (margin <= 0.0f || margin > cfg->wobble_slip)) margin = cfg->wobble_slip;
+    grip_limit(cfg, margin, est->omega, &base, &authority);
+    flat_limit(cfg, est->omega, &authority);
 
     /* Spin-only mode: equal throttle, no drift. */
     if (cmd->mode == DRIVE_MODE_SPIN) {
@@ -133,6 +210,13 @@ void app_config_default(app_config_t *cfg) {
     cfg->target_rpm_max = 4250.0f;
     cfg->slip_margin = 0.0f;
     cfg->omega_free = 510.0f;
+    cfg->steer_slip_max = 0.0f;
+    cfg->steer_flat_rpm = 0.0f;
+    cfg->wheel_per_body = 2.74f;
+    cfg->wobble_max = 0.0f;
+    cfg->wobble_slip = 0.10f;
+    cfg->hold_below = 0.0f;
+    cfg->hold_until = 0.62f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;
     cfg->rpm_low = 1000.0f;
     cfg->rpm_med = 2000.0f;

@@ -25,3 +25,7 @@
  * out as +omega^2 * r and tangential rows as +alpha * r (counter-clockwise
  * positive seen from the component side), matching meas_predict(). */
 void imu_samples_to_meas(const imu_sample_t samples[IMU_COUNT], mat_t *z);
+
+/* Turning about the two axes across the spin, rad/s, in the chip's own frame:
+ * only its size matters to app_wobble_step(). */
+void imu_gyro_xy(const imu_sample_t samples[IMU_COUNT], float *x, float *y);

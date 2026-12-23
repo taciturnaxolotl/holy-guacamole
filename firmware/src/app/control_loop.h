@@ -83,6 +83,37 @@ typedef struct {
                                  KV (rpm/V) * pack volts * 2 pi / 60
                                  * wheel radius / r_w */
 
+    /* No steering while the wheels turn faster than the spin explains by more
+     * than this fraction: they are off the floor or spinning on it, and pushing
+     * them in turn then only keeps the robot hopping. See app_wheels_step().
+     * 0 turns it off. */
+    float steer_slip_max;
+    float wheel_per_body;     /* wheel turns per body turn: r_w / wheel radius */
+
+    /* Steering tips a two-wheeled robot, and only its spin keeps it flat. Tipped,
+     * it skitters on its rim and no longer goes where the stick points. How
+     * hard it can steer and stay flat grows with the cube of the spin, so the
+     * authority is capped at max_authority * (rpm / steer_flat_rpm)^3. This is
+     * the speed from which full steering is safe. 0 turns it off. */
+    float steer_flat_rpm;
+
+    /* After a hit the robot can wobble like a dropped coin, running round in a
+     * small circle on its rim. Slipping wheels feed that, because the lower one
+     * pushes harder. So while the spin axis swings by more than wobble_max
+     * radians, don't steer and hold slip_margin down to wobble_slip, until it
+     * settles. See app_wobble_step(). wobble_max = 0 turns it off. */
+    float wobble_max;
+    float wobble_slip;        /* fraction of full throttle, as slip_margin */
+
+    /* No steering after a hit until the robot has spun back up, whatever the
+     * stick says: steering then drags the spin-up out. Fractions of the no-load
+     * spin at the present throttle, so it scales with the speed switch. It
+     * starts below hold_below, ends above hold_until, and gives up after
+     * HOLD_MAX_S so that a robot that cannot spin up can still try to move.
+     * hold_below = 0 turns it off. */
+    float hold_below;
+    float hold_until;
+
     /* Discrete speed levels (RPM targets). */
     float rpm_low;            /* SPEED_LOW target RPM */
     float rpm_med;            /* SPEED_MED target RPM */
@@ -101,6 +132,15 @@ typedef struct {
                              absolutely observable, so this is a live trim */
     bool  upside_down;    /* on its back: see app_state_step() */
     float spin_against_s; /* s the spin has disagreed with upside_down */
+    float wheel_excess;   /* how much faster the wheels turn than the spin
+                             explains, as a fraction, smoothed */
+    float no_steer_s;     /* s until steering comes back */
+    float lean_x, lean_y; /* steady part of the gyro's lean: how it is mounted */
+    float wobble;         /* rad the spin axis swings by, smoothed */
+    bool  wobbling;       /* calming down: see wobble_max */
+    float wobbled_s;      /* s that has lasted; WOBBLE_MAX_S once given up */
+    bool  holding;        /* no steering until it has spun up: see hold_below */
+    float held_s;         /* s that has lasted; HOLD_MAX_S once given up */
 } app_state_t;
 
 /* How fast the trim stick moves the heading reference, rad/s at full stick. */
@@ -119,6 +159,41 @@ typedef struct {
  * omega says which way up it is. Below FLIP_OMEGA_RADS the last answer stands. */
 void app_state_step(app_state_t *state, const heading_estimate_t *est,
                     float trim_stick, float dt);
+
+/* Smoothing of the wheel speeds, and how long steering stays off after the
+ * wheels last ran away. Below WHEELS_MIN_OMEGA steering is left alone, or a
+ * robot that cannot spin could not be driven at all. */
+#define WHEELS_SMOOTH_S  0.01f
+#define WHEELS_HOLD_S    0.05f
+#define WHEELS_MIN_OMEGA 20.0f    /* about 190 rpm */
+
+/* Once per control tick, before app_control_tick(): compare the wheels with the
+ * spin. wheel_rpm is the mean of the two motors' telemetry, or 0 when either
+ * has gone quiet, which leaves steering on. */
+void app_wheels_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float wheel_rpm, float dt);
+
+/* The gyro's x and y over the spin is how far the spin axis leans in the robot.
+ * A constant lean is a gyro mounted a little crooked, so only what changes within
+ * WOBBLE_STEADY_S counts. Too slow to tell below WOBBLE_MIN_OMEGA. */
+#define WOBBLE_STEADY_S  1.0f
+#define WOBBLE_SMOOTH_S  0.03f
+#define WOBBLE_CALM      0.6f     /* of wobble_max: over once it is below this */
+#define WOBBLE_MAX_S     2.0f     /* then steer anyway, until it has settled once */
+#define WOBBLE_MIN_OMEGA 40.0f    /* about 380 rpm */
+
+/* Once per control tick, before app_control_tick(): decide whether the robot is
+ * wobbling, from the gyro's x and y in rad/s. */
+void app_wobble_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float gyro_x, float gyro_y, float dt);
+
+/* How long to wait for the spin to come back before steering anyway. */
+#define HOLD_MAX_S 3.0f
+
+/* Once per control tick, before app_control_tick(): decide whether to hold the
+ * steering until the robot has spun up. See hold_below. */
+void app_hold_step(app_state_t *state, const app_config_t *cfg,
+                   const app_command_t *cmd, const heading_estimate_t *est, float dt);
 
 /* Control-side tick: turn RC command + latest estimate into motor
  * throttles using the drift controller. dt is the time since last call
