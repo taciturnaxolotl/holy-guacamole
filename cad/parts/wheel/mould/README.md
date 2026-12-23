@@ -1,54 +1,49 @@
-# Wheel tread mould (Ø42 × 12, VytaFlex 40 over braided line on an MJF PA11 hub)
+# Wheel tread mould (Ø42 × 12, VytaFlex 40 on a printed hub)
 
-![Exploded mould: base, hub wound with line, one-piece ring and lid, with the push-out stand beside it](mould.png)
+![Section through the closed mould](section.png)
 
-**Print** in PETG or PLA, 0.12–0.16 mm layers. Nothing needs support.
+The top is open: you pour into the gap all the way round the hub, and air leaves the same way. Three hoops on the hub hold the tread, so there is no fishing line to wind. **Nothing here has been cast or spun yet.**
+
+![Mould parts: cup, hub and cap, with the push-out stand in front](mould.png)
+
+**Print** the mould in PETG or PLA, 0.12–0.16 mm layers. Nothing needs support.
 
 | File | Qty | Which way down |
 |---|---|---|
-| `mould_base.step` | 1 | flat bottom on the bed |
-| `mould_ring.step` | 1 | plain end down, stepped end up; sand the inside smooth, layer lines copy onto the tread |
-| `mould_lid.step` | 1 | flipped, funnel side on the bed |
-| `mould_pusher.step` | 1 | flange on the bed |
+| `mould_cup.step` | 1 | flat bottom on the bed; sand the bore smooth, layer lines copy onto the tread |
+| `mould_cap.step` | 1 | flat side on the bed |
+| `mould_stand.step` | 1 | plate on the bed |
+| `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 8 mm between posts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
-**Hardware:** 3 × M3 × 20 and 3 × M3 nuts. The nuts sit in traps, so one hex key does everything and the mould sits flat on the bench.
+**Hardware:** one M4 × 30 socket-head bolt, one M4 nut and two M4 washers.
 
-The ring's bore tapers 0.5°, from Ø42 at the base to Ø41.8 at the lid, so the wheel comes free as soon as it moves. Older mould parts don't fit these ones.
-
-## Wind the hub
-1. Scuff the outside of the hub, wipe it with isopropyl alcohol and let it dry. Keep mould release off it.
-2. Take about 1.2 m of braided fishing line (about 0.3 mm, 30 lb). Not mono, which stretches.
-3. Poke one end into the hub through the small hole near the motor face, leaving a tail inside.
-4. Wind 8 turns, one per notch in the rib tops, stepping up a notch each turn. Snug is enough. It should sit in the notches but not cut in, and the rubber has to flow under it.
-5. Poke the other end in through the second hole. Pull both tails tight, knot them together inside the hub and put a dab of superglue or epoxy on the knot and both holes. The glue also stops rubber leaking in.
-
-The line is what holds the tread on. In simulation the dovetails alone let an unbonded 40A tread go at 2000–2500 rpm, and no deeper channel or through-hole tried did the job at 4000 (`../../../scripts/wheel_sim/README.md`).
+Older mould parts and hubs don't fit these.
 
 ## Cast
-1. Put a urethane mould release (Universal Mold Release or Ease Release 200) on the ring, base and lid and let it dry for 30 minutes. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
-2. Mix 7 cc per wheel (4 cc tread, the rest fills the funnel and vents). Mix for the full 3 minutes the instructions give, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky. Degas if you can.
-3. **Before closing the mould, brush urethane into both dovetail grooves and under the line all the way round.** The grooves are undercut, so this is where air gets trapped.
-4. Drop the ring on the base and the hub on the pin. Fit the lid, funnel anywhere, and tighten the three bolts evenly until the lid clamps the hub. Run tape round the outside where the ring meets the base, in case it weeps.
-5. Pour slowly into the funnel, down one side. Tap the mould on the bench. Stop when rubber shows in all five vent wells, and top up the funnel as it settles.
+1. Clear any strings from under the hoops. Scuff the hub, wipe it with isopropyl alcohol and let it dry. Keep mould release off it.
+2. Put a urethane mould release (Universal Mold Release or Ease Release 200) on the cup and the cap and let it dry for 30 minutes. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
+3. Drop the hub into the cup with the motor side up. The cone on its rim centres it. Set the cap on top, put the bolt up from below with a washer at each end, and tighten the nut until the cap and hub sit flat.
+4. Mix 10 mL per wheel (4.7 mL is tread, the rest stays in the cups). Mix for the full 3 minutes, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky.
+5. Pour straight away: fresh VytaFlex 40 is about 2,000 cps, like thin honey, and it thickens through its 30-minute pot life. Go slowly round the gap in a few laps, so no part of it has to flow sideways.
+6. When the hoops are just covered, run a toothpick or wire down between the hoops and the hub all the way round to push rubber under and let air out. Tap the mould on the bench for a minute, then top up to where the wall flares out. Look again after 5 minutes and top up if it has settled.
 
 ## Demould
 1. Wait at least 16 hours at room temperature. A soft tread tears.
-2. Undo the three bolts, twist a flat screwdriver in the slots under the lid and lift it off. Snip the sprues if they hold on.
-3. Pry the ring up off the base with the lower slots. If the wheel stays on the base pin, keep lifting the ring straight off it and skip step 4.
-4. Stand the wheel on the push-out stand, bearing stub down inside it, so only the hub's rim touches. Press the ring down with both hands until the wheel is free. Don't push on the rubber. It only comes out this way round, because the bore narrows toward the lid.
-5. Trim the sprues flush with the tread's face.
+2. Undo the bolt and lift off the cap.
+3. Stand the cup on the push-out stand with the post up its middle, and press the cup down with both hands. The post pushes on the hub, not on the rubber. The bore is 1° wider at the top, so the wheel comes free as soon as it moves.
+4. Slice off anything standing above the hub's motor face, flush with it. The wheel well is only 1 mm away on that side.
 
 Cast a spare or two. It's easier to scrap one with bubbles than to chase them.
 
 ## Check each wheel before it goes on
 At 4000 rpm the bot's spin pushes the tread outboard at about 1000 g, the wheel's own spin throws it outward at about 2600 g, and the two together add about ±1900 g along the axle that reverses every wheel turn.
-- **Rib roots:** look for bubbles at the dovetails and ribs. Those are what let a tread walk off. Bubbles elsewhere are cosmetic.
+- **Hoops:** look for bubbles or gaps along them. The rubber under and between the hoops is what holds the tread on.
 - **Axial push:** hold the hub and push the tread hard both ways along the axle. It must not creep or lift.
 - **Squeeze:** pinch round the tread. Hard and soft spots mean voids.
-- **Outboard gap:** with the wheel fitted, measure between the tread and the well's end wall. The CAD gap is 1.15 mm and the tread leans up to about 0.7 mm at 4000 rpm, so trim its outboard face if there is less than 0.9 mm.
+- **Frame lip:** each half has a 1 mm lip at the face of the wheel well. With the wheel fitted, check there is at least 0.6 mm between it and the tread's sloped outer corner (0.8 in CAD; the tread leans about 0.4 mm at 4000 rpm).
 - **Bearing seat:** no urethane on the stub.
-- **Weigh:** the pair within about 0.2 g of each other (about 9.1 g each with the hub).
+- **Weigh:** the pair within about 0.2 g of each other (about 10.1 g each with the hub).
 
-There is about 1.8 mm of urethane over the line. If line shows, retire the tread.
+There is 2 mm of rubber over the hoops. If a hoop shows, retire the tread.
 
 Narrow treads wear fast (9–10 mm T40s shredded in one fight; ~25 mm cast 40A lasted about 4), so keep spares at events.
