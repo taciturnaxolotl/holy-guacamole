@@ -68,40 +68,35 @@ repository. It is linked from the horizontal spinner's page below.
 
 ## Results
 
-**The three newest**, 12 matches each on 2026-12-23 (`play_out=1`, seeds 4040 to 4051),
-the all-in-one driver: 11 won against the forked vertical, 10 against the lifter and 2
-against Helix. Fuller counts will follow the changes to the damage model.
+500 matches on 2026-12-23, the all-in-one driver, after damage was rebuilt (see "Damage
+by part" in [driving.md](driving.md)) and with full steering from 4,000 rpm:
+`play_out=1 flat=4000`, seeds from 5001, commit 387727c. The range is where the true
+rate lies 95 times in 100, as far as luck goes.
 
-The first four:
+| Opponent | Wins | Share | Range | Losses where our electronics / motors / frame broke |
+|---|---|---|---|---|
+| Viper wedge | 45 of 50 | 90% | 79 to 96% | 5 / 0 / 0 of 5 |
+| Viper lifter | 78 of 100 | 78% | 69 to 85% | 17 / 0 / 0 of 22 |
+| Forked vertical | 72 of 100 | 72% | 63 to 80% | 26 / 0 / 0 of 28 |
+| Viper drum | 30 of 50 | 60% | 46 to 72% | 20 / 0 / 0 of 20 |
+| Viper bar | 27 of 50 | 54% | 40 to 67% | 20 / 0 / 2 of 23 |
+| Helix | 33 of 100 | 33% | 25 to 43% | 33 / 0 / 22 of 67 |
+| DDT | 1 of 50 | 2% | 0 to 10% | 10 / 45 / 6 of 49 |
 
-40 matches each on 2026-12-23, seeds 201 to 240, the all-in-one driver. "Quicker"
-is half the wheel and rotor inertia and 8 A per motor instead of 5
-(`wheels=0.5 amps=8`).
+- **Electronics lose the most matches**: they broke in 131 of the 214 losses. In 69 of
+  those, walls, floor and roof did over half of the damage to them, not the opponent.
+- **DDT goes for the wheels.** Its blade passes under our frame, and a motor broke in 45
+  of its 49 wins. Its blade height is a guess, so this result leans on it.
+- **Helix wins by cutting and by throwing us at walls**: arena knocks did over half of the
+  damage in 28 of the 33 losses where our electronics broke. The frame broke in 22, which
+  depends on a guess of how much nylon it can lose (`cut_life` in `match3d.c`).
+- **The lifter hardly hurts us itself.** Most of the electronics it broke went on arena
+  knocks (14 of 17).
+- **How tough each part is** is still an estimate, so trust the order more than the shares.
 
-| Opponent | Wins | Wins, quicker melty |
-|---|---|---|
-| Viper wedge | 31 | 33 |
-| Viper drum | 38 | 34 |
-| Viper bar | 4 | 4 |
-| Viper bar, 3 mm lower (`blade_z=-0.003`) | 8 | |
-| Viper bar, 3 mm higher | 4 | |
-| DDT | 3 | 5 |
-| *Made-up wedge* | 17 | |
-| *Made-up drum* | 31 | |
-| *Made-up bar* | 10 | |
-
-The table is from before the simulator's tyre, seed and count-out fixes, and before the
-opponents' drivers were improved. With both, and the match page's rules, the auto driver won 17
-of 32: Viper drum 8 of 8, Viper wedge 5, DDT 3, Viper bar 1 (`play_out=1`, seeds 2000 to 2007).
-
-- **Bars are the problem**, whether made up or real. In nearly every loss the melty
-  broke. DDT ended 17 of the 40 matches within 6 s.
-- **The made-up wedge was too hard**: it does 2.7 m/s and weighs 454 g, against
-  1.57 m/s and 313 g for a Viper.
-- **The quicker melty won no more**: 76 of 160 both ways. It did not cross the floor
-  faster on average either, so this says nothing about a robot that does.
-- How much damage each part survives decides the bar matches. All results on this page
-  are from before damage was rebuilt: see "Damage by part" in [driving.md](driving.md).
+Earlier counts, from before those fixes, gave the Viper bar 4 of 40 and the drum 38 of 40,
+and are withdrawn. So is their finding that a melty with lighter wheels wins no more:
+nobody has rerun it here.
 
 ## Sources
 
