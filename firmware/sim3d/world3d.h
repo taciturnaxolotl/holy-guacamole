@@ -91,6 +91,7 @@ typedef struct {
     /* The share of that which landed on a part that can break. Our shell is the
      * nylon, not the steel ring round it. */
     double hurt_motor[2], hurt_foe_wheel[2], hurt_weapon, hurt_shell;
+    double cut[2];         /* and what went into slicing nylon off us and them */
     /* Where the hardest contact between the robots landed since the last read, seen
      * from us (0) and from them (1), m, and the energy that side took, J. Whoever
      * reads it sets hit_most back to 0. */

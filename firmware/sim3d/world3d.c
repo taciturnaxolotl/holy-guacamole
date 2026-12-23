@@ -50,10 +50,15 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
  * crushes further under the same force, so it takes more of the energy. */
 #define NYLON 50.0
 #define CUT_PA 40e6           /* pushing a steel edge through nylon: see docs/driving.md */
-#define CUT_CELL_M 0.0015     /* an edge is felt at points this far apart */
+#define CUT_CELL_M 0.002      /* an edge is felt at points this far apart, and removes cubes this big */
+#define CUT_WIDE 88           /* cubes across a robot */
+#define CUT_HIGH 28           /* and up it */
 #define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
 #define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
+
+/* How much of each cube of nylon has been cut away, 255 = all of it, for us and them. */
+static unsigned char gone[2][CUT_HIGH][CUT_WIDE][CUT_WIDE];
 
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -266,6 +271,7 @@ void world3d_foe_wheel(world3d_t *w, int k, bool on) {
 
 void world3d_reset(world3d_t *w) {
     mj_resetData(w->m, w->d);
+    memset(gone, 0, sizeof gone);
     set_walls(w->m, 1);
     w->state = (app_state_t){0};
     w->est = (heading_estimate_t){0};
@@ -277,7 +283,7 @@ void world3d_reset(world3d_t *w) {
     w->led_error = w->shown_prev = 0.0f;
     w->power = w->motors = true;
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
-    w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
+    w->cut[0] = w->cut[1] = w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
     w->hit_most[0] = w->hit_most[1] = 0.0;
     w->since_foe = 1.0;
     w->weapon_dead = false;
@@ -490,12 +496,8 @@ static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out)
     for (int k = 0; k < 3; k++) out[k] = R[k] * from[0] + R[3 + k] * from[1] + R[6 + k] * from[2];
 }
 
-/* A hit between the robots took `lost` J at a point, `ours` of it from us. `on_us`
- * and `on_foe` are the shapes that met. */
-static void share_out(world3d_t *w, int on_us, int on_foe, const mjtNum *point, double lost, double ours) {
-    const mjModel *m = w->m;
-    const mjData *d = w->d;
-    int struck_us = m->geom_bodyid[on_us], struck = m->geom_bodyid[on_foe];
+/* A hit between the robots took `lost` J at a point, `ours` of it from us. */
+static void tally(world3d_t *w, const mjtNum *point, double lost, double ours) {
     w->since_foe = 0.0;
     w->hurt_melty += ours * lost;
     w->hurt_foe += (1.0 - ours) * lost;
@@ -503,9 +505,17 @@ static void share_out(world3d_t *w, int on_us, int on_foe, const mjtNum *point, 
         double took = (k ? 1.0 - ours : ours) * lost;
         if (took <= w->hit_most[k]) continue;
         w->hit_most[k] = took;
-        in_body(d, k ? w->foe_body : w->melty_body, point, w->hit_at[k]);
+        in_body(w->d, k ? w->foe_body : w->melty_body, point, w->hit_at[k]);
     }
+}
 
+/* And which parts felt it, if it did not just slice in. `on_us` and `on_foe` are
+ * the shapes that met. */
+static void share_out(world3d_t *w, int on_us, int on_foe, const mjtNum *point, double lost, double ours) {
+    const mjModel *m = w->m;
+    const mjData *d = w->d;
+    int struck_us = m->geom_bodyid[on_us], struck = m->geom_bodyid[on_foe];
+    tally(w, point, lost, ours);
     if (on_us >= w->frame_geom && on_us < w->frame_geom + FRAME_STEPS) w->hurt_shell += ours * lost;
 
     /* A hit near one end of the axle shakes the motor there, and one on the
@@ -560,8 +570,18 @@ static void count_damage(world3d_t *w) {
     }
 }
 
-/* Which of a robot's nylon shapes a point is inside, or -1. */
-static int in_nylon(const world3d_t *w, int whose, const mjtNum *p) {
+static unsigned char *cube_at(const world3d_t *w, int whose, const mjtNum *p) {
+    static unsigned char outside;
+    mjtNum at[3];
+    in_body(w->d, whose ? w->foe_body : w->melty_body, p, at);
+    int x = (int)floor(at[0] / CUT_CELL_M) + CUT_WIDE / 2, y = (int)floor(at[1] / CUT_CELL_M) + CUT_WIDE / 2,
+        z = (int)floor(at[2] / CUT_CELL_M) + CUT_HIGH / 2;
+    if (x < 0 || y < 0 || z < 0 || x >= CUT_WIDE || y >= CUT_WIDE || z >= CUT_HIGH) return &outside;
+    return &gone[whose][z][y][x];
+}
+
+/* Whether a point is inside a robot's nylon. */
+static bool in_nylon(const world3d_t *w, int whose, const mjtNum *p) {
     const mjModel *m = w->m;
     for (int i = 0; i < w->nylons[whose]; i++) {
         int g = w->nylon[whose][i];
@@ -572,21 +592,21 @@ static int in_nylon(const world3d_t *w, int whose, const mjtNum *p) {
         if (m->geom_type[g] == mjGEOM_CYLINDER
                 ? fabs(at[2]) < half[1] && at[0] * at[0] + at[1] * at[1] < half[0] * half[0]
                 : fabs(at[0]) < half[0] && fabs(at[1]) < half[1] && fabs(at[2]) < half[2])
-            return g;
+            return true;
     }
-    return -1;
+    return false;
 }
 
 /* Steel teeth in nylon. It cannot stop them dead: it pushes back with its strength
  * times the area being pushed through it, and that work is what it loses. Every
- * leading face of a tooth is felt cell by cell. Nothing remembers what was cut away. */
+ * leading face of a tooth is felt cell by cell, and what it has cut away is gone. */
 static void slice(world3d_t *w) {
     const mjModel *m = w->m;
     mjData *d = w->d;
     for (int whose = 0; whose < 2; whose++) {              /* whose teeth */
         int other = whose ? w->melty_body : w->foe_body;
         for (int i = 0; i < w->teeth[whose]; i++) {
-            int g = w->tooth[whose][i], body = m->geom_bodyid[g], hit = -1;
+            int g = w->tooth[whose][i], body = m->geom_bodyid[g];
             const mjtNum *mid = d->geom_xpos + 3 * g, *R = d->geom_xmat + 9 * g, *half = m->geom_size + 3 * g;
             mjtNum gap[3], v[6], u[6], total[3] = { 0 }, where[3] = { 0 };
             mju_sub3(gap, mid, d->xpos + 3 * other);
@@ -606,8 +626,7 @@ static void slice(world3d_t *w) {
                     in[b] = half[b] * ((2 * (c / na % nb) + 1.0) / nb - 1.0);
                     for (int k = 0; k < 3; k++)
                         p[k] = mid[k] + R[3 * k] * in[0] + R[3 * k + 1] * in[1] + R[3 * k + 2] * in[2];
-                    int struck = in_nylon(w, !whose, p);
-                    if (struck < 0) continue;
+                    if (!in_nylon(w, !whose, p)) continue;
                     mju_sub3(arm, p, d->xpos + 3 * body);
                     mju_cross(turn, v, arm);
                     mju_add3(fast, v + 3, turn);
@@ -617,7 +636,18 @@ static void slice(world3d_t *w) {
                     double speed = mju_norm3(fast);
                     double into = side * (R[axis] * fast[0] + R[3 + axis] * fast[1] + R[6 + axis] * fast[2]);
                     if (into <= 0.0) continue;             /* a trailing face */
+                    unsigned char *cube = cube_at(w, !whose, p);
+                    if (*cube == 255) continue;
                     double push = CUT_PA * cell * into / (speed + CUT_SLOW_M_S);
+                    /* A fast tooth passes more than one cube in a step. */
+                    double moved = speed * m->opt.timestep / CUT_CELL_M;
+                    *cube = (unsigned char)fmin(255.0, *cube + 255.0 * fmin(moved, 1.0) + 0.5);
+                    if (moved > 1.0) {
+                        mju_scl3(arm, fast, -CUT_CELL_M / speed);
+                        mju_add3(arm, p, arm);
+                        cube = cube_at(w, !whose, arm);
+                        *cube = (unsigned char)fmin(255.0, *cube + 255.0 * fmin(moved - 1.0, 1.0));
+                    }
                     mju_scl3(f, fast, -push / (speed + 1e-9));
                     for (int k = 0; k < 3; k++) {
                         total[k] += f[k];
@@ -625,15 +655,15 @@ static void slice(world3d_t *w) {
                     }
                     weight += push;
                     work += push * speed * m->opt.timestep;
-                    hit = struck;
                 }
             }
-            if (hit < 0 || weight <= 0.0) continue;
+            if (weight <= 0.0) continue;
             for (int k = 0; k < 3; k++) where[k] /= weight;
             mj_applyFT(m, d, total, NULL, where, body, d->qfrc_applied);
             mju_scl3(total, total, -1.0);
             mj_applyFT(m, d, total, NULL, where, other, d->qfrc_applied);
-            share_out(w, whose ? hit : g, whose ? g : hit, where, work, whose ? 1.0 : 0.0);
+            tally(w, where, work, whose ? 1.0 : 0.0);
+            w->cut[!whose] += work;
         }
     }
 }

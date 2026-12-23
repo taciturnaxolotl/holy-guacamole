@@ -206,6 +206,9 @@ static const struct { double shrug, life; } parts[PART_COUNT] = {
     [PART_FRAME] = { 12.0, 270.0 },    [PART_FOE_FRAME] = { 8.0, 210.0 },
 };
 
+/* J of slicing that finishes our frame, and theirs: a guess that a twentieth of the
+ * nylon can go, at 5 mm3 a joule. Ours has 132 cm3; theirs perhaps 60. */
+static const double cut_life[2] = { 1300.0, 600.0 };
 /* A joule into our bare nylon counts as this many into the ring, which spreads it
  * over six bolts. */
 #define SHELL 2.5
@@ -241,9 +244,10 @@ static void tire(match3d_t *m, int part, double *used) {
 /* Blows wear out the part they land on, and every knock shakes the electronics. */
 static void wear_parts(match3d_t *m) {
     world3d_t *w = &m->w;
-    double frame = w->hurt_melty + (SHELL - 1.0) * w->hurt_shell;
+    double frame = w->hurt_melty - w->cut[0] + (SHELL - 1.0) * w->hurt_shell;
+    double theirs = w->hurt_foe - w->cut[1];
     double *const hurt[] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
-                             &w->hurt_foe_wheel[1], &w->hurt_weapon, &frame, &w->hurt_foe };
+                             &w->hurt_foe_wheel[1], &w->hurt_weapon, &frame, &theirs };
     m->since_blow = w->hurt_melty + w->hurt_foe > 1e-3 ? 0.0 : m->since_blow + TICK_S;
     for (int k = PART_MOTOR_A; k <= PART_FOE_FRAME; k++) {
         if (m->since_blow < BLOW_GAP_S) {
@@ -254,6 +258,14 @@ static void wear_parts(match3d_t *m) {
         if (strength > 0.0 && past > 0.0)
             m->wear[k] = fmin(1.0, m->wear[k] + past / (parts[k].life * strength));
         m->blow[k] = 0.0;
+    }
+    /* Cutting tears nylon off from the first joule, but the rest still holds. */
+    for (int k = 0; k < 2; k++) {
+        int part = k ? PART_FOE_FRAME : PART_FRAME;
+        double strength = strength_of(m, part);
+        if (strength > 0.0)
+            m->wear[part] = fmin(1.0, m->wear[part] + w->cut[k] / (cut_life[k] * strength));
+        w->cut[k] = 0.0;
     }
     bool arena = w->tired_melty_arena > 0.5 * w->tired_melty;
     double before = m->wear[PART_BOARD];
