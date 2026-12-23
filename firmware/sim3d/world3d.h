@@ -4,7 +4,7 @@
  * The robot in three dimensions, for what the flat simulator leaves out: being
  * thrown, tipped and turned over. MuJoCo does the bodies and contacts; the
  * heading filter and drive control are the firmware's own, fed by simulated
- * IMUs. arena.xml describes the bodies.
+ * IMUs. arena.xml describes the melty and foes/ the opponents.
  */
 
 #include "app/control_loop.h"
@@ -30,8 +30,20 @@ typedef struct {
     float shown_prev;
 
     double tyre_mu;
+    int melty_body, foe_body;
     int melty_q, melty_v, foe_q, foe_v, weapon_q, weapon_v, wheel_v[2], foe_wheel_v[2], tyre_geom[2], floor_geom;
+    bool has_weapon;
+    double weapon_full;    /* rad/s at full speed */
+    double weapon_torque;  /* N m */
     double weapon_target;  /* rad/s */
+    double weapon_brake;   /* N m, when told to slow down */
+    float accel_gain;      /* what the accelerometers read against the truth */
+
+    /* Energy lost in contacts between the robots since the last read, J, by who
+     * was struck. */
+    double hurt_melty, hurt_foe;
+    /* And lost by the melty scraping its body or teeth on the arena. */
+    double lost_wall, lost_floor;
 } world3d_t;
 
 /* Returns false, with a message on stderr, if the model does not load. */
@@ -54,11 +66,16 @@ void world3d_turn_over(world3d_t *w);
 void world3d_place_foe(world3d_t *w, double x, double y, double heading, double share,
                        double speed);
 
-/* One firmware tick. The opponent drives straight at `foe_speed`. With
- * auto_trim, a driver keeps the LED ahead. */
-void world3d_tick(world3d_t *w, float stick_x, float stick_y, bool auto_trim,
-                  double foe_speed);
+/* The opponent's forward speed, m/s, and turn rate, rad/s counter-clockwise,
+ * until told otherwise. On its back it still goes the way it is told. */
+void world3d_drive_foe(world3d_t *w, double speed, double turn);
+
+/* One firmware tick, with the sticks held as given. */
+void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim);
+/* The trim a driver gives to keep the LED ahead. */
+float world3d_trim(const world3d_t *w);
 
 double world3d_rpm(const world3d_t *w);       /* about the vertical, seen from above */
 double world3d_up(const world3d_t *w);        /* 1 upright, -1 on its back */
+double world3d_foe_up(const world3d_t *w);
 bool world3d_pressed(const world3d_t *w);     /* anything touching but tyres on the floor */

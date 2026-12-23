@@ -245,17 +245,50 @@ than the flat sim, so use it for those questions and the flat sim for tuning.
 
 ![Hit by a vertical spinner in the 3D simulator](sim3d.png)
 
-**Spin keeps it flat.** A vertical spinner (25 J) drives in at 2 m/s, 40 runs
-each, followed for two seconds:
+![A match against a drum, and one against a horizontal bar](match3d.png)
 
-| Our spin | Thrown, average | Thrown, most | Largest tilt, average | Ends upside down |
-|---|---|---|---|---|
-| stopped | 4 cm | 33 cm | 38° | 3 of 40 |
-| 1,000 rpm | 6 cm | 26 cm | 15° | 0 of 40 |
-| 2,000 rpm | 10 cm | 91 cm | 12° | 0 of 40 |
-| 3,500 rpm | 11 cm | 66 cm | 10° | 0 of 40 |
+**Whole matches.** `fights3d` puts the all-in-one driver and the opponents'
+drivers in the 3D arena for two minutes. A robot loses when it has taken 150 J,
+when it is counted out after 10 s, or on damage when time runs out. Wins at
+tyre grip 1.0:
 
-Flips at speed are rare, not impossible: other batches gave up to 4%.
+| Opponent | 3D, all-in-one driver | 3D, light stick straight in | Flat sim, all-in-one driver |
+|---|---|---|---|
+| Vertical spinner | 8 of 8 | 5 of 8 | 50% |
+| Wedge | 7 of 8 | 6 of 8 | 96% |
+| Rammer | 5 of 8 | 5 of 8 | 100% |
+| Horizontal bar | 0 of 8 | 0 of 8 | 80% |
+| Drum | 0 of 8 | 0 of 8 | 86% |
+
+With 8 matches per box, only large differences mean anything.
+
+- **It spends the match trying to spin up.** Average spin was 430 to 1,210 rpm,
+  against 1,190 to 2,200 in the flat sim, so its hits are weak. The flat sim
+  stuns an opponent for 0.06 s per joule after a hit. In 3D nothing does, and it
+  is back before we have spun up. Which is nearer the truth is not known, but it
+  is a reason to distrust the flat sim's win rates.
+- **More grip or a head start did not fix it.** Grip 1.2 won 10 of 20, and 3 s to
+  spin up before the opponent moves won 9 of 20, against 20 of 40 without.
+- **Walls and floor cost more spin than the opponent does.** The body and teeth
+  scraping the arena took more energy per match than all the hits either way.
+- **The vertical spinner beats itself.** Every one it lost to the all-in-one
+  driver was a count-out on its back. This one cannot right itself; many can.
+
+**Hits.** A vertical spinner (25 J) drives in at 2 m/s, 40 runs each, followed
+for two seconds:
+
+| Our spin | Thrown, average | Thrown, most | Ends upside down |
+|---|---|---|---|
+| stopped | 3 cm | 16 cm | 0 of 40 |
+| 1,000 rpm | 6 cm | 33 cm | 0 of 40 |
+| 2,000 rpm | 8 cm | 39 cm | 1 of 40 |
+| 3,500 rpm | 19 cm | 56 cm | 2 of 40 |
+
+An earlier version of this page said that spin keeps the robot from flipping.
+That came from an opponent whose skid dragged on the floor, and it did not
+survive the fix. In whole matches our robot turned over 9 to 44 times. That is
+probably more than a real one would, since the contacts are hard and nothing
+bends.
 
 **Upside down, steering has to be mirrored.** The robot still spins the same
 way seen from above, but backwards in its own frame. Without a correction the
@@ -270,7 +303,7 @@ It goes by the direction of spin, because the motors only push one way. It
 changes its mind after 50 ms above 480 rpm the other way; slower than that, the
 last answer stands. In 192 simulated hits, 24 for each starting speed and way
 up, it was right by the end every time the robot was fast enough to steer, and
-wrong for 0.2 s at the longest.
+wrong for 0.25 s at the longest.
 
 - A hit that really spins the robot backwards while upright fools it until the
   motors turn it round again, about 0.6 s. It is too slow to steer then anyway.
@@ -279,25 +312,26 @@ wrong for 0.2 s at the longest.
   see that the trim stick moves the light the way it does upright.
 
 **Travel depends on the tread's vertical stiffness**, which the flat sim leaves
-out. Full stick at the default stiffness, upright (90° is where the stick
-points):
+out. Full stick, upright, with `drift_phase` set so that the default stiffness goes
+where the stick points (90°):
 
 | Tread stiffness | 0.25x | 0.5x | 1x | 2x | 4x |
 |---|---|---|---|---|---|
-| Speed, m/s | 1.25 | 1.06 | 0.53 | 0.16 | 0.17 |
-| Direction | 73° | 58° | 42° | 113° | 149° |
+| Speed, m/s | 1.25 | 1.06 | 0.53 | 0.15 | 0.18 |
+| Direction | 121° | 107° | 91° | 127° | 82° |
 
-The flat sim says 0.93 m/s. The real stiffness is not known, so take neither
+The flat sim says 0.93 m/s, and needs `drift_phase` 0.70 where this one needs
+-0.15. The real stiffness is not known, so take neither
 sim's travel speed or slide angle as a prediction, and set `drift_phase` from
 what the robot does.
 
 Guesses: contact hardness and bounce, tread stiffness and grip, the opponent's
-shape. The opponent's own jumps are exaggerated, because its weapon digs into
-the floor when it tips.
+shape, and the 150 J. Weapon teeth pass through the floor and walls, where a
+plain disc rides instead. The arena has a roof at 0.6 m.
 
 ## Not in the model
 
-The flat sim, which every fight result above comes from, has nothing out of
+The flat sim, which every result outside "In 3D" comes from, has nothing out of
 plane. Neither sim breaks or bends anything. Damage limits are 150 J each way, picked for comparing tactics. A wedge lifts us only as lost
 grip for a moment. The opponents' weapon energies are typical figures, not
 measurements of a real robot.
@@ -316,7 +350,8 @@ pip install mujoco                         # the 3D sim
 cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
 build-sim3d/run3d check
 build-sim3d/run3d hit 3500 1 40
-python3 sim3d/build_replay.py build-sim3d/run3d build-web/replay-3d.html
+build-sim3d/fights3d run 8 opponent=drum tactic=13
+python3 sim3d/build_replay.py build-sim3d build-web/replay-3d.html
 ```
 
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents. To drive the fight from other code, fill in a

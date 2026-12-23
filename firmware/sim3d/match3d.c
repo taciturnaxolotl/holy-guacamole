@@ -1,0 +1,211 @@
+#include "match3d.h"
+
+#include <math.h>
+#include <stdio.h>
+
+#define PILOT_TICKS ((unsigned long)(PILOT_PERIOD_S / TICK_S + 0.5))
+#define START_X 0.9
+#define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
+#define PIN_RPM 1200.0
+#define PIN_M 0.20
+
+/* The weapons of foes/<name>.xml. */
+static const struct {
+    const char *name;
+    double full, torque;      /* rad/s, N m */
+    bool   stuck_over;        /* cannot drive on its back */
+} foes[OPP_KIND_COUNT] = {
+    [OPP_RAMMER]  = { "rammer",     0.0, 0.0 },
+    [OPP_VERT]    = { "vertical", 1257.0, 0.08, true },
+    [OPP_WEDGE]   = { "wedge",      0.0, 0.0 },
+    [OPP_BAR]     = { "bar",       838.0, 0.08 },
+    [OPP_DRUM]    = { "drum",     1675.0, 0.05 },
+};
+
+const char *match3d_foe_name(opponent_kind_t k) { return foes[k].name; }
+
+const char *match3d_end_name(end_t e) {
+    static const char *const name[] = { "running", "we broke", "they broke", "we were counted out",
+                                        "they were counted out", "we led at time", "they led at time", "void" };
+    return name[e];
+}
+
+bool match3d_won(end_t e) {
+    return e == END_THEY_BROKE || e == END_THEY_STOPPED || e == END_WE_LED;
+}
+
+void match3d_config_default(match3d_config_t *c) {
+    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0,
+                             .tyre_mu = 1.0, .tread = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1 };
+}
+
+double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
+
+bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) {
+    *m = (match3d_t){ .cfg = *c };
+    if (!foes[c->opponent].name) {
+        fprintf(stderr, "that opponent has no 3D body\n");
+        return false;
+    }
+    char xml[600];
+    snprintf(xml, sizeof xml, "%s/%s.xml", xml_dir, foes[c->opponent].name);
+    if (!world3d_init(&m->w, xml, c->tyre_mu)) return false;
+    world3d_t *w = &m->w;
+    w->m->opt.timestep = c->step_s;
+    w->weapon_full = foes[c->opponent].full;
+    w->weapon_torque = foes[c->opponent].torque;
+    for (int k = 0; k < 2; k++) w->m->pair_solref[mjNREF * k] /= sqrt(c->tread);
+    w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
+
+    world3d_place_foe(w, START_X, 0.0, 3.14159265, 0.0, 0.0);
+    w->weapon_target = w->weapon_full;
+    world3d_place(w, -START_X, 0.0, 0.0, 6.2831853 * fmod(c->seed * 0.618, 1.0), false);
+
+    driver_t driver;
+    driver_default(&driver);
+    driver.camera.on = c->camera;
+    pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
+    opponent_init(&m->opp, c->opponent);
+    m->since_contact = 1.0;
+    m->last_x = -START_X;
+    m->foe_mark_x = START_X;
+    return true;
+}
+
+void match3d_free(match3d_t *m) { world3d_free(&m->w); }
+
+/* Both drivers look and decide. */
+static void drivers(match3d_t *m) {
+    world3d_t *w = &m->w;
+    const mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
+    const mjtNum *f = w->d->qpos + w->foe_q, *u = w->d->qvel + w->foe_v;
+    const mjtNum *R = w->d->xmat + 9 * w->foe_body;
+    opponent_t *o = &m->opp;
+    o->x = (float)f[0];
+    o->y = (float)f[1];
+    o->vx = (float)u[0];
+    o->vy = (float)u[1];
+    o->heading = (float)atan2(R[3], R[0]);
+    o->weapon = w->has_weapon ? (float)(w->d->qvel[w->weapon_v] / w->weapon_full) : 0.0f;
+
+    sight_t s = {
+        .x = (float)q[0], .y = (float)q[1], .vx = (float)v[0], .vy = (float)v[1],
+        .rpm = (float)world3d_rpm(w),
+        .opp_x = o->x, .opp_y = o->y, .opp_vx = o->vx, .opp_vy = o->vy,
+        .opp_heading = o->heading,
+        .opp_type = o->wedge ? FOE_WEDGE : o->weapon_type == WEAPON_VERTICAL ? FOE_VERTICAL
+                  : o->weapon_type == WEAPON_BAR ? FOE_BAR : FOE_PLAIN,
+        .opp_weapon_slow = o->weapon < 0.4f,
+        .opp_stunned = f[2] > 0.05 || world3d_foe_up(w) * world3d_foe_up(w) < 0.5,
+        .led_error = w->led_error,
+    };
+    pilot_step(&m->pilot, &s, (float)1.22);
+    const sight_t *late = pilot_delayed(&m->pilot, m->pilot.driver.delay_s);
+    opponent_steer(o, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM, 1.22f);
+    /* On its back it switches the weapon off, which otherwise throws it about.
+     * Some real ones use that to get up again; this one does not. */
+    bool down = world3d_foe_up(w) < 0.0 && f[2] < 0.08;
+    m->foe_down_s = down ? m->foe_down_s + (double)PILOT_PERIOD_S : 0.0;
+    if (foes[m->cfg.opponent].stuck_over)
+        w->weapon_target = m->foe_down_s > 0.3 ? 0.0 : w->weapon_full;
+    if (match3d_time(m) < m->cfg.head_start_s) {
+        m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
+        o->cmd_speed = o->cmd_turn = 0.0f;
+    }
+    world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
+}
+
+static void score_hits(match3d_t *m) {
+    world3d_t *w = &m->w;
+    if (w->hurt_melty > 1e-3 || w->hurt_foe > 1e-3) m->since_contact = 0.0;
+    else m->since_contact += TICK_S;
+    m->hit_melty += w->hurt_melty;
+    m->hit_foe += w->hurt_foe;
+    w->hurt_melty = w->hurt_foe = 0.0;
+    if (m->since_contact < HIT3D_GAP_S) return;
+    if (m->hit_melty >= BIG_HIT3D_J) {
+        m->hurt_melty += m->hit_melty;
+        m->hits_melty++;
+        m->biggest_melty = fmax(m->biggest_melty, m->hit_melty);
+    }
+    if (m->hit_foe >= BIG_HIT3D_J) {
+        m->hurt_foe += m->hit_foe;
+        m->hits_foe++;
+        m->biggest_foe = fmax(m->biggest_foe, m->hit_foe);
+    }
+    m->hit_melty = m->hit_foe = 0.0;
+}
+
+/* Back to the starting spots, stopped, each still the way up it was. */
+static void part(match3d_t *m) {
+    world3d_t *w = &m->w;
+    double x = w->d->qpos[w->melty_q] < w->d->qpos[w->foe_q] ? START_X : -START_X;
+    if (world3d_foe_up(w) > 0.0) world3d_place_foe(w, x, 0.0, x > 0 ? 3.14159265 : 0.0, 0.0, 0.0);
+    w->weapon_target = w->weapon_full;
+    world3d_place(w, -x, 0.0, 0.0, 0.0, world3d_up(w) < 0.0);
+    m->pins++;
+    m->pinned_s = 0.0;
+    m->foe_mark_t = match3d_time(m);
+}
+
+/* Counting out, pins and the clock. */
+static void referee(match3d_t *m) {
+    world3d_t *w = &m->w;
+    const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
+    double t = match3d_time(m), rpm = fabs(world3d_rpm(w));
+
+    m->melty_slow_s = rpm < LYING_RPM ? m->melty_slow_s + TICK_S : 0.0;
+    if (fabsf(m->opp.cmd_speed) > 0.2f) m->foe_wants_s += TICK_S;
+    if (hypot(f[0] - m->foe_mark_x, f[1] - m->foe_mark_y) > 0.1) {
+        m->foe_mark_x = f[0];
+        m->foe_mark_y = f[1];
+        m->foe_mark_t = t;
+        m->foe_wants_s = 0.0;
+    }
+    bool pinned = rpm < PIN_RPM && hypot(q[0] - f[0], q[1] - f[1]) < PIN_M &&
+                  world3d_foe_up(w) > 0.0;
+    m->pinned_s = pinned ? m->pinned_s + TICK_S : 0.0;
+    if (m->pinned_s > PIN3D_S) part(m);
+
+    const mjWarningStat *bad = w->d->warning;
+    if (bad[mjWARN_BADQPOS].number || bad[mjWARN_BADQVEL].number || bad[mjWARN_BADQACC].number)
+        m->end = END_VOID;
+    else if (m->hurt_melty >= m->cfg.tough_j) m->end = END_WE_BROKE;
+    else if (m->hurt_foe >= m->cfg.tough_j) m->end = END_THEY_BROKE;
+    else if (m->melty_slow_s > COUNT_OUT_S) m->end = END_WE_STOPPED;
+    /* Stuck, not waiting: it has been trying to drive. */
+    else if (t - m->foe_mark_t > COUNT_OUT_S && m->foe_wants_s > 0.8 * COUNT_OUT_S)
+        m->end = END_THEY_STOPPED;
+    else if (t >= MATCH3D_S) m->end = m->hurt_foe > m->hurt_melty ? END_WE_LED : END_THEY_LED;
+}
+
+static void count_flips(match3d_t *m) {
+    double up = world3d_up(&m->w), foe = world3d_foe_up(&m->w);
+    if (m->over_melty ? up > 0.7 : up < -0.7) {
+        m->over_melty = !m->over_melty;
+        m->flips_melty++;
+    }
+    if (m->over_foe ? foe > 0.7 : foe < -0.7) {
+        m->over_foe = !m->over_foe;
+        m->flips_foe++;
+    }
+}
+
+void match3d_step(match3d_t *m) {
+    world3d_t *w = &m->w;
+    if (m->tick % PILOT_TICKS == 0) {
+        drivers(m);
+        const mjtNum *q = w->d->qpos + w->melty_q;
+        m->path += hypot(q[0] - m->last_x, q[1] - m->last_y);
+        m->last_x = q[0];
+        m->last_y = q[1];
+    }
+    const pilot_out_t *in = &m->pilot.out;
+    world3d_tick(w, in->stick_x, in->stick_y, in->trim);
+    m->tick++;
+    m->rpm_sum += fabs(world3d_rpm(w));
+    m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - 0.021);
+    count_flips(m);
+    score_hits(m);
+    referee(m);
+}

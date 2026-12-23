@@ -2,7 +2,7 @@
  * Command line for the 3D simulator.
  *
  *   run3d hit [rpm] [weapon 0..1] [fights]   a vertical spinner drives in at 2 m/s
- *   run3d drive [stick] [inverted] [aware] [tread]
+ *   run3d drive [stick] [inverted] [aware] [tread] [drift_phase]
  *                                            travel speed and direction, with the
  *                                            tread that many times as stiff;
  *                                            aware 0 steers as if never flipped
@@ -25,6 +25,9 @@
 
 static world3d_t w;
 
+/* The opponent drives in for the first 0.2 s, then stops. */
+static void charge(void) { world3d_drive_foe(&w, w.d->time < 0.2 ? FOE_SPEED : 0.0, 0.0); }
+
 static double height(void) { return w.d->qpos[w.melty_q + 2]; }
 
 /* Put a spinner 0.3 m in front, a little off centre, closing at FOE_SPEED. */
@@ -45,7 +48,8 @@ typedef struct {
 static hit_result_t run_hit(double secs) {
     hit_result_t r = { .min_rpm = 1e9 };
     while (w.d->time < secs) {
-        world3d_tick(&w, 0.0f, 0.0f, false, w.d->time < 0.2 ? FOE_SPEED : 0.0);
+        charge();
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
         double rpm = fabs(world3d_rpm(&w));
         r.thrown = fmax(r.thrown, height() - 0.021);
         r.tilt = fmax(r.tilt, acos(fmax(-1.0, fmin(1.0, world3d_up(&w)))));
@@ -90,7 +94,8 @@ static void wayup(double rpm, bool inverted, int fights) {
         double run = 0.0;
         bool wrong = false;
         while (w.d->time < 3.0) {
-            world3d_tick(&w, 0.0f, 1.0f, true, w.d->time < 0.2 ? FOE_SPEED : 0.0);
+            charge();
+            world3d_tick(&w, 0.0f, 1.0f, world3d_trim(&w));
             wrong = w.state.upside_down != (world3d_up(&w) < 0.0);
             if (fabs(world3d_rpm(&w)) < 600.0) {
                 run = 0.0;
@@ -126,7 +131,7 @@ static travel_t travel(double stick, bool inverted, bool aware) {
     for (int i = 0; i < 10000; i++) {
         bool go = i >= 4000;
         if (i == 6000) { x0 = q[0]; y0 = q[1]; }
-        world3d_tick(&w, 0.0f, go ? (float)stick : 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, go ? (float)stick : 0.0f, world3d_trim(&w));
         if (i < 6000) continue;
         rpm += world3d_rpm(&w);
         tilt += acos(fmin(1.0, fabs(world3d_up(&w))));
@@ -172,8 +177,8 @@ static void record(const char *what) {
             printf("%.0f,%.0f,%.0f,%d]", fmod(w.d->qpos[w.weapon_q], 6.2831853) * 1e4,
                    world3d_rpm(&w), (double)w.led_error * 1e4, go);
         }
-        world3d_tick(&w, 0.0f, go ? 1.0f : 0.0f, drive,
-                     !drive && w.d->time < 0.2 ? FOE_SPEED : 0.0);
+        if (!drive) charge();
+        world3d_tick(&w, 0.0f, go ? 1.0f : 0.0f, drive ? world3d_trim(&w) : 0.0f);
     }
     printf("]}\n");
 }
@@ -192,7 +197,7 @@ static double energy_gained(long seed) {
     w.power = false;
     double last = 1e9, gain = 0.0;
     while (w.d->time < 1.0) {
-        world3d_tick(&w, 0.0f, 0.0f, false, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, 0.0f);
         if (world3d_pressed(&w)) continue;
         double e = w.d->energy[0] + w.d->energy[1];
         gain = fmax(gain, e - last);
@@ -207,7 +212,7 @@ static double notices_after(void) {
     world3d_turn_over(&w);
     double t0 = w.d->time;
     while (w.state.upside_down == before && w.d->time < t0 + 1.0)
-        world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     return w.d->time - t0;
 }
 
@@ -217,7 +222,7 @@ static int check(void) {
     w.tyre_mu = 0.8;
     world3d_place(&w, 0.0, 0.0, 0.0, 0.0, false);
     while (world3d_rpm(&w) < 3000.0 && w.d->time < 5.0)
-        world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+        world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     expect("0 to 3000 rpm in 1.9 to 2.7 s, as the flat simulator", w.d->time > 1.9 && w.d->time < 2.7,
            w.d->time);
     double off = world3d_rpm(&w) / 9.549297 - (double)w.est.omega;
@@ -238,9 +243,9 @@ static int check(void) {
     world3d_reset(&w);
     world3d_open_floor(&w);
     world3d_place(&w, 0.0, 0.0, 3500.0, 0.0, false);
-    for (int i = 0; i < 400; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    for (int i = 0; i < 400; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     double over = notices_after();
-    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, true, 0.0);
+    for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
     double back = notices_after();
     expect("notices being turned over at speed within 0.1 s", over < 0.1, over);
     expect("and being turned back", back < 0.1 && !w.state.upside_down, back);
@@ -249,7 +254,7 @@ static int check(void) {
 
 int main(int argc, char **argv) {
     const char *xml = getenv("ARENA_XML"), *cmd = argc > 1 ? argv[1] : "";
-    if (!world3d_init(&w, xml ? xml : "sim3d/arena.xml", 1.0)) return 1;
+    if (!world3d_init(&w, xml ? xml : "sim3d/foes/vertical.xml", 1.0)) return 1;
     int status = 0;
     if (strcmp(cmd, "hit") == 0) {
         int fights = argc > 4 ? atoi(argv[4]) : 24;
@@ -262,6 +267,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(cmd, "drive") == 0) {
         if (argc > 5 && atof(argv[5]) > 0.0)
             for (int k = 0; k < 2; k++) w.m->pair_solref[2 * k] /= sqrt(atof(argv[5]));
+        if (argc > 6) w.cfg.drift_phase = (float)atof(argv[6]);
         travel_t t = travel(argc > 2 ? atof(argv[2]) : 1.0, argc > 3 && atoi(argv[3]),
                             argc <= 4 || atoi(argv[4]));
         printf("%.2f m/s towards %+.0f deg (90 is where the stick points), %.0f rpm, tilt %.1f deg, "

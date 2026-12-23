@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 /* Drivetrain, as in sim/plant.c. */
 #define MOTOR_K (60.0f / (6.2831853f * 1100.0f))   /* V per rad/s, and N m per A */
@@ -22,11 +23,13 @@
 #define WHEEL_R 0.021
 #define WHEEL_OFFSET 0.05745
 
-#define DRIFT_PHASE 0.70f                           /* as in sim/match.c */
+#define DRIFT_PHASE -0.15f                          /* sends it where the stick points, here */
 
 #define FOE_WHEEL_R 0.020
-#define WEAPON_FULL 1257.0                         /* rad/s: 12,000 rpm */
-#define WEAPON_TORQUE 0.08                         /* N m, about 0.5 s to spin up */
+#define MAX_ROWS 800                                /* njmax in arena.xml */
+#define FOE_TRACK 0.124                             /* m between its wheels */
+#define FAR_M 0.24                                  /* apart: nothing hard can touch */
+#define FAR_STEPS 5                                 /* bigger steps then */
 
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -36,12 +39,13 @@ static int joint(const mjModel *m, const char *name) {
     return mj_name2id(m, mjOBJ_JOINT, name);
 }
 
-/* The walls are the geoms named wall_*. */
+/* Whether anything can touch the walls and roof. */
 static void set_walls(mjModel *m, int solid) {
-    static const char *const wall[] = { "wall_e", "wall_w", "wall_n", "wall_s" };
-    for (int i = 0; i < 4; i++) {
+    static const char *const wall[] = { "wall_e", "wall_w", "wall_n", "wall_s", "roof" };
+    for (int i = 0; i < 5; i++) {
         int g = mj_name2id(m, mjOBJ_GEOM, wall[i]);
-        m->geom_contype[g] = m->geom_conaffinity[g] = solid;
+        m->geom_contype[g] = solid;
+        m->geom_conaffinity[g] = solid ? 5 : 0;     /* see arena.xml */
     }
 }
 
@@ -68,12 +72,21 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->floor_geom = mj_name2id(m, mjOBJ_GEOM, "floor");
     w->d = mj_makeData(m);
     int j = joint(m, "melty"), f = joint(m, "foe"), k = joint(m, "weapon");
+    w->melty_body = m->jnt_bodyid[j];
+    w->foe_body = m->jnt_bodyid[f];
     w->melty_q = m->jnt_qposadr[j];
     w->melty_v = m->jnt_dofadr[j];
     w->foe_q = m->jnt_qposadr[f];
     w->foe_v = m->jnt_dofadr[f];
-    w->weapon_q = m->jnt_qposadr[k];
-    w->weapon_v = m->jnt_dofadr[k];
+    w->has_weapon = k >= 0;
+    if (w->has_weapon) {
+        w->weapon_q = m->jnt_qposadr[k];
+        w->weapon_v = m->jnt_dofadr[k];
+    }
+    w->weapon_full = 1257.0;         /* 12,000 rpm, reached in about 0.5 s */
+    w->weapon_torque = 0.08;
+    w->weapon_brake = 0.03;
+    w->accel_gain = 1.0f;
     w->wheel_v[0] = m->jnt_dofadr[joint(m, "wheel_a")];
     w->wheel_v[1] = m->jnt_dofadr[joint(m, "wheel_b")];
 
@@ -100,6 +113,8 @@ void world3d_reset(world3d_t *w) {
     w->volts = BATTERY_V;
     w->led_error = w->shown_prev = 0.0f;
     w->power = true;
+    w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = 0.0;
+    world3d_drive_foe(w, 0.0, 0.0);
     w->never_flips = false;
 }
 
@@ -150,8 +165,8 @@ void world3d_place_foe(world3d_t *w, double x, double y, double heading, double 
     v[0] = speed * cos(heading);
     v[1] = speed * sin(heading);
     w->d->qvel[w->foe_wheel_v[0]] = w->d->qvel[w->foe_wheel_v[1]] = speed / FOE_WHEEL_R;
-    w->weapon_target = share * WEAPON_FULL;
-    w->d->qvel[w->weapon_v] = w->weapon_target;
+    w->weapon_target = share * w->weapon_full;
+    if (w->has_weapon) w->d->qvel[w->weapon_v] = w->weapon_target;
     mj_forward(w->m, w->d);
 }
 
@@ -171,26 +186,35 @@ bool world3d_pressed(const world3d_t *w) {
 }
 
 double world3d_up(const world3d_t *w) {
-    int body = w->m->jnt_bodyid[joint(w->m, "melty")];
-    return w->d->xmat[9 * body + 8];
+    return w->d->xmat[9 * w->melty_body + 8];
+}
+
+double world3d_foe_up(const world3d_t *w) {
+    return w->d->xmat[9 * w->foe_body + 8];
+}
+
+void world3d_drive_foe(world3d_t *w, double speed, double turn) {
+    /* On its back the wheels push the other way and have changed sides. */
+    double ahead = world3d_foe_up(w) < 0.0 ? -speed : speed, across = 0.5 * FOE_TRACK * turn;
+    w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, "foe_l")] = (ahead - across) / FOE_WHEEL_R;
+    w->d->ctrl[mj_name2id(w->m, mjOBJ_ACTUATOR, "foe_r")] = (ahead + across) / FOE_WHEEL_R;
 }
 
 double world3d_rpm(const world3d_t *w) {
-    int body = w->m->jnt_bodyid[joint(w->m, "melty")];
-    const mjtNum *R = w->d->xmat + 9 * body, *v = w->d->qvel + w->melty_v + 3;
+    const mjtNum *R = w->d->xmat + 9 * w->melty_body, *v = w->d->qvel + w->melty_v + 3;
     return (R[6] * v[0] + R[7] * v[1] + R[8] * v[2]) * 9.549297;
 }
 
 /* What the IMUs report over the tick, in the filter's terms: radial positive
  * towards the spin centre, tangential counter-clockwise. */
-static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, mat_t *z) {
+static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, float gain, mat_t *z) {
     static const int radial[] = { MEAS_A_RADIAL, MEAS_B_RADIAL, MEAS_C_RADIAL };
     static const int tangential[] = { MEAS_A_TANGENTIAL, MEAS_B_TANGENTIAL,
                                       MEAS_C_TANGENTIAL };
     mat_zero(z, MEAS_DIM, 1);
     for (int i = 0; i < IMU_COUNT_GEOM; i++) {
         float c = cosf(imu_geom[i].angle_rad), s = sinf(imu_geom[i].angle_rad);
-        float ax = (float)acc[i][0], ay = (float)acc[i][1];
+        float ax = gain * (float)acc[i][0], ay = gain * (float)acc[i][1];
         float rail = i == 0 ? LSM6_FULL_SCALE_MS2 : H3LIS_FULL_SCALE_MS2;
         mat_set(z, radial[i], 0, clampf(-(ax * c + ay * s), -rail, rail));
         mat_set(z, tangential[i], 0, clampf(ay * c - ax * s, -rail, rail));
@@ -249,25 +273,75 @@ static void tyre_grip(world3d_t *w) {
     }
 }
 
-void world3d_tick(world3d_t *w, float stick_x, float stick_y, bool auto_trim,
-                  double foe_speed) {
+/* Energy lost where the robots touch. It counts against whichever was struck:
+ * the melty if a weapon did it, the opponent if the melty hit its body, half
+ * each for weapon on tooth. */
+static void count_damage(world3d_t *w) {
+    const mjModel *m = w->m;
+    const mjData *d = w->d;
+    static mjtNum after[MAX_ROWS];
+    bool ready = false;
+    for (int i = 0; i < d->ncon; i++) {
+        const mjContact *c = d->contact + i;
+        int b[2] = { m->geom_bodyid[c->geom[0]], m->geom_bodyid[c->geom[1]] };
+        int root[2] = { m->body_rootid[b[0]], m->body_rootid[b[1]] };
+        int us = root[0] == w->melty_body ? 0 : root[1] == w->melty_body ? 1 : -1;
+        if (us < 0 || d->nefc > MAX_ROWS || b[us] != w->melty_body) continue;
+        if (!ready) mj_mulJacVec(m, d, after, d->qvel);
+        ready = true;
+        /* Force times how fast the surfaces moved together, halfway through
+         * the step: a hit is only a few steps long. */
+        double lost = 0.0;
+        for (int k = 0; c->efc_address >= 0 && k < c->dim; k++) {
+            int row = c->efc_address + k;
+            lost -= d->efc_force[row] * 0.5 * (d->efc_vel[row] + after[row]) * m->opt.timestep;
+        }
+        if (root[1 - us] != w->foe_body) {
+            *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
+            continue;
+        }
+        bool tooth = strncmp(m->names + m->name_geomadr[c->geom[us]], "tooth", 5) == 0;
+        bool weapon = b[1 - us] != w->foe_body && w->has_weapon &&
+                      strcmp(m->names + m->name_bodyadr[b[1 - us]], "weapon") == 0;
+        double ours = !weapon ? 0.0 : tooth ? 0.5 : 1.0;
+        w->hurt_melty += ours * lost;
+        w->hurt_foe += (1.0 - ours) * lost;
+    }
+}
+
+/* Steps can be longer while nothing hard is near enough to touch. */
+static bool all_clear(const world3d_t *w) {
+    const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
+    return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
+           fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < 1.10 &&
+           world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
+           q[2] < 0.03;
+}
+
+float world3d_trim(const world3d_t *w) {
+    return fabsf(w->led_error) > 0.12f ? clampf(1.5f * w->led_error, -1.0f, 1.0f) : 0.0f;
+}
+
+void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     mjModel *m = w->m;
     mjData *d = w->d;
-    int substeps = (int)(TICK_S / m->opt.timestep + 0.5);
+    const double fine = m->opt.timestep;
+    int substeps = (int)(TICK_S / fine + 0.5);
+    if (all_clear(w)) {
+        m->opt.timestep = fine * FAR_STEPS;
+        substeps /= FAR_STEPS;
+    }
     app_command_t cmd = { .armed = w->power, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y };
-    float trim = 0.0f;
-    if (auto_trim && fabsf(w->led_error) > 0.12f)
-        trim = clampf(1.5f * w->led_error, -1.0f, 1.0f);
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 
-    d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "foe_l")] = foe_speed / FOE_WHEEL_R;
-    d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "foe_r")] = foe_speed / FOE_WHEEL_R;
-    double short_by = w->weapon_target - d->qvel[w->weapon_v];
-    d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
-        w->power ? mju_clip(1e-3 * short_by, 0.0, WEAPON_TORQUE) : 0.0;
+    if (w->has_weapon) {
+        double short_by = w->weapon_target - d->qvel[w->weapon_v];
+        d->ctrl[mj_name2id(m, mjOBJ_ACTUATOR, "weapon")] =
+            w->power ? mju_clip(1e-3 * short_by, -w->weapon_brake, w->weapon_torque) : 0.0;
+    }
 
     static const char *const name[] = { "acc_a", "acc_b", "acc_c" };
     int adr[IMU_COUNT_GEOM], gyro_adr = m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, "gyro")];
@@ -278,20 +352,22 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, bool auto_trim,
         drive_motors(w, &u, (float)m->opt.timestep);
         tyre_grip(w);
         mj_step(m, d);
+        count_damage(w);
         for (int i = 0; i < IMU_COUNT_GEOM; i++)
             for (int k = 0; k < 3; k++)
                 acc[i][k] += d->sensordata[adr[i] + k] / substeps;
     }
 
+    m->opt.timestep = fine;
+
     mat_t z;
-    measure(acc, d->sensordata[gyro_adr + 2], &z);
+    measure(acc, d->sensordata[gyro_adr + 2], w->accel_gain, &z);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);
     if (fabsf(shown - w->shown_prev) > 3.14159265f) {
-        int body = m->jnt_bodyid[joint(m, "melty")];
-        const mjtNum *R = d->xmat + 9 * body;
+        const mjtNum *R = d->xmat + 9 * w->melty_body;
         w->led_error = wrap_pi((float)atan2(R[4], R[1]) - 1.5707963f);
     }
     w->shown_prev = shown;

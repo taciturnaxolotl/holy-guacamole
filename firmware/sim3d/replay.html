@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Melty 3D replays</title>
+<title>Melty 3D matches</title>
 <style>
 :root{--bg:#202a18;--panel:#2b3820;--line:#4a5a36;--ink:#f3f6dc;--dim:#c3cda0;--flesh:#dbe59b;--hot:#ff8a2b}
 *{box-sizing:border-box}
@@ -18,6 +18,11 @@ button[aria-pressed=true]{background:var(--flesh);color:#202a18}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 canvas{display:block;width:100%;aspect-ratio:16/10;border-radius:10px;touch-action:pan-y;background:#121a0c}
 #at{flex:1 1 200px;min-height:44px;accent-color:var(--hot)}
+.health{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;margin:12px 0 0}
+.health[hidden]{display:none}
+.bar{height:14px;border-radius:7px;background:var(--panel);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--flesh)}
+#ht{background:#e0635c}
 .read{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0 0 12px;color:var(--dim)}
 .read b{color:var(--ink)}
 table{border-collapse:collapse;margin:0 0 12px;max-width:100%}
@@ -27,40 +32,48 @@ th{color:var(--ink);font-weight:500}
 </head>
 <body>
 <main>
-<h1>Melty 3D replays</h1>
+<h1>Melty 3D matches</h1>
+<div class="tabs" id="matches"></div>
 <div class="tabs" id="tabs"></div>
 <p id="about"></p>
 <canvas id="c"></canvas>
+<div class="health" id="health">
+  <span>Us</span><div class="bar"><i id="hu"></i></div><span id="hun"></span>
+  <span id="foename"></span><div class="bar"><i id="ht"></i></div><span id="htn"></span>
+</div>
 <div class="row" style="margin-top:12px">
   <button type="button" id="play">Pause</button>
-  <select id="rate" aria-label="Playback speed"><option value="1">Real time</option><option value="0.1" selected>1/10 speed</option><option value="0.02">1/50 speed</option></select>
+  <select id="view" aria-label="Camera"><option value="near">Follow</option><option value="wide">Whole arena</option></select>
+  <select id="rate" aria-label="Playback speed"><option value="1">Real time</option><option value="0.3">3/10 speed</option><option value="0.1" selected>1/10 speed</option><option value="0.02">1/50 speed</option></select>
   <input type="range" id="at" min="0" max="1000" value="0" aria-label="Position in the replay">
 </div>
-<div class="read"><span>Time <b id="t"></b></span><span>Spin from above <b id="rpm"></b></span><span>Height <b id="z"></b></span><span id="ledrow">Heading light off by <b id="led"></b></span></div>
+<div class="read"><span>Time <b id="t"></b></span><span>Spin from above <b id="rpm"></b></span><span id="zrow">Height <b id="z"></b></span><span id="ledrow">Heading light off by <b id="led"></b></span></div>
 <p>Drag to look around.</p>
 
-<h2>A spinning melty is hard to flip</h2>
-<p>A 25 J vertical spinner drives in at 2 m/s, 40 runs per row, followed for two seconds.</p>
+<h2>Results of 80 matches</h2>
+<p>Two minutes each, 8 per box. A robot loses when it has taken 150 J, when it is counted out, or on damage when time runs out.</p>
 <table>
-<tr><th>Your spin</th><th>Thrown, average</th><th>Thrown, most</th><th>Ends upside down</th></tr>
-<tr><td>Stopped</td><td>4 cm</td><td>33 cm</td><td>3 of 40</td></tr>
-<tr><td>1,000 rpm</td><td>6 cm</td><td>26 cm</td><td>0 of 40</td></tr>
-<tr><td>2,000 rpm</td><td>10 cm</td><td>91 cm</td><td>0 of 40</td></tr>
-<tr><td>3,500 rpm</td><td>11 cm</td><td>66 cm</td><td>0 of 40</td></tr>
+<tr><th>Opponent</th><th>All-in-one driver</th><th>Straight in, light stick</th></tr>
+<tr><td>Vertical spinner</td><td>8 of 8</td><td>5 of 8</td></tr>
+<tr><td>Wedge</td><td>7 of 8</td><td>6 of 8</td></tr>
+<tr><td>Rammer</td><td>5 of 8</td><td>5 of 8</td></tr>
+<tr><td>Horizontal bar</td><td>0 of 8</td><td>0 of 8</td></tr>
+<tr><td>Drum</td><td>0 of 8</td><td>0 of 8</td></tr>
 </table>
-<p>It does still happen: the flip replay is a rare run outside these 40.</p>
+<p>The vertical spinner always lost by ending up on its back, because this one cannot get up again. Many real ones can.</p>
 
 <h2>What is a guess</h2>
-<p>How hard and bouncy the contacts are, the tread's stiffness and grip, and the opponent's shape and weapon. Nothing bends or breaks. The heading filter and drive control are the robot's own firmware.</p>
+<p>How hard and bouncy the contacts are, how much damage a robot takes, the tread's stiffness and grip, and the opponents' shapes and weapons. The robots probably tumble more than real ones. Nothing bends or breaks. The heading filter and drive control are the robot's own firmware.</p>
 </main>
 <script>@@THREE@@</script>
 <script>@@ORBIT@@</script>
 <script>
 {
 const CLIPS = @@CLIPS@@;
+const MATCHES = @@MATCHES@@;
 const ABOUT = {
-  hit: ["Thrown by a vertical spinner", "The spinner catches the ring and throws the robot, which stays level because it is spinning."],
-  flip: ["Flipped", "A rare hit at full spin that turns it over."],
+  hit: ["Thrown by a vertical spinner", "The spinner catches the ring and throws the robot, which lands the right way up."],
+  flip: ["Flipped", "A hit at full spin that turns it over. In 160 test hits this happened 3 times, all at 2,000 rpm or more."],
   drive: ["Upside down, before the fix", "Without the fix, the trim stick works in reverse on its back. The simulated driver tries to bring the orange light to the front (the far wall) and it settles at the back instead. The stick is then pushed towards the far wall."],
   "drive-aware": ["Upside down, with the fix", "The same start, with steering and trim mirrored when the firmware sees that the robot is spinning backwards. The light comes to the front and it handles as it does upright. It still slides to one side, as it does the right way up."],
 };
@@ -95,14 +108,63 @@ add(melty, cyl(.03, .001, "z"), mat("#7ab648"), 0, 0, .0148);
 add(melty, cyl(.03, .001, "z"), mat("#8a5a2b"), 0, 0, -.0148);
 const dot = add(scene, new THREE.SphereGeometry(.012, 16, 12), new THREE.MeshBasicMaterial({ color: "#ff8a2b" })); dot.castShadow = false;
 const red = mat("#b8322f"), steel = mat("#d9dde2", { metalness: .6, roughness: .3 });
-add(foe, box(.11, .1, .036), red, -.02, 0, .006);
-for (const s of [1, -1]) { add(foe, box(.04, .01, .024), red, .045, .035 * s, .022); add(foe, cyl(.02, .016), mat("#22252b"), -.045, .062 * s, 0); }
-weapon.position.set(.06, 0, .024); foe.add(weapon);
-add(weapon, cyl(.031, .012), steel);
-for (const s of [1, -1]) add(weapon, box(.012, .012, .01), steel, .034 * s, 0, 0);
+const FOES = {      // the shapes in foes/*.xml
+  vertical(g, w) {
+    add(g, box(.09, .1, .036), red, -.01, 0, .006);
+    for (const s of [1, -1]) add(g, box(.04, .01, .024), red, .045, .035 * s, .022);
+    w.position.set(.06, 0, .024); add(w, cyl(.031, .012), steel);
+    for (const s of [1, -1]) add(w, box(.012, .012, .01), steel, .034 * s, 0, 0);
+    return -.045;
+  },
+  drum(g, w) {
+    add(g, box(.09, .1, .03), red, -.01, 0, 0);
+    for (const s of [1, -1]) add(g, box(.04, .01, .024), red, .048, .044 * s, 0);
+    w.position.set(.058, 0, .001); add(w, cyl(.0155, .068), steel);
+    for (const s of [1, -1]) add(w, box(.007, .024, .006), mat("#33373d"), .0155 * s, 0, 0);
+    return -.045;
+  },
+  bar(g, w) {
+    add(g, box(.075, .1, .03), red, -.0225, 0, 0);
+    for (const s of [1, -1]) add(g, box(.06, .024, .007), red, .03, 0, .0095 * s);
+    w.position.set(.045, 0, 0); add(w, box(.13, .018, .006), steel);
+    return -.055;
+  },
+  wedge(g) {
+    add(g, box(.09, .1, .03), red, -.01, 0, 0);
+    add(g, box(.06, .12, .003), steel, .052, 0, -.0035).rotation.y = .5236;
+    return -.045;
+  },
+  rammer(g) { add(g, box(.13, .1, .03), red, .01, 0, 0); return -.045; },
+};
+let flat;      // the weapon turns about the vertical
+function dress(kind) {
+  foe.clear(); weapon.clear(); foe.add(weapon); weapon.rotation.set(0, 0, 0);
+  const x = FOES[kind](foe, weapon); flat = kind === "bar";
+  for (const s of [1, -1]) add(foe, cyl(.02, .016), mat("#22252b"), x, .062 * s, 0);
+}
 
-let clip, wide, time = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = 0;
+let clip, wide, count, time = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = 0;
 const step = new THREE.Vector3();
+// One frame as the clips keep it: poses in 1/10000, weapon, rpm, light, stick.
+function row(i) {
+  if (!clip.width) return clip.frames[i];
+  const f = clip.frames.subarray(i * clip.width, (i + 1) * clip.width);
+  const r = Array.from(f);
+  for (const k of [3, 4, 5, 6, 10, 11, 12, 13]) r[k] /= 3;
+  return r;
+}
+for (const m of MATCHES) {
+  const raw = atob(m.frames), bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  m.frames = new Int16Array(bytes.buffer); m.name = "match-" + m.foe;
+}
+const FOE_NAMES = { vertical: "vertical spinner", bar: "horizontal bar", drum: "drum", wedge: "wedge", rammer: "rammer" };
+const ENDS = { "we broke": "It lost: it took too much damage", "they broke": "It won: the opponent took too much damage", "we were counted out": "It lost: it was counted out after 10 s without spinning", "they were counted out": "It won: the opponent was counted out after 10 s stuck", "we led at time": "It won when time ran out, with more damage done", "they led at time": "It lost when time ran out, with less damage done" };
+function watch(m) {
+  clip = m; time = 0; count = m.frames.length / m.width; dress(m.foe); press(m.name);
+  $("about").textContent = `The all-in-one driver against a ${FOE_NAMES[m.foe]}. ${ENDS[m.end]}, at ${m.time.toFixed(0)} s.`;
+  $("foename").textContent = "Them"; $("health").hidden = false; $("ledrow").hidden = false; dot.visible = true;
+  wide = true; $("rate").value = "1"; aim();
+}
 const place = (o, a, b, k, i) => {
   o.position.set(...[0, 1, 2].map(n => (a[i + n] + (b[i + n] - a[i + n]) * k) / 1e4));
   const q = f => new THREE.Quaternion(f[i + 4] / 1e4, f[i + 5] / 1e4, f[i + 6] / 1e4, f[i + 3] / 1e4).normalize();
@@ -110,38 +172,50 @@ const place = (o, a, b, k, i) => {
 };
 function choose(name) {
   clip = CLIPS.find(c => c.name === name); time = name.startsWith("drive") ? 0 : .04;
+  count = clip.frames.length; dress("vertical"); $("health").hidden = true; $("zrow").hidden = false;
   $("about").textContent = ABOUT[name][1];
-  for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.dataset.k === name);
+  press(name);
   wide = name.startsWith("drive");
   $("rate").value = wide ? "1" : "0.1"; $("ledrow").hidden = !wide; dot.visible = wide;
-  cam.position.set(...(wide ? [0, -1.9, 1.25] : [-.3, -.85, .4])); orbit.target.set(0, wide ? -.15 : 0, .05); orbit.update();
+  aim();
 }
+const press = name => { for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", b.dataset.k === name); };
+function aim() {
+  $("view").value = wide ? "wide" : "near";
+  cam.position.set(...(wide ? [0, -2.45, 2.2] : [-.3, -.85, .4])); orbit.target.set(0, wide ? -.1 : 0, .05); orbit.update();
+}
+for (const m of MATCHES) { const b = document.createElement("button"); b.type = "button"; b.dataset.k = m.name; b.textContent = "Match: " + FOE_NAMES[m.foe]; b.addEventListener("click", () => { watch(m); setPlay(true); }); $("matches").append(b); }
+$("view").addEventListener("change", e => { wide = e.target.value === "wide"; aim(); });
 for (const c of CLIPS) { const b = document.createElement("button"); b.type = "button"; b.dataset.k = c.name; b.textContent = ABOUT[c.name][0]; b.addEventListener("click", () => choose(c.name)); $("tabs").append(b); }
 const setPlay = p => { playing = p; $("play").textContent = p ? "Pause" : "Play"; };
 $("play").addEventListener("click", () => setPlay(!playing));
-$("at").addEventListener("input", e => { time = e.target.value / 1000 * (clip.frames.length - 2) * clip.dt; setPlay(false); });
+$("at").addEventListener("input", e => { time = e.target.value / 1000 * (count - 2) * clip.dt; setPlay(false); });
 new ResizeObserver(() => { const a = cv.clientWidth, b = cv.clientHeight; gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setSize(a, b, false); cam.aspect = a / b; cam.updateProjectionMatrix(); }).observe(cv);
 
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
-  const end = (clip.frames.length - 2) * clip.dt;
+  const end = (count - 2) * clip.dt;
   if (playing) { time += dt * +$("rate").value; if (time > end) time = 0; }
-  const f = Math.min(time, end) / clip.dt, i = Math.floor(f), a = clip.frames[i], b = clip.frames[i + 1], k = f - i;
+  const f = Math.min(time, end) / clip.dt, i = Math.floor(f), a = row(i), b = row(i + 1), k = f - i;
   place(melty, a, b, k, 0); place(foe, a, b, k, 7);
   if (!wide) {      // keep the melty in view
     step.copy(melty.position).sub(orbit.target); orbit.target.add(step); cam.position.add(step);
   }
-  weapon.rotation.y = -a[14] / 1e4;
+  weapon.rotation[flat ? "z" : "y"] = (flat ? a[14] : -a[14]) / 1e4;
   const led = Math.PI / 2 + a[16] / 1e4;
   dot.position.set(melty.position.x + .115 * Math.cos(led), melty.position.y + .115 * Math.sin(led), melty.position.z + .02);
-  $("t").textContent = time.toFixed(3) + " s" + (a[17] ? ", stick forward" : "");
+  $("t").textContent = time.toFixed(3) + " s" + (!clip.width && a[17] ? ", stick forward" : "");
+  if (clip.width) for (const [bar, n, v] of [["hu", "hun", a[17]], ["ht", "htn", a[18]]]) {
+    const left = Math.max(0, 1 - v / 100 / clip.tough);
+    $(bar).style.width = left * 100 + "%"; $(n).textContent = Math.round(v / 100) + " J taken";
+  }
   $("rpm").textContent = Math.round(a[15] / 10) * 10 + " rpm";
   $("z").textContent = Math.max(0, a[2] / 100 - 2.1).toFixed(1) + " cm";
   $("led").textContent = Math.abs(a[16] / 174.533).toFixed(0) + "°";
   if (document.activeElement !== $("at") || playing) $("at").value = time / end * 1000;
   orbit.update(); gl.render(scene, cam); requestAnimationFrame(frame);
 }
-setPlay(playing); choose("hit"); requestAnimationFrame(frame);
+setPlay(playing); watch(MATCHES[0]); requestAnimationFrame(frame);
 }
 </script>
 </body>

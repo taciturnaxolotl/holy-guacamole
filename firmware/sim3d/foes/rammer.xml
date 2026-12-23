@@ -1,0 +1,29 @@
+<mujoco model="rammer">
+  <!-- A plain box with no weapon that drives on either side. -->
+  <include file="../arena.xml"/>
+  <worldbody>
+    <body name="foe" pos="0.8 0 0.0201">
+      <freejoint name="foe"/>
+      <inertial pos="0 0 0" mass="0.414" diaginertia="7e-4 9e-4 1.5e-3"/>
+      <geom name="foe_box" type="box" pos="0.01 0 0" size="0.065 0.05 0.015"/>
+      <geom name="foe_skid" class="skid" type="sphere" pos="0.04 0 -0.0135" size="0.006"/>
+      <geom name="foe_skid_top" class="skid" type="sphere" pos="0.04 0 0.0135" size="0.006"/>
+      <body name="foe_wl" pos="-0.045 0.062 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
+      </body>
+      <body name="foe_wr" pos="-0.045 -0.062 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom class="tyre" type="cylinder" size="0.02 0.008" euler="1.5707963 0 0" mass="0.02"/>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="foe" body2="foe_wl"/>
+    <exclude body1="foe" body2="foe_wr"/>
+  </contact>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="0.004" forcerange="-0.05 0.05"/>
+    <velocity name="foe_r" joint="foe_wr" kv="0.004" forcerange="-0.05 0.05"/>
+  </actuator>
+</mujoco>
