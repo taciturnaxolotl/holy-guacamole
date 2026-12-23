@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "fault_log.h"
+#include "log_store.h"
+#include "math/crc32.h"
 #include "dshot/dshot.h"
 
 /* Published snapshot for STATUS and the dump header. */
@@ -207,28 +209,69 @@ static bool was_connected;
 static char rxbuf[32];
 static uint8_t rxlen;
 
-static uint32_t crc32_update(uint32_t crc, const void *data, uint32_t len) {
-    const uint8_t *p = (const uint8_t *)data;
-    for (uint32_t i = 0; i < len; i++) {
-        crc ^= p[i];
-        for (int b = 0; b < 8; b++) {
-            crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(crc & 1u)));
-        }
+/* What a binary download reads: a saved log, or the RAM ring. */
+static struct {
+    bool       saved;
+    log_view_t log;
+    uint32_t   first, n_samples, n_events;
+} src;
+
+static bool src_open(uint32_t n) {
+    if (n > 0) {
+        if (!log_store_get(n - 1u, &src.log)) return false;
+        src.saved = true;
+        src.n_samples = src.log.n_samples;
+        src.n_events = src.log.n_events;
+        return true;
     }
-    return crc;
+    src.saved = false;
+    src.first = fault_log_oldest();
+    src.n_samples = fault_log_end() - src.first;
+    src.n_events = fault_log_events_stored();
+    return true;
+}
+
+static bool src_sample(uint32_t i, fault_record_t *out) {
+    if (i >= src.n_samples) return false;
+    if (!src.saved) return fault_log_get_sample(src.first + i, out);
+    *out = src.log.samples[i];
+    return true;
+}
+
+static bool src_event(uint32_t i, fault_event_t *out) {
+    if (i >= src.n_events) return false;
+    if (!src.saved) return fault_log_get_event(i, out);
+    *out = src.log.events[i];
+    return true;
+}
+
+static void queue_logs(void) {
+    log_view_t v;
+    uint32_t n = 0;
+    for (; log_store_get(n, &v); n++) {
+        uint32_t span = v.n_samples
+            ? (v.samples[v.n_samples - 1u].t_10us - v.samples[0].t_10us) / 100u : 0;
+        int len = snprintf(line, sizeof line, "LOG n=%lu seq=%lu samples=%lu ms=%lu\n",
+                           (unsigned long)(n + 1u), (unsigned long)v.seq,
+                           (unsigned long)v.n_samples, (unsigned long)span);
+        if (len > 0) tx_push(line, (uint32_t)len);
+    }
+    int len = snprintf(line, sizeof line, "LOGS %lu\n", (unsigned long)n);
+    if (len > 0) tx_push(line, (uint32_t)len);
 }
 
 static void begin_dump(void) {
-    fault_log_pause();
-    fault_log_event(0, EVT_DUMP_START, 0);
+    fault_log_event(s_dash.now_ms, EVT_DUMP_START, 0);
+    fault_log_hold(LOG_HOLD_USB, true);
+    src_open(0);
     st = ST_HEADER;
     dump_idx = 0;
 }
 
 static void finish_dump(void) {
     if (!bdump_paused) {
-        fault_log_resume();
-        fault_log_event(0, EVT_DUMP_END, 0);
+        fault_log_hold(LOG_HOLD_USB, false);
+        fault_log_event(s_dash.now_ms, EVT_DUMP_END, 0);
     }
     st = ST_IDLE;
 }
@@ -236,8 +279,8 @@ static void finish_dump(void) {
 static void finish_bdump_session(void) {
     if (bdump_paused) {
         bdump_paused = false;
-        fault_log_resume();
-        fault_log_event(0, EVT_DUMP_END, 0);
+        fault_log_hold(LOG_HOLD_USB, false);
+        fault_log_event(s_dash.now_ms, EVT_DUMP_END, 0);
     }
     st = ST_IDLE;
 }
@@ -268,24 +311,30 @@ static void service_commands(void) {
             if (st == ST_IDLE) {
                 unsigned long arg_s = 0, arg_n = 0;
                 if (!strcmp(rxbuf, "DUMP")) begin_dump();
-                else if (!strcmp(rxbuf, "BBEGIN")) {
+                else if (!strncmp(rxbuf, "BBEGIN", 6)) {
                     if (!bdump_paused) {
-                        fault_log_pause();
-                        fault_log_event(0, EVT_DUMP_START, 0);
+                        fault_log_event(s_dash.now_ms, EVT_DUMP_START, 0);
+                        fault_log_hold(LOG_HOLD_USB, true);
                         bdump_paused = true;
                     }
-                    st = ST_B_BEGIN_HDR;
-                    dump_idx = 0;
-                    bdump_crc = 0xFFFFFFFFu;
+                    sscanf(rxbuf, "BBEGIN %lu", &arg_n);
+                    if (src_open((uint32_t)arg_n)) {
+                        st = ST_B_BEGIN_HDR;
+                        dump_idx = 0;
+                        bdump_crc = CRC32_INIT;
+                    } else {
+                        finish_bdump_session();
+                        tx_push_str("no such log\n");
+                    }
                 } else if (sscanf(rxbuf, "BREAD %lu %lu", &arg_s, &arg_n) == 2) {
-                    uint32_t stored = fault_log_samples_stored();
+                    uint32_t stored = bdump_paused ? src.n_samples : 0;
                     if (arg_s > stored) arg_s = stored;
                     if (arg_n > 128) arg_n = 128;
                     if (arg_s + arg_n > stored) arg_n = stored - arg_s;
                     bchunk_start = (uint32_t)arg_s;
                     bchunk_end = (uint32_t)(arg_s + arg_n);
                     dump_idx = bchunk_start;
-                    bdump_crc = 0xFFFFFFFFu;
+                    bdump_crc = CRC32_INIT;
                     st = ST_B_CHUNK_HDR;
                 } else if (!strcmp(rxbuf, "BEND")) {
                     finish_bdump_session();
@@ -294,6 +343,7 @@ static void service_commands(void) {
                 else if (!strcmp(rxbuf, "ESC")) queue_esc();
                 else if (!strcmp(rxbuf, "IMU")) queue_imu();
                 else if (!strcmp(rxbuf, "CAL")) queue_cal();
+                else if (!strcmp(rxbuf, "LOGS")) queue_logs();
                 else if (!strcmp(rxbuf, "CALCLEAR")) {
                     if (s_dash.armed) {
                         tx_push_str("disarm first\n");
@@ -303,7 +353,7 @@ static void service_commands(void) {
                     }
                 }
                 else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                    tx_push_str("cmds: STATUS, ESC, IMU, CAL, CALCLEAR, DUMP, BBEGIN/BREAD/BEND, HELP\n");
+                    tx_push_str("cmds: STATUS, ESC, IMU, CAL, CALCLEAR, LOGS, DUMP, BBEGIN/BREAD/BEND, HELP\n");
             }
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {
@@ -322,8 +372,7 @@ static void service_dump(void) {
         return;
     case ST_HEADER: {
         int n = snprintf(line, sizeof line, "BEGIN DUMP samples=%lu events=%lu\n",
-                         (unsigned long)fault_log_samples_stored(),
-                         (unsigned long)fault_log_events_stored());
+                         (unsigned long)src.n_samples, (unsigned long)src.n_events);
         if ((uint32_t)n > TX_RING - tx_count) return;
         tx_push(line, (uint32_t)n);
         st = ST_EVENTS;
@@ -332,7 +381,7 @@ static void service_dump(void) {
     }
     case ST_EVENTS: {
         fault_event_t ev;
-        if (!fault_log_get_event(dump_idx, &ev)) { st = ST_SAMPLES; dump_idx = 0; return; }
+        if (!src_event(dump_idx, &ev)) { st = ST_SAMPLES; dump_idx = 0; return; }
         int n = snprintf(line, sizeof line, "EV %lu %u %u\n",
                          (unsigned long)ev.t_ms, ev.code, ev.arg);
         if ((uint32_t)n > TX_RING - tx_count) return;
@@ -342,13 +391,19 @@ static void service_dump(void) {
     }
     case ST_SAMPLES: {
         fault_record_t r;
-        if (!fault_log_get_sample(dump_idx, &r)) { st = ST_TAIL; return; }
+        if (!src_sample(dump_idx, &r)) { st = ST_TAIL; return; }
+        /* Heading and trim in degrees, spin in rad/s, then raw IMU counts. */
         int n = snprintf(line, sizeof line,
-                         "S %lu %u %u %u %u %04x %d %d %u %u %u %u\n",
-                         (unsigned long)r.t_ms, r.rc_age_ms, r.est_age_ms,
-                         r.batt_mv, r.max_gap_us, r.faults,
-                         r.heading_cdeg, r.omega_crads, r.rpm_a, r.rpm_b,
-                         (unsigned)r.armed, (unsigned)r.mode);
+                         "S %lu.%02lu %.1f %.2f %d %d %d %d %d %d %d %d %u %u %u %u %u "
+                         "%d %d %.1f %02x %02x %u %u %u\n",
+                         (unsigned long)(r.t_10us / 100u), (unsigned long)(r.t_10us % 100u),
+                         (double)r.heading * 360.0 / 65536.0,
+                         (double)((float)r.omega / LOG_OMEGA_PER_RADS),
+                         r.a_xyz[0], r.a_xyz[1], r.a_xyz[2], r.a_gyro_z,
+                         r.b_xy[0], r.b_xy[1], r.c_xy[0], r.c_xy[1],
+                         r.rpm_a, r.rpm_b, r.batt_mv, r.throttle_a, r.throttle_b,
+                         r.stick_x, r.stick_y, (double)r.heading_trim * 360.0 / 256.0,
+                         r.flags, r.faults, r.rc_age_4ms, r.est_age_100us, r.max_gap_50us);
         if ((uint32_t)n > TX_RING - tx_count) return;
         tx_push(line, (uint32_t)n);
         dump_idx++;
@@ -368,10 +423,10 @@ static void service_dump(void) {
             uint32_t n_samples;
         } hdr = {
             { 'G', 'U', 'A', 'C' },
-            1u,
+            LOG_FORMAT_VERSION,
             (uint16_t)sizeof(fault_record_t),
-            fault_log_events_stored(),
-            fault_log_samples_stored(),
+            src.n_events,
+            src.n_samples,
         };
         if (TX_RING - tx_count < sizeof hdr) return;
         tx_push((const char *)&hdr, (uint32_t)sizeof hdr);
@@ -383,7 +438,7 @@ static void service_dump(void) {
     case ST_B_BEGIN_EVENTS: {
         for (int k = 0; k < 16 && TX_RING - tx_count >= sizeof(fault_event_t); k++) {
             fault_event_t ev;
-            if (!fault_log_get_event(dump_idx, &ev)) { st = ST_B_CRC; return; }
+            if (!src_event(dump_idx, &ev)) { st = ST_B_CRC; return; }
             tx_push((const char *)&ev, (uint32_t)sizeof ev);
             bdump_crc = crc32_update(bdump_crc, &ev, (uint32_t)sizeof ev);
             dump_idx++;
@@ -409,12 +464,12 @@ static void service_dump(void) {
         return;
     }
     case ST_B_CHUNK_SAMPLES: {
-        /* 16 records/tick (~384 B per 500 us) keeps peak rate inside macOS's
+        /* 16 records/tick (640 B per 500 us) keeps peak rate inside macOS's
          * TTY buffer so Web Serial never drops bytes and triggers retries. */
         for (int k = 0; k < 16 && TX_RING - tx_count >= sizeof(fault_record_t); k++) {
             if (dump_idx >= bchunk_end) { st = ST_B_CRC; return; }
             fault_record_t r;
-            if (!fault_log_get_sample(dump_idx, &r)) { st = ST_B_CRC; return; }
+            if (!src_sample(dump_idx, &r)) { st = ST_B_CRC; return; }
             tx_push((const char *)&r, (uint32_t)sizeof r);
             bdump_crc = crc32_update(bdump_crc, &r, (uint32_t)sizeof r);
             dump_idx++;

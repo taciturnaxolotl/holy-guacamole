@@ -23,6 +23,7 @@ typedef enum {
     HEAD_LED_LOW_BATTERY,
     HEAD_LED_FAILSAFE,      /* RC link lost or stale after being up */
     HEAD_LED_IMU_FAULT,
+    HEAD_LED_LOG_SAVED,     /* the flight log just reached flash */
 } head_led_status_t;
 
 /* A pulse to queue now: wait delay_us, then hold the LED on for on_us. */

@@ -40,6 +40,8 @@ add_executable(holy_guacamole
     src/safety/battery.c
     src/safety/rc_health.c
     src/safety/fault_log.c
+    src/safety/log_store.c
+    src/safety/log_flash.c
     src/safety/usb_log.c
     src/usb/usb_descriptors.c
 )
@@ -53,6 +55,14 @@ target_include_directories(holy_guacamole PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/usb   # tusb_config.h
 )
+
+# Saved flight logs start here in flash (safety/log_flash.c). Fail the build if
+# the firmware ever grows into them.
+set(LOG_AREA_OFFSET 0x6A000)
+target_compile_definitions(holy_guacamole PRIVATE LOG_AREA_OFFSET=${LOG_AREA_OFFSET})
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/log_area.ld
+    "ASSERT(__flash_binary_end <= 0x10000000 + ${LOG_AREA_OFFSET}, \"firmware overlaps the saved flight logs\")\n")
+target_link_options(holy_guacamole PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/log_area.ld)
 
 target_link_libraries(holy_guacamole PRIVATE
     pico_stdlib

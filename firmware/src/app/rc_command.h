@@ -25,6 +25,7 @@ typedef struct {
     bool cal;
     bool cal_save;       /* attack button level; act on its rising edge */
     float cal_throttle_stick;   /* [-1, 1] outside the deadband, else 0 */
+    bool test_log;       /* cal switch in the middle: log at the 1 kHz test rate */
     app_command_t cmd;   /* armed is left false for the arming interlock */
 } rc_command_t;
 

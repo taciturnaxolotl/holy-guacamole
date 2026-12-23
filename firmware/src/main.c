@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <math.h>
+#include <string.h>
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
@@ -29,6 +30,8 @@
 #include "safety/arming.h"
 #include "safety/motor_fault.h"
 #include "safety/fault_log.h"
+#include "safety/log_flash.h"
+#include "safety/log_store.h"
 #include "safety/usb_log.h"
 #include "led/head_led.h"
 
@@ -61,6 +64,7 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding)
 
 typedef struct {
     heading_estimate_t est;
+    imu_sample_t raw[IMU_COUNT];    /* the reading behind it, for the log */
     uint64_t timestamp_us;   /* 64-bit: age checks must survive the 71.6 min wrap */
     volatile bool ready;
 } shared_estimate_t;
@@ -129,12 +133,60 @@ static void spin_cal_service(const mat_t *z, float omega, float dt, bool station
     usb_log_cal(&s_spin_cal.table, s_spin_cal.trim, unsaved);
 }
 
+/* ---- Saving the flight log ----
+ * Flash writes stop both cores, so only while disarmed and stopped. Steps are
+ * spaced out to let core 1 read the radio in between. */
+#define LOG_STOPPED_RADS      3.0f
+#define LOG_STOPPED_US        300000u
+#define LOG_NO_SENSOR_WAIT_US 10000000u  /* can't tell if it stopped: just wait */
+#define LOG_STEP_US           10000u
+#define LOG_SAVED_SHOW_US     4500000u
+
+static volatile uint32_t log_saved_us;   /* core 0: when the last save ended */
+static volatile bool     log_saved;
+
+static bool log_may_write(void) { return !armed_now; }
+
+/* Runs with core 1 parked, so no lock. The robot is standing still, so the
+ * estimate is as good as before the pause; without this the pause would look
+ * like a sensor fault and swallow an arming gesture. */
+static void log_write_done(void) {
+    if (!sensor_ok || shared_est.timestamp_us == 0) return;
+    shared_est.timestamp_us = time_us_64();
+    shared_est.ready = true;
+}
+
+/* Core 0, once per sensor tick. */
+static void log_save_service(uint64_t now, float omega) {
+    static uint64_t moving_us, next_us;
+    if (armed_now || (sensor_ok && fabsf(omega) > LOG_STOPPED_RADS)) moving_us = now;
+    uint64_t wait = sensor_ok ? LOG_STOPPED_US : LOG_NO_SENSOR_WAIT_US;
+    if (now - moving_us < wait || fault_log_held(LOG_HOLD_USB)) {
+        log_store_service(false);
+        return;
+    }
+    if (now < next_us) return;
+    log_store_result_t r = log_store_service(true);
+    next_us = time_us_64() + LOG_STEP_US;
+    if (r == LOG_STORE_SAVED) {
+        log_saved_us = time_us_32();
+        log_saved = true;
+        usb_log_line("Flight log saved");
+    } else if (r == LOG_STORE_FAILED) {
+        usb_log_line("Flight log could not be saved");
+    }
+}
+
 static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
                                     bool est_ok, bool armed) {
     if (!sensor_ok || !est_ok) return HEAD_LED_IMU_FAULT;
     /* rc->valid latches on the first good frame, so a dead link after
      * that is a failsafe rather than "never connected". */
     if (!link_ok) return rc->valid ? HEAD_LED_FAILSAFE : HEAD_LED_NO_LINK;
+    if (log_saved && !armed) {
+        if (time_us_32() - log_saved_us < LOG_SAVED_SHOW_US) return HEAD_LED_LOG_SAVED;
+        log_saved = false;
+    }
     /* A latched halt keeps the low-battery code up even after the resting
      * pack has climbed back over the warning level. */
     if (battery_low() || !battery_ok()) return HEAD_LED_LOW_BATTERY;
@@ -142,6 +194,12 @@ static head_led_status_t led_status(const crsf_state_t *rc, bool link_ok,
 }
 
 /* ---- Core 1: Control (DSHOT + CRSF) ---- */
+
+/* Motor rpm for the log, or 0 if the ESC has not answered for a while. */
+static uint16_t log_fresh_rpm(const dshot_esc_t *esc, uint32_t now_ms) {
+    if (esc->last_tele_ms == 0 || now_ms - esc->last_tele_ms > 20u) return 0;
+    return esc->telemetry.rpm > 65535u ? 65535u : (uint16_t)esc->telemetry.rpm;
+}
 
 static volatile bool esc_ok;      /* both DSHOT drivers initialized */
 static volatile bool motor_fault; /* a command frame was dropped: see motor_fault.h */
@@ -174,6 +232,7 @@ static void core1_control_loop(void) {
      * iterations see no new estimate. Hold the last one across iterations
      * and track its age instead of running those ticks on zeros. */
     heading_estimate_t est = {0};
+    imu_sample_t raw[IMU_COUNT] = {0};
     uint64_t est_us = 0;
     bool est_seen = false;
     uint32_t seen_fault_gen = 0;
@@ -197,6 +256,7 @@ static void core1_control_loop(void) {
         uint32_t irq = spin_lock_blocking(est_lock);
         if (shared_est.ready) {
             est = shared_est.est;
+            memcpy(raw, shared_est.raw, sizeof raw);
             est_us = shared_est.timestamp_us;
             shared_est.ready = false;
             est_new = true;
@@ -241,6 +301,7 @@ static void core1_control_loop(void) {
         }
         cmd.armed = new_armed;
         armed_now = new_armed;
+        fault_log_set_armed(new_armed, now);
 
         uint32_t c1_now_us = time_us_32();
         fault_log_note_gap(c1_now_us - c1_last_us);
@@ -285,38 +346,51 @@ static void core1_control_loop(void) {
         if (dshot_read_telemetry(&esc1)) esc1.last_tele_ms = now;
         if (dshot_read_telemetry(&esc2)) esc2.last_tele_ms = now;
 
-        /* Fault capture: 50 Hz, bounded stores only, no formatting here. */
-        static uint32_t last_rec = 0;
-        if (now - last_rec >= 20) {  // 50 Hz
-            last_rec = now;
-            fault_record_t rec;
-            rec.t_ms = now;
-            rec.rc_age_ms = rc.valid ? (uint16_t)(now > rc.last_frame_ms ? now - rc.last_frame_ms : 0) : 0xFFFFu;
-            rec.est_age_ms = est_seen ? (uint16_t)((time_us_64() - est_us) / 1000u) : 0xFFFFu;
-            rec.batt_mv = (uint16_t)(battery_pack_voltage() * 1000.0f);
-            rec.max_gap_us = 0;       /* filled from worst_gap inside the log */
-            rec.faults = (!sensor_ok ? FAULT_IMU : 0) |
+        uint8_t faults = (!sensor_ok ? FAULT_IMU : 0) |
                          ((sensor_ok && !est_ok) ? FAULT_EST_STALE : 0) |
                          (!link_ok ? FAULT_RC_LINK : 0) |
                          (battery_low() ? FAULT_BAT_LOW : 0) |
                          (!battery_ok() ? FAULT_BAT_HALT : 0) |
                          (!esc_ok ? FAULT_ESC_INIT : 0) |
                          (motor_fault ? FAULT_MOTOR_DROP : 0);
-            rec.heading_cdeg = (int16_t)(now_est.heading * RAD_TO_DEG * 100.0f);
-            float w_c = now_est.omega * 100.0f;
-            if (w_c > 32767.0f) w_c = 32767.0f;
-            if (w_c < -32768.0f) w_c = -32768.0f;
-            rec.omega_crads = (int16_t)w_c;
-            rec.rpm_a = (uint16_t)esc1.telemetry.rpm;
-            rec.rpm_b = (uint16_t)esc2.telemetry.rpm;
-            rec.armed = cmd.armed ? 1u : 0u;
-            rec.mode = (uint8_t)cmd.mode;
-            fault_log_sample(&rec);
+        uint64_t now_us64 = time_us_64();
+        uint64_t rc_age_us = rc.valid ? (uint64_t)(now - rc.last_frame_ms) * 1000u : UINT64_MAX;
+        uint64_t est_age_us = est_seen ? now_us64 - est_us : UINT64_MAX;
+        uint16_t batt_mv = (uint16_t)(battery_pack_voltage() * 1000.0f);
 
-            usb_log_set(rec.rc_age_ms, rec.est_age_ms, rec.batt_mv,
+        /* Flight log: bounded stores only, no formatting here. */
+        if (fault_log_due(c1_now_us, now, rc_cmd.test_log)) {
+            fault_record_t rec = {0};
+            rec.t_10us = (uint32_t)(now_us64 / 10u);
+            rec.heading = log_quant_turn16(now_est.heading);
+            rec.omega = (int16_t)log_quant(now_est.omega, LOG_OMEGA_PER_RADS, INT16_MIN, INT16_MAX);
+            log_set_imu(&rec, raw);
+            rec.rpm_a = log_fresh_rpm(&esc1, now);
+            rec.rpm_b = log_fresh_rpm(&esc2, now);
+            rec.batt_mv = batt_mv;
+            rec.throttle_a = (uint8_t)log_quant(m.throttle_a, 255.0f, 0, 255);
+            rec.throttle_b = (uint8_t)log_quant(m.throttle_b, 255.0f, 0, 255);
+            rec.stick_x = (int8_t)log_quant(cmd.stick_x, 127.0f, -127, 127);
+            rec.stick_y = (int8_t)log_quant(cmd.stick_y, 127.0f, -127, 127);
+            rec.heading_trim = (uint8_t)(log_quant_turn16(app_state.heading_trim) >> 8);
+            rec.flags = (cmd.armed ? LOG_ARMED : 0) |
+                        (uint8_t)((uint8_t)cmd.mode << LOG_MODE_SHIFT) |
+                        (cmd.attack ? LOG_ATTACK : 0) | (calibrating ? LOG_CAL : 0);
+            rec.faults = faults;
+            rec.rc_age_4ms = log_quant_age(rc_age_us, 4000u);
+            rec.est_age_100us = log_quant_age(est_age_us, 100u);
+            fault_log_sample(&rec);
+        }
+
+        /* Dashboard snapshot, 50 Hz. */
+        static uint32_t last_dash = 0;
+        if (now - last_dash >= 20) {
+            last_dash = now;
+            usb_log_set(rc.valid ? (uint16_t)(now - rc.last_frame_ms) : 0xFFFFu,
+                        est_seen ? (uint16_t)(est_age_us / 1000u) : 0xFFFFu, batt_mv,
                         (uint16_t)esc1.telemetry.rpm, (uint16_t)esc2.telemetry.rpm,
-                        rec.faults, esc1.dropped + esc2.dropped,
-                        rec.armed, rec.mode, esc_ok ? 1u : 0u,
+                        faults, esc1.dropped + esc2.dropped,
+                        cmd.armed ? 1u : 0u, (uint8_t)cmd.mode, esc_ok ? 1u : 0u,
                         motor_fault ? 1u : 0u,
                         now_est.heading * RAD_TO_DEG, now_est.omega);
             usb_log_esc(0, &esc1, now);
@@ -362,6 +436,8 @@ int main(void) {
     if (!sensor_ok) usb_log_line("IMU init failed, arming disabled");
 
     fault_log_init();
+    log_flash_init(log_may_write, log_write_done);
+    log_store_init();
     fault_log_event((uint32_t)(time_us_64() / 1000u), EVT_BOOT, 0);
 
     watchdog_start(2000);
@@ -369,6 +445,7 @@ int main(void) {
 
     uint64_t last_us = time_us_64();
     uint64_t next_health_us = last_us;
+    float last_omega = 0.0f;
 
     while (1) {
         /* Everything here is 64-bit time. A 32-bit microsecond count handed
@@ -430,13 +507,17 @@ int main(void) {
                 est = heading_ekf_step(&s_ekf, &z, dt);
             }
             spin_cal_service(&z, est.omega, dt, zupt);
+            last_omega = est.omega;
 
             uint32_t irq = spin_lock_blocking(est_lock);
             shared_est.est = est;
+            memcpy(shared_est.raw, samples, sizeof shared_est.raw);
             shared_est.timestamp_us = t;
             shared_est.ready = true;
             spin_unlock(est_lock, irq);
         }
+
+        log_save_service(t, last_omega);
 
         battery_sample();
         watchdog_feed();
