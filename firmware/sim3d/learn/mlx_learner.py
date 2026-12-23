@@ -45,14 +45,14 @@ class Learner:
             self.where |= {name + "_m": a.mu, name + "_v": a.nu}
         self.where = {k: jax.tree.leaves(v) for k, v in self.where.items()}
         self.counts = [a.count for a in adam]
-        self.count = int(leaves[self.counts[0]])        # the three always move together
         s = {k: mx.array(np.concatenate([np.ravel(leaves[i]) for i in v]).astype(np.float32))
              for k, v in self.where.items()}
         shapes = lambda name: [self.kinds[i][0] for i in self.where[name]]
         self.actor_shapes, self.critic_shapes = shapes("actor"), shapes("critic")
         mx.eval(s)
         self.step = mx.compile(self._update)
-        return s
+        # The three always move together. Kept with the rest, so that a Ctrl-C can't part them.
+        return s | {"count": int(leaves[self.counts[0]])}
 
     def save(self, s):
         """Back to what load() took, in numpy."""
@@ -66,7 +66,7 @@ class Learner:
                 leaves[k] = flat[i:i + n].reshape(shape).astype(dtype)
                 i += n
         for k in self.counts:
-            leaves[k] = np.asarray(self.count, self.kinds[k][1])
+            leaves[k] = np.asarray(s["count"], self.kinds[k][1])
         return jax.tree.unflatten(self.tree, leaves)
 
     def many(self, s, batches, key, learn_actor):
@@ -81,18 +81,19 @@ class Learner:
             b = self.pick(self.shared, *(mx.array(batches[k]) for k in ("at", "mean", "std")))
         else:
             b = {k: mx.array(v) for k, v in batches.items()}
-        n, logs = b["r"].shape[0], []
+        n, logs, count = b["r"].shape[0], [], s["count"]
+        s = {k: v for k, v in s.items() if k != "count"}
         learn_actor = mx.array(learn_actor, mx.float32)
         for i in range(n):
-            self.count += 1
+            count += 1
             # Adam's correction for having started from zero.
-            fix = mx.array([1 / (1 - RATE1 ** self.count), 1 / (1 - RATE2 ** self.count)], mx.float32)
+            fix = mx.array([1 / (1 - RATE1 ** count), 1 / (1 - RATE2 ** count)], mx.float32)
             s, log = self.step(s, {k: v[i] for k, v in b.items()}, noise[0, i], noise[1, i], fix, learn_actor)
             logs.append(log)
             mx.async_eval(s, log)       # start on this one while the next is lined up
         log = mx.stack(logs).mean(0)
         mx.eval(s, log)
-        return s, dict(zip(("critic", "q", "size", "alpha", "logp"), log.tolist()))
+        return s | {"count": count}, dict(zip(("critic", "q", "size", "alpha", "logp"), log.tolist()))
 
     # ---- the sums ----
 
