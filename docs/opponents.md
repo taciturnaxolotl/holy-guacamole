@@ -100,7 +100,8 @@ of 32: Viper drum 8 of 8, Viper wedge 5, DDT 3, Viper bar 1 (`play_out=1`, seeds
   1.57 m/s and 313 g for a Viper.
 - **The quicker melty won no more**: 76 of 160 both ways. It did not cross the floor
   faster on average either, so this says nothing about a robot that does.
-- How much damage each part survives is a guess, and decides the bar matches.
+- How much damage each part survives decides the bar matches. All results on this page
+  are from before damage was rebuilt: see "Damage by part" in [driving.md](driving.md).
 
 ## Sources
 

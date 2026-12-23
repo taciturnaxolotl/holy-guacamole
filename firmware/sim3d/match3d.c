@@ -195,8 +195,8 @@ static void drivers(match3d_t *m) {
 
 /* A blow below `shrug` only marks a part: it springs back. Past that the rest
  * of the blow bends or cracks it, and `life` of that breaks it. J. The
- * electronics are not here: world3d.c shakes them to bits. `life` is set so that as
- * many matches end early as real ones do: see docs/driving.md. */
+ * electronics are not here: world3d.c shakes them to bits. `life` is set to
+ * bring how many matches end early nearer to real ones: see docs/driving.md. */
 static const struct { double shrug, life; } parts[PART_COUNT] = {
     [PART_MOTOR_A] = { 4.0, 45.0 },   [PART_MOTOR_B] = { 4.0, 45.0 },
     [PART_FOE_L] = { 5.0, 75.0 },     [PART_FOE_R] = { 5.0, 75.0 },
