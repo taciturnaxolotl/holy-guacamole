@@ -66,7 +66,7 @@ the ExpressLRS Configurator over USB.
 | SITL sim | **hand-rolled plant (Box2D dropped), realistic IMU, scenario harness**, see §7 |
 | Drivers (`imu_spi`, `dshot`, `crsf`, `latch`) | implemented; `imu_spi` and `latch` are also tested on the host against a fake SDK |
 | Heading/status LED (`head_led`) | implemented; PIO one-shot pulses, strobe + status codes (see section 3.1). Not yet bench-verified |
-| Rev 2 hardware match | IMU angles and per-chip axes done; the sim still uses the old chassis plant numbers (section 9) |
+| Rev 2 hardware match | IMU angles and per-chip axes done; the sim uses the v3.4h numbers (section 5) |
 
 ---
 
@@ -158,6 +158,9 @@ firmware/sim/
   zorro_mapper.c         visual Zorro axis/button mapper (macOS only)
   zorro_detect.c         terminal Zorro HID detector (macOS only)
 
+firmware/brain/
+  brain.{c,h}            all-in-one fighting driver (plain C, no dependencies)
+
 firmware/tests/
   test_scenarios.c       closed-loop assert-based scenarios (wired to CTest;
                          there is no sim/scenario.c; it lives here)
@@ -229,19 +232,33 @@ against ground truth.
 Real numbers for this build. The sim `plant_params_t` defaults derive from
 this table; change here and in the struct together.
 
-| Parameter | Value | Notes |
+| Parameter | Value | Source |
 |---|---|---|
-| Mass | 0.454 kg (sim) / **0.446 kg** (v3.4f CAD) | 1 lb antweight |
-| Disc body radius `R_body` | 0.085 m (sim) / **0.078 m** (v3.4f ring Ro; frame is Ø145) | mass + body contact |
-| Weapon-tip radius `R_tip` | 0.115 m (sim) / **0.090 m** (v3.4f, Ø180 over the two teeth) | **collision radius** |
-| Moment of inertia `I` | `k·m·R_body²`, k≈0.55 → ~1.8e-3 kg·m² (sim) / **~1.39e-3 kg·m²** (v3.4f CAD; the 126 g ring at r 75.5 dominates; k≈0.51 on R 0.078) | k tunable (mass distribution) |
-| Thrust lever `r_w` | ~0.055–0.06 m / **0.0575 m** (v3.4h wheel centre; 0.056 before) | effective drive-wheel lever from centre |
-| Wheel | **Ø42 × 12 mm** (v3.4h), cast VytaFlex 40 tread | chassis rpm = motor rpm × 21/57.45 = **0.366 ×** (no slip) |
-| Normal RPM | 2600–2750 rpm (272–288 rad/s) | tracking mode, ~0.44 throttle |
-| Strike/burst RPM | 3750–4000 rpm (393–419 rad/s) | pre-attack punch, ~0.65 throttle |
-| Full-throttle terminal ω | ~644 rad/s (~6150 rpm) | headroom above combat RPM so drift modulation doesn't clip |
-| Battery | **3S HV 380 mAh** (GNB, 13.05 V full, 11.4 V nominal); `battery.h` is 3S | 3S no-load chassis ≈ 1100 × 11.4 × 0.375 ≈ 4,700 rpm; the real loaded figure needs the bench |
-| Arena | ~1.8 m square (5.9 ft), ¼" polycarbonate walls | half-extent 0.9 m; matches braindump ~6 ft antweight arena |
+| Mass | 0.454 kg | 1 lb limit; CAD is about 452 g |
+| Ring radius | 0.078 m | v3.4h CAD: smooth body contact |
+| Weapon-tip radius | 0.090 m | v3.4h CAD, Ø180 over the two teeth |
+| Moment of inertia | 1.39e-3 kg·m² | CAD; the 126 g ring dominates |
+| Wheel centre `r_w` | 0.05745 m | v3.4h CAD |
+| Wheel | Ø42 × 12 mm | chassis rpm = 0.366 × motor rpm without slip |
+| Wheel + rotor inertia | 5.7e-6 kg·m² | **estimate** from part masses |
+| Motor | 1100 KV | datasheet |
+| Motor + ESC resistance | 0.20 Ω | **guess**; no maker publishes it |
+| No-load current | 0.6 A | **guess** |
+| ESC limit | 5 A per motor, battery side, averaged over 50 ms | `spec.md` (4–5 A); averaging from AM32's source |
+| ESC lag | 1 ms | **guess**, DSHOT + ESC only |
+| Battery | 3S HV 380 mAh, 12.9 to 11.1 V, 0.08 Ω | voltages from the pack; resistance is a **guess** |
+| Tyre grip | 0.8 | **guess** for urethane on painted wood |
+| Tyre stiffness | 25 per unit slip | **estimate**: rolling contact of a 40A tread, 2.2 N on 12 mm |
+| Motor winding current limit | 20 A | **guess** |
+| Rolling resistance | 0.03 of the wheel load | **guess** |
+| Air drag | 7.0e-8 N·m per (rad/s)² | **guess** |
+| Friction, ring or teeth on a wall | 0.3 | **guess** |
+| Friction, teeth on the opponent | 0.6 | **guess** |
+| Arena | 8 ft (2.44 m) square | the size of the 1 lb events looked at so far |
+
+At the fixed cruise throttle (0.65) this settles near 3,240 rpm, not the
+2,750 the speed level is named for, and at the 0.75 attack ceiling near
+3,750. Nothing regulates speed while the PID is off.
 
 ### IMU array
 
@@ -318,7 +335,19 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 
 - `robot_sim.c`: headless pure-angular kinematics (deterministic filter tests).
 - `drive.c`: interactive raylib top-down view (hand-driving, watch heading lock).
-- `tests/test_scenarios.c`: scripted assert-based regression scenarios → CTest.
+- `match.c`: a whole fight, with `opponent.c` and a simulated driver, `pilot.c`.
+  Any code can drive it through `match_step()`.
+- `strategy.c`: command-line tool that compares tactics over many fights;
+  `tune.c` searches for the all-in-one driver's settings.
+- `../brain/`: that driver. It includes nothing from the sim or the firmware, so
+  a laptop with a camera can run it too; `camera.c` models what it would see.
+- `web/`: the same fight compiled to WebAssembly, playable in a browser.
+- `tests/test_scenarios.c`, `tests/test_match.c`: assert-based regression → CTest.
+
+`sim3d/` is a separate MuJoCo simulator for lifting, flipping and driving upside
+down.
+
+What the simulators say about driving is in [driving.md](driving.md).
 
 ### 7.2 Decision: hand-rolled plant (Box2D dropped)
 
@@ -327,70 +356,38 @@ The disc is a circle whose Box2D orientation is deliberately ignored (heading is
 a hand-rolled 2D rigid body: state `{x, y, vx, vy, theta, omega}`, semi-implicit
 integration, heading integrated trapezoidally to match the EKF's midpoint
 predict. Analytic circle-vs-square collision. Fully deterministic; removes the
-high-RPM solver artifacts. Tradeoff: no free broad-phase if opponents/obstacles
-are added later (revisit then).
+high-RPM solver artifacts. The one opponent is a box, also collided analytically.
 
 All plant constants move into a `plant_params_t` struct so tuning lives in one
 place and the harness can sweep it.
 
-### 7.3 Wall contact model (the headline fix)
+### 7.3 Contact model
 
-The disc **body** (radius 85 mm) gets a continuous circle contact: normal
-bounce (restitution `e`), tangential **skitter** from rim friction, and **spin
-bleed**, all from one friction-cone impulse.
+The ring is a smooth circle and the two teeth are points at the tip radius.
+Each contact with a wall or the opponent is one rigid impulse with restitution
+(0.35) and friction, through the full lever arm, so spin turns into sliding and
+back. The plant reports the kinetic energy each contact destroyed.
 
-On top of that, the two **weapon tabs** reach out to the 115 mm tip radius and
-are modelled as point contacts. A fast-spinning tab striking a wall applies the
-full rigid-body impulse (translation + rotation coupled through the lever arm),
-so the robot is thrown off the wall and bleeds spin. Consequence: a **spinning**
-bot driven into a wall gets flung clear (tabs bite, then it skitters away),
-while a **dead** bot just pins and rests; it can't sit against the wall while
-the weapon is live, matching the real robot. (A perfectly balanced bot placed
-exactly grazing at rest is the one idealized case that still sits; real driving
-never lands there.)
-
-Defaults: `e_wall=0.35`, `μ_wall=0.5`, 2 tabs 180° apart.
+How deep a tooth bites is not a parameter. It comes from how far the robot
+closed in since the last tooth passed, in 50 µs physics steps.
 
 ### 7.4 Motor + drivetrain model
 
-- Torque-speed curve per drive wheel: `τ = throttle·τ_stall·(1 − ω·r_w/v_free)`
-  (back-EMF rolloff), so terminal RPM is set by the motor, not by fudged drag.
-- **Full-throttle terminal ~6150 rpm**, deliberately well above combat speed.
-  Combat RPM is reached at partial throttle (~0.44 for 2700, ~0.65 for 4000),
-  which leaves headroom for the drift modulation. Setting the terminal at
-  4000 rpm (the earlier mistake) meant combat RPM needed ~full throttle, so the
-  modulation clipped and translation collapsed above ~3000 rpm. With headroom,
-  translation is strong and roughly flat across 1000–4000 rpm.
-- First-order **ESC lag** on commanded → applied throttle; spin-up time
-  constant ~0.7 s (~1 s to 3000 rpm).
-- Floor friction is mostly **Coulomb** (`μ·m·g`, μ = 0.35), with a small
-  linear viscous term (0.4) on top; this is why the arrow-key response feels
-  less springy than the old Box2D build, and is the more realistic behaviour.
+Battery sag → ESC (lag, current limit) → motor (KV, resistance) → wheel with
+its own inertia → tyre with slip and a grip limit → chassis. Earlier versions
+set top speed, spin-up time and floor drag directly; now they come out of the
+chain.
 
-**Validated (§7.2–7.4, host smoke test):**
-
-This table was measured when the full-throttle terminal was still 4000 rpm.
-The terminal is now ~6150 rpm (`omega_free = 644` in `sim/plant.c`), so the
-old terminal and spin-up rows (4001 rpm at full throttle, 2681 rpm at 0.67,
-0.99 s to 3000 rpm) are gone. They have not been re-measured. The current
-check is scenario 1 in §7.6. The two rows left are from the same old run.
-
-| Metric | Result | Target |
-|---|---|---|
-| Back-EMF spindown to 5% | 2.12 s | (free, no brake) |
-| Heading-synced drift, A=0.30, 2 s | 1.08 m | > 0 |
-
-Two emergent (correct) behaviours the twin now reproduces for free:
-
-- **Constant asymmetric throttle produces zero translation**: a melty only
-  drifts when the asymmetry is modulated in sync with heading. The plant
-  enforces this; you cannot cheat drift open-loop.
-- **ESC lag phase-shifts the drift direction** (~40° at cruise from
-  `atan(2π·f_rev·τ_esc)`), so commanded `phi` maps to world direction with an
-  offset that grows with speed. The firmware leads the command by the same
-  angle, using `esc_tau_s`; `drift_phase` holds any constant remainder. `τ_esc` must stay well below the
-  revolution period or the modulation is filtered out (why authority falls at
-  very high RPM, matching community reports).
+- **Wheel scrub is the drag.** A translating melty drags its wheels sideways
+  twice a turn. There is no separate floor friction.
+- **Grip is shared.** What the tyres spend on spinning up or scrubbing is not
+  available for pushing.
+- **Grip control** (`slip_margin`) is on in simulated fights and off in the
+  firmware's defaults. See [driving.md](driving.md).
+- **Constant asymmetric throttle produces no translation**, as before.
+- **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
+  than the firmware's lead assumes, by a nearly constant 40° extra at cruise
+  and attack speed.
 
 ### 7.5 Sensor realism (`imu_synth`, datasheet-anchored)
 
@@ -418,7 +415,7 @@ amplitude-dependent bias no longer trims out).
 controller, runs headless, and asserts on emergent behaviour. Wired into CTest
 (`test_scenarios`), deterministic (seeded). Current scenarios, all passing:
 
-1. **Spin-up**: 0.65 throttle reaches 3600–4200 rpm, EKF omega tracks within
+1. **Spin-up**: 0.65 throttle reaches 3000–3500 rpm, EKF omega tracks within
    5%, and the gyro is confirmed pinned at its rail.
 2. **Cruise drift**: commanding a stick direction at ~2700 rpm translates the
    robot (>0.1 m) while omega stays locked within 3% (calibrated sensor).
@@ -429,6 +426,11 @@ controller, runs headless, and asserts on emergent behaviour. Wired into CTest
    worse than the calibrated case; guards that `accel_cal` is mandatory.
 5. **Burst saturation**: at overspeed the gyro and both outer H3LIS radials
    rail while the inner LSM6 accel stays in-spec (the mixed-radius payoff).
+6. **IMU feels a shove**: a sideways hit shows up on the accelerometers.
+7. **Hit keeps spin direction**: hard shoves from every side must not leave the
+   estimator believing that the robot spins backwards.
+8. **Tooth hits opponent**: momentum is conserved and the reported energy is
+   what the motion lost.
 
 Deferred: per-sensor ODR sample-and-hold / dropped samples (H3LIS 1 kHz, no
 FIFO) and `accel_cal` correction inside the SI estimation path.
@@ -438,8 +440,8 @@ FIFO) and `accel_cal` correction inside the SI estimation path.
 - **Gyro-rail: expose-first.** The sim will model the real ±4000 dps rail even
   though it may stress/break the current EKF. That is the sim doing its job;
   any EKF changes are tracked as follow-up, not bundled into the sim work.
-- **Starting tuning guesses:** `k=0.55`, `e_wall=0.35`, `μ_wall=0.5`, floor
-  `μ = 0.35` plus a small viscous term (0.4). All one-line tunable in `plant_params_t`.
+- **Starting tuning guesses:** `e_wall=0.35`; the old floor friction guesses were
+  replaced by the tyre model (section 7.4). All one-line tunable in `plant_params_t`.
 - **Build sequence:** plant → walls → motor → sensors → harness, testing each.
 
 ---
@@ -448,10 +450,7 @@ FIFO) and `accel_cal` correction inside the SI estimation path.
 
 - [ ] EKF is 3-state as-built vs 7-state in braindump §11.3. Reconcile or
       re-scope the braindump when the augmented filter lands.
-- [ ] Plant constants still describe the old 170 / 230 mm concept. v3.4f is
-      Ø145 frame, Ø156 ring, Ø180 over the teeth, ~1.39e-3 kg·m², 0.446 kg,
-      r_w 0.056 (section 5). Update `plant_params_t` defaults (braindump
-      §4/§5 are now refreshed to v3.4f).
+- [x] Plant constants match v3.4h (section 5).
 - [x] Drift modulation mode is a **build-time flag** (`DRIFT_DEFAULT_MODE` in
       `control_loop.h`): flip the line or pass `-DDRIFT_DEFAULT_MODE=DRIFT_MOD_SQUARE`.
       No runtime toggle, by request.
@@ -508,4 +507,3 @@ Checked against `spec.md` Rev B 2.1 and the routed board.
 | Pack (`battery.h`) | `BATTERY_CELLS 3`, warn 3.75 / halt 3.60 V/cell | 3S HV 380, 13.05 V full | Done. The hardware UVLO is 3S-only and cuts at about 7.96 V (2.65 V/cell), well under the 10.8 V firmware halt |
 | IMU angles (`imu_geom.c`) | 166 / 256 / 16° | 166 / 256 / 16° | Done. Replace with measured positions after bring-up |
 | IMU axes (`imu_convert.c`) | Per-chip axis and sign map | Radial is **+X on U4, +Y on U5, −X on U6** | Done in code. Confirm on the bench spin (braindump §11.6 step 1) |
-| Plant (`sim/plant.c`) | 170 / 230 mm disc, 0.454 kg, I ≈ 1.8e-3 | Section 5 v3.4f numbers | Update `plant_params_t` defaults |
