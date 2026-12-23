@@ -42,3 +42,10 @@ target_include_directories(run3d SYSTEM PRIVATE ${MUJOCO_DIR}/include)
 target_compile_definitions(run3d PRIVATE _GNU_SOURCE)
 target_compile_options(run3d PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(run3d PRIVATE ${MUJOCO_LIB} m)
+
+# The Mac wheel's library asks for a framework that the wheel does not have.
+if(APPLE)
+    get_filename_component(MUJOCO_NAME ${MUJOCO_LIB} NAME)
+    add_custom_command(TARGET run3d POST_BUILD COMMAND install_name_tool -change
+        @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:run3d>)
+endif()
