@@ -60,6 +60,10 @@ is half the wheel and rotor inertia and 8 A per motor instead of 5
 | *Made-up drum* | 31 | |
 | *Made-up bar* | 10 | |
 
+The table is from before the simulator's tyre, seed and count-out fixes. On the fixed
+simulator, with the match page's rules, the auto driver won 45 of 80: Viper wedge 12 of
+20, Viper drum 20, DDT 9, Viper bar 4 (`play_out=1`, seeds 400 to 419).
+
 - **Bars are the problem**, whether made up or real. In nearly every loss the melty
   broke. DDT ended 17 of the 40 matches within 6 s.
 - **The made-up wedge was too hard**: it does 2.7 m/s and weighs 454 g, against
