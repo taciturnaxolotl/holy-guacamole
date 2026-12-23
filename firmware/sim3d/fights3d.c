@@ -2,14 +2,14 @@
  * Matches in 3D, from the command line.
  *
  *   fights3d run [fights] [setting=value ...]   results against one opponent
- *   fights3d record [setting=value ...]         one match as JSON, for the replay page
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
  * sim/pilot.c), seed, tough (J), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
  * default), amps (per motor),
  * steer (stop steering past this wheelspin, 0 = never), hold and hold_until (no
- * steering until spun up), beginner (0 or 1: a clumsy person), and any of the
+ * steering until spun up), beginner (0 or 1: a clumsy person),
+ * play_out (0 or 1: count out a broken robot), and any of the
  * all-in-one driver's in brain/brain.h.
  * Run it from firmware/, or set FOES_DIR.
  */
@@ -58,6 +58,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("hold") && x >= 0) c->hold_below = x;
     else if (IS("hold_until") && x >= 0) c->hold_until = x;
     else if (IS("beginner")) c->beginner = x != 0;
+    else if (IS("play_out")) c->play_out = x != 0;
     else if (IS("camera")) c->camera = x != 0;
     else {
         float *tune = (float *)&c->tune;
@@ -114,57 +115,23 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
     return 0;
 }
 
-/* Every 4 ms: both poses (0.1 mm, quaternion / 30000), the weapon's angle, rpm,
- * the LED error, damage to each (0.01 J), sticks and the time since contact. */
-static int record(const match3d_config_t *c, const char *dir) {
-    if (!match3d_init(&m, c, dir)) return 1;
-    printf("{\"foe\":\"%s\",\"driver\":\"%s\",\"dt\":0.004,\"tough\":%g,\"frames\":[",
-           match3d_foe_name(c->opponent), tactics[c->tactic].name, c->tough_j);
-    double over = -1.0;
-    for (int i = 0; over < 0.0 || match3d_time(&m) < over + 1.5; i++) {
-        if (i % 8 == 0) {
-            const world3d_t *w = &m.w;
-            const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
-            printf("%s[", i ? "," : "");
-            for (int k = 0; k < 14; k++) {
-                const mjtNum *from = k < 7 ? q : f;
-                printf("%.0f,", from[k % 7] * (k % 7 < 3 ? 1e4 : 3e4));
-            }
-            double a = w->has_weapon ? remainder(w->d->qpos[w->weapon_q], 6.2831853) : 0.0;
-            printf("%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f]", a * 1e4, world3d_rpm(w),
-                   (double)w->led_error * 1e4, fmin(m.hurt_melty * 100, 32000),
-                   fmin(m.hurt_foe * 100, 32000), (double)m.pilot.out.stick_x * 1e4,
-                   (double)m.pilot.out.stick_y * 1e4);
-        }
-        end_t was = m.end;
-        match3d_step(&m, NULL);
-        if (over >= 0.0) m.end = was;
-        else if (m.end != END_NONE) over = match3d_time(&m);
-    }
-    printf("],\"end\":\"%s\",\"won\":%s,\"time\":%.1f}\n", match3d_end_name(m.end),
-           match3d_won(m.end) ? "true" : "false", over);
-    match3d_free(&m);
-    return 0;
-}
-
 int main(int argc, char **argv) {
     const char *dir = getenv("FOES_DIR");
     if (!dir) dir = "sim3d/foes";
     match3d_config_t c;
     match3d_config_default(&c);
-    bool running = argc > 1 && strcmp(argv[1], "run") == 0;
-    if (!running && !(argc > 1 && strcmp(argv[1], "record") == 0)) {
-        fprintf(stderr, "usage: fights3d run [fights] | record [setting=value ...]\n");
+    if (argc < 2 || strcmp(argv[1], "run") != 0) {
+        fprintf(stderr, "usage: fights3d run [fights] [setting=value ...]\n");
         return 2;
     }
     int fights = 8;
     for (int i = 2; i < argc; i++) {
-        if (running && i == 2 && atoi(argv[i]) > 0) {
+        if (i == 2 && atoi(argv[i]) > 0) {
             fights = atoi(argv[i]);
         } else if (!set(&c, argv[i])) {
             fprintf(stderr, "what is \"%s\"?\n", argv[i]);
             return 2;
         }
     }
-    return running ? run(&c, dir, fights) : record(&c, dir);
+    return run(&c, dir, fights);
 }

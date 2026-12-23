@@ -1,22 +1,25 @@
 #!/bin/sh
-# Build live3d.js: the 3D match compiled for the browser, with MuJoCo's own
-# WebAssembly build beside it, for build_replay.py to put in the page.
-#   nix develop .#web --command sim3d/web/build.sh [output directory]
+# Build the 3D match as one self-contained page: the match compiled to
+# WebAssembly, MuJoCo's own WebAssembly build beside it, and the robot's CAD.
+#   nix develop .#web --command sim3d/web/build.sh [output.html]
 # Needs clang with the wasm32 target, wasm-ld, npm (it downloads MuJoCo, the
-# version world3d.c is built against) and Python's mujoco for its headers.
+# version world3d.c is built against), and in Python: mujoco for its headers,
+# trimesh and fast-simplification for the CAD.
 set -eu
 version=4.2.0
-out=${1:-build-web/live3d}
-mkdir -p "$out"
-out=$(cd "$out" && pwd)
+page=${1:-}
+case $page in "" | /*) ;; *) page=$PWD/$page ;; esac
 cd "$(dirname "$0")/../.."
+page=${page:-$PWD/build-web/match-3d.html}
+out=$PWD/build-web/parts-3d
+mkdir -p "$out" "$(dirname "$page")"
 if [ ! -f "$out/package/mujoco.wasm" ]; then
     (cd "$out" && npm pack --silent "@mujoco/mujoco@$version" && tar xzf "mujoco-mujoco-$version.tgz")
 fi
 headers=${MUJOCO_INCLUDE:-$(python3 -c 'import mujoco, os; print(os.path.join(os.path.dirname(mujoco.__file__), "include"))')}
 
-# It lives in MuJoCo's memory, in a block the page allocates there: BLOCK in
-# live.js checks that the two agree on where.
+# It lives in MuJoCo's memory, in a block the page allocates there. live.js
+# checks that the two agree on where.
 clang --target=wasm32 -O3 -nostdlib -ffreestanding -fno-math-errno -Wall -Wextra \
     -Isim3d/web/include -isystem "$headers" -Isrc -Isim -Isim3d -I. \
     -Wl,--no-entry -Wl,--allow-undefined -Wl,--import-memory -Wl,-s \
@@ -26,4 +29,5 @@ clang --target=wasm32 -O3 -nostdlib -ffreestanding -fno-math-errno -Wall -Wextra
     src/estimation/imu_geom.c src/estimation/meas_model.c src/estimation/ekf.c \
     src/estimation/accel_cal.c src/estimation/heading_ekf.c \
     src/control/drift.c src/control/pid.c src/app/control_loop.c
-python3 sim3d/web/pack.py "$out"
+python3 sim3d/web/robot.py "$out/robot.json"
+python3 sim3d/web/pack.py "$out" "$page"

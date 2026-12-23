@@ -254,7 +254,8 @@ than the flat sim, so use it for those questions and the flat sim for tuning.
 
 **Whole matches.** `fights3d` puts the all-in-one driver and the opponents'
 drivers in the 3D arena for two minutes. A robot loses when it has taken 150 J,
-when it is counted out after 10 s, or on damage when time runs out. Wins at
+when it is counted out after 10 s, or when time runs out and the judges prefer
+the other one. Wins at
 tyre grip 1.0, all-in-one driver, with and without the steering cut below:
 
 | Opponent | Steering cut on | Off |
@@ -287,7 +288,11 @@ the wrong way. Both are fixed, and `run3d check` tests for them.
 - **Changing the robot made little difference.** Wheels 30% lighter won 18 of
   20, 8 A motors 18, grip 1.2 won 17 and grip 0.8 won 16, against 18 as it is.
 - **Tactics made none.** The light stick straight in won 18 of 20 too.
-- **The horizontal bar is the opponent to worry about.**
+- **The horizontal bar is the opponent to worry about.** Since that table, the
+  all-in-one driver stops steering at it below 2,400 rpm (`bar_slow_rpm`) and
+  keeps further from the walls (`wall_room` 0.6). That took it from 15 to 23 wins
+  of 40 against the bar. Against all five it now wins 36 of 40, and 37 of 40
+  through the simulated camera (8 matches against each).
 - **The vertical spinner is flattering.** It cannot right itself; many can.
 
 To try the steering cut on the robot: log both motors' rpm and the spin with it
@@ -306,7 +311,8 @@ against each of the drum, vertical spinner and bar, with the faster settings
 | Steering cut | 81 of 90 |
 | Steering cut, and no steering until spun back up | 85 of 90 |
 
-- **The steering cut is the one that matters.** It helps a clumsy driver far more
+- **The steering cut is the one that matters.** With the slower, more accurate
+  settings it won 12 of 15 against 4 of 15 without. It helps a clumsy driver far more
   than the all-in-one driver, which already eases off by itself.
 - **Holding the steering until it has spun up** (`hold_below`, `hold_until` in
   `app_config_t`) adds little: its lead of 4 is within what chance could give, and
@@ -326,6 +332,18 @@ Bouncing off a wall at a spinning opponent that stands still got there in 0.3 to
 0.5 s instead of 1.0 to 1.75, but hit it 8 to 11 times in 16 instead of 14 to 16,
 for 2 to 11 J instead of 12 to 14. In whole matches it changed nothing, so the
 driver does not use it. Keep off the walls: they take the spin that hits need.
+
+**How a match ends** follows
+[MRCA's rules](https://docs.google.com/document/d/1A3H4qUD5gavUpnrbM_T5pSLp5FmKuVVwXHL0bRRfBec/mobilebasic):
+two minutes, a ten-second count for a robot that stops moving, and a tap-out at
+any time. With `play_out=1`, as on the page, a robot that has taken too much
+damage goes dead in the arena and is counted out or taps out. If time runs out, three
+judges split 17 points each over damage, control and aggression, as in
+[SPARC's guidelines](https://sparc.tools/SPARC_Judging_Guidelines_v1.3.pdf).
+How the simulated judges turn a match into points, and when an opponent taps
+out, are made up.
+
+![The page: picking a fight, a match, and the result](match-page.png)
 
 **The arena** is 8 x 8 ft with walls 4 ft high, as at
 [one Michigan event](https://www.robotcombatevents.com/events/10822).
@@ -406,8 +424,8 @@ cmake -B build-sim3d -S sim3d && cmake --build build-sim3d
 build-sim3d/run3d check
 build-sim3d/run3d hit 3500 1 40
 build-sim3d/fights3d run 8 opponent=drum tactic=13
-sim3d/web/build.sh build-web/live3d        # the live match, inside nix develop .#web
-python3 sim3d/build_replay.py build-sim3d build-web/live3d build-web/matches-3d.html
+pip install trimesh fast-simplification    # packs the robot's CAD into the page
+nix develop .#web --command sim3d/web/build.sh   # playable matches in build-web/
 ```
 
 `sim/pilot.c` lists the tactics, `sim/opponent.h` the opponents. To drive the fight from other code, fill in a

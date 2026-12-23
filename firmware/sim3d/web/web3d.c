@@ -123,7 +123,7 @@ static match3d_t m;
 static bool ready;
 static float view[40];
 
-/* Must match live() in ../replay.html. */
+/* Must match FIELDS in index.html. */
 static const float *look(void) {
     const world3d_t *w = &m.w;
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q, *v = w->d->qvel + w->melty_v;
@@ -142,18 +142,28 @@ static const float *look(void) {
     view[n++] = m.pilot.out.stick_y;
     view[n++] = (float)m.pilot.brain.move;
     view[n++] = w->state.no_steer_s > 0.0f || w->state.holding;
+    view[n++] = (float)match3d_count(&m);
+    view[n++] = (float)m.dead;
+    view[n++] = (float)m.biggest_foe;
+    view[n++] = (float)m.biggest_melty;
+    view[n++] = (float)m.pins;
+    for (int i = 0; i < JUDGES; i++) {
+        view[n++] = (float)m.cards[i].aggression;
+        view[n++] = (float)m.cards[i].control;
+        view[n++] = (float)m.cards[i].damage;
+    }
     return view;
 }
 
 /* The page has loaded this opponent's model for mj_loadXML() to return. */
-int EXPORT(start)(int opponent, int tactic, double mu, double head_start, int steer_cut, int hold, unsigned seed) {
+int EXPORT(start)(int opponent, int tactic, double mu, int steer_cut, int hold, unsigned seed) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
     c.opponent = (opponent_kind_t)opponent;
     c.tactic = tactic;
     c.tyre_mu = mu;
-    c.head_start_s = head_start;
+    c.play_out = true;
     c.seed = seed;
     if (!steer_cut) c.steer_slip_max = 0.0;
     if (hold) c.hold_below = 0.45;
@@ -164,7 +174,7 @@ int EXPORT(start)(int opponent, int tactic, double mu, double head_start, int st
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
  * driver on the trim stick. */
 const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim) {
-    for (int i = 0; i < ticks && !m.end; i++) {
+    for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
                              .trim = manual == 1 ? trim : m.pilot.out.trim, .attack = true };
         match3d_step(&m, manual ? &hand : NULL);

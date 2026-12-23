@@ -131,7 +131,7 @@ void world3d_reset(world3d_t *w) {
     }
     w->volts = BATTERY_V;
     w->led_error = w->shown_prev = 0.0f;
-    w->power = true;
+    w->power = w->motors = true;
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = 0.0;
     world3d_drive_foe(w, 0.0, 0.0);
     w->never_flips = false;
@@ -354,7 +354,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
         substeps = substeps > FAR_STEPS ? substeps / FAR_STEPS : 1;
     }
     m->opt.timestep = TICK_S / substeps;
-    app_command_t cmd = { .armed = w->power, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
+    app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);

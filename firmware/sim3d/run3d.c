@@ -8,7 +8,6 @@
  *                                            aware 0 steers as if never flipped
  *   run3d wayup [rpm] [inverted] [fights]    hits, checking that the firmware
  *                                            knows which way up it is
- *   run3d record hit|flip|drive|drive-aware  one run as JSON, for the replay page
  *   run3d check                              quick checks; fails with status 1
  *
  * Run it from firmware/, or set ARENA_XML.
@@ -139,49 +138,6 @@ static travel_t travel(double stick, bool inverted, bool aware) {
     }
     return (travel_t){ hypot(q[0] - x0, q[1] - y0) / (n * TICK_S),
                        atan2(q[1] - y0, q[0] - x0) * 57.2958, rpm / n, tilt / n * 57.2958 };
-}
-
-/* Positions in 0.1 mm, quaternions and angles in 1/10000, every millisecond. */
-static void record(const char *what) {
-    bool drive = strncmp(what, "drive", 5) == 0;
-    if (drive) {
-        world3d_reset(&w);
-        w.never_flips = strcmp(what, "drive-aware") != 0;
-        world3d_place_foe(&w, 0.9, 0.9, -2.4, 0.0, 0.0);
-        world3d_place(&w, 0.0, -0.5, 3300.0, 0.0, true);
-    } else {
-        /* The first run that shows it. */
-        bool flip = strcmp(what, "flip") == 0;
-        double rpm = flip ? 0.0 : 3500.0;
-        for (long s = 1; ; s++) {
-            if (s > 200) {
-                fprintf(stderr, "no such run\n");
-                exit(1);
-            }
-            set_up_hit(rpm, 1.0, s, false);
-            hit_result_t r = run_hit(2.0);
-            if (flip ? r.inverted : !r.inverted && r.thrown > 0.15) {
-                set_up_hit(rpm, 1.0, s, false);
-                break;
-            }
-        }
-    }
-    double secs = drive ? 4.0 : 2.0;
-    printf("{\"name\":\"%s\",\"dt\":0.001,\"frames\":[", what);
-    for (int i = 0; w.d->time < secs; i++) {
-        bool go = drive && w.d->time > 2.5;
-        if (i % 2 == 0) {
-            const mjtNum *q = w.d->qpos + w.melty_q, *f = w.d->qpos + w.foe_q;
-            printf("%s[", i ? "," : "");
-            for (int k = 0; k < 7; k++) printf("%.0f,", q[k] * 1e4);
-            for (int k = 0; k < 7; k++) printf("%.0f,", f[k] * 1e4);
-            printf("%.0f,%.0f,%.0f,%d]", fmod(w.d->qpos[w.weapon_q], 6.2831853) * 1e4,
-                   world3d_rpm(&w), (double)w.led_error * 1e4, go);
-        }
-        if (!drive) charge();
-        world3d_tick(&w, 0.0f, go ? 1.0f : 0.0f, drive ? world3d_trim(&w) : 0.0f);
-    }
-    printf("]}\n");
 }
 
 static int failed;
@@ -320,12 +276,10 @@ int main(int argc, char **argv) {
                             argc <= 4 || atoi(argv[4]));
         printf("%.2f m/s towards %+.0f deg (90 is where the stick points), %.0f rpm, tilt %.1f deg, "
                "LED %+.0f deg off\n", t.speed, t.dir, t.rpm, t.tilt, (double)w.led_error * 57.2958);
-    } else if (strcmp(cmd, "record") == 0 && argc > 2) {
-        record(argv[2]);
     } else if (strcmp(cmd, "check") == 0) {
         status = check();
     } else {
-        fprintf(stderr, "usage: run3d hit|drive|wayup|record|check ...\n");
+        fprintf(stderr, "usage: run3d hit|drive|wayup|check ...\n");
         status = 2;
     }
     world3d_free(&w);

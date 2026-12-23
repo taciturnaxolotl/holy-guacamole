@@ -23,6 +23,7 @@ typedef struct {
     ekf_t ekf;
     heading_estimate_t est;
     bool power;            /* false = every motor off */
+    bool motors;           /* false = only ours off */
     bool never_flips;      /* steer as if always upright, as the firmware once did */
 
     float duty[2], amps[2], ceil[2], volts;

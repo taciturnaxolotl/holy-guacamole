@@ -22,8 +22,10 @@ typedef enum {
     END_THEY_BROKE,
     END_WE_STOPPED,           /* counted out */
     END_THEY_STOPPED,
-    END_WE_LED,               /* time ran out with more damage done */
+    END_WE_LED,               /* time ran out and the judges chose us */
     END_THEY_LED,
+    END_WE_TAPPED,            /* gave up during the count: only with play_out */
+    END_THEY_TAPPED,
     END_VOID                  /* the physics blew up: try a smaller step */
 } end_t;
 
@@ -44,10 +46,18 @@ typedef struct {
     brain_tuning_t tune;      /* the all-in-one driver's */
     double hold_below, hold_until;   /* see app_config_t */
     bool  beginner;           /* a clumsy person drives, whatever the tactic */
+    bool  play_out;           /* a broken robot stops and is counted out, or its
+                                 driver taps out, instead of losing at once */
     bool  camera;             /* drive through the simulated camera */
     unsigned seed;
 } match3d_config_t;
 void match3d_config_default(match3d_config_t *c);
+
+/* One judge's points, SPARC style: 5 for aggression, 6 each for control and
+ * damage, shared between the robots. These are ours; the rest are theirs. */
+#define JUDGES 3
+#define JUDGE_POINTS 17
+typedef struct { int aggression, control, damage; } card_t;
 
 typedef struct {
     world3d_t w;
@@ -69,6 +79,11 @@ typedef struct {
     bool   over_melty, over_foe;
     double air_max;
     double rpm_sum, path;
+    int    dead;                        /* 1 we are, 2 they are: broken, not yet out */
+    double dead_at, tap_after;
+    double chase_us, chase_them;        /* s spent going for the other one */
+    double hold_us, hold_them;          /* s the other one was helpless */
+    card_t cards[JUDGES];               /* when time runs out */
     double last_x, last_y;
 } match3d_t;
 
@@ -76,8 +91,11 @@ typedef struct {
 bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir);
 void match3d_free(match3d_t *m);
 /* One firmware tick, driven by the simulated driver, or with the sticks in
- * `hand` if that is not NULL. */
+ * `hand` if that is not NULL. Once the match has ended, both are switched off
+ * and coast. */
 void match3d_step(match3d_t *m, const pilot_out_t *hand);
+/* Seconds the referee has been counting; negative when it is us. 0 = no count. */
+double match3d_count(const match3d_t *m);
 double match3d_time(const match3d_t *m);
 bool match3d_won(end_t e);
 const char *match3d_end_name(end_t e);

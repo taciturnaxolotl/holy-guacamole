@@ -27,12 +27,14 @@ const char *match3d_foe_name(opponent_kind_t k) { return foes[k].name; }
 
 const char *match3d_end_name(end_t e) {
     static const char *const name[] = { "running", "we broke", "they broke", "we were counted out",
-                                        "they were counted out", "we led at time", "they led at time", "void" };
+                                        "they were counted out", "we led at time", "they led at time",
+                                        "we tapped out", "they tapped out", "void" };
     return name[e];
 }
 
 bool match3d_won(end_t e) {
-    return e == END_THEY_BROKE || e == END_THEY_STOPPED || e == END_WE_LED;
+    return e == END_THEY_BROKE || e == END_THEY_STOPPED || e == END_WE_LED ||
+           e == END_THEY_TAPPED;
 }
 
 void match3d_config_default(match3d_config_t *c) {
@@ -123,6 +125,12 @@ static void drivers(match3d_t *m) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
     }
+    if (m->dead || m->end) {
+        /* Nobody hits a robot that is being counted out. */
+        m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
+        o->cmd_speed = o->cmd_turn = 0.0f;
+        if (m->dead == 2 || m->end) w->weapon_target = 0.0;
+    }
     if (match3d_time(m) < m->stunned_until) o->cmd_speed = o->cmd_turn = 0.0f;
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
 }
@@ -162,6 +170,30 @@ static void part(match3d_t *m) {
     m->foe_mark_t = match3d_time(m);
 }
 
+static int split(double share, int points, double swing) {
+    int n = (int)floor(share * points + swing + 0.5);
+    return n < 0 ? 0 : n > points ? points : n;
+}
+
+/* Each judge sees it a little differently. */
+static void judge(match3d_t *m) {
+    double damage = (m->hurt_foe + 5.0) / (m->hurt_foe + m->hurt_melty + 10.0);
+    double chase = (m->chase_us + 1.0) / (m->chase_us + m->chase_them + 2.0);
+    double hold = (m->hold_us + 2.0) / (m->hold_us + m->hold_them + 4.0);
+    for (int i = 0; i < JUDGES; i++) {
+        double swing = fmod((m->cfg.seed + 1) * 0.618 * (i + 1), 1.0) - 0.5;
+        m->cards[i] = (card_t){ split(chase, 5, 0.6 * swing), split(hold, 6, -0.8 * swing),
+                                split(damage, 6, 0.6 * swing) };
+    }
+}
+
+static int judged(const match3d_t *m) {
+    int ours = 0;
+    for (int i = 0; i < JUDGES; i++)
+        ours += m->cards[i].aggression + m->cards[i].control + m->cards[i].damage;
+    return ours;
+}
+
 /* Counting out, pins and the clock. */
 static void referee(match3d_t *m) {
     world3d_t *w = &m->w;
@@ -184,13 +216,45 @@ static void referee(match3d_t *m) {
     const mjWarningStat *bad = w->d->warning;
     if (bad[mjWARN_BADQPOS].number || bad[mjWARN_BADQVEL].number || bad[mjWARN_BADQACC].number)
         m->end = END_VOID;
-    else if (m->hurt_melty >= m->cfg.tough_j) m->end = END_WE_BROKE;
+    else if (m->dead) {
+        double out = t - m->dead_at;
+        if (out >= COUNT_OUT_S) m->end = m->dead == 1 ? END_WE_STOPPED : END_THEY_STOPPED;
+        else if (out >= m->tap_after) m->end = m->dead == 1 ? END_WE_TAPPED : END_THEY_TAPPED;
+    } else if (m->cfg.play_out && (m->hurt_melty >= m->cfg.tough_j || m->hurt_foe >= m->cfg.tough_j)) {
+        m->dead = m->hurt_melty >= m->cfg.tough_j ? 1 : 2;
+        m->dead_at = t;
+        /* A third of drivers sit out the whole count. */
+        m->tap_after = 3.0 + 10.5 * fmod(m->cfg.seed * 0.414, 1.0);
+    } else if (m->hurt_melty >= m->cfg.tough_j) m->end = END_WE_BROKE;
     else if (m->hurt_foe >= m->cfg.tough_j) m->end = END_THEY_BROKE;
     else if (m->melty_slow_s > COUNT_OUT_S) m->end = END_WE_STOPPED;
     /* Stuck, not waiting: it has been trying to drive. */
     else if (t - m->foe_mark_t > COUNT_OUT_S && m->foe_wants_s > 0.8 * COUNT_OUT_S)
         m->end = END_THEY_STOPPED;
-    else if (t >= MATCH3D_S) m->end = m->hurt_foe > m->hurt_melty ? END_WE_LED : END_THEY_LED;
+    else if (t >= MATCH3D_S) {
+        judge(m);
+        m->end = 2 * judged(m) > JUDGES * JUDGE_POINTS ? END_WE_LED : END_THEY_LED;
+    }
+}
+
+/* What judges look at besides damage. */
+static void watch(match3d_t *m) {
+    const world3d_t *w = &m->w;
+    const mjtNum *q = w->d->qpos + w->melty_q, *v = w->d->qvel + w->melty_v;
+    const mjtNum *f = w->d->qpos + w->foe_q, *u = w->d->qvel + w->foe_v;
+    double dx = f[0] - q[0], dy = f[1] - q[1], far = hypot(dx, dy) + 1e-6;
+    if ((v[0] * dx + v[1] * dy) / far > 0.2) m->chase_us += TICK_S;
+    if ((u[0] * dx + u[1] * dy) / far < -0.2) m->chase_them += TICK_S;
+    if (world3d_foe_up(w) < 0.3 || f[2] > 0.06) m->hold_us += TICK_S;
+    if (fabs(world3d_rpm(w)) < PIN_RPM || q[2] > 0.06) m->hold_them += TICK_S;
+}
+
+double match3d_count(const match3d_t *m) {
+    double t = match3d_time(m);
+    if (m->end) return 0.0;
+    if (m->dead) return m->dead == 1 ? -(t - m->dead_at) : t - m->dead_at;
+    double them = m->foe_wants_s > 0.8 * (t - m->foe_mark_t) ? t - m->foe_mark_t : 0.0;
+    return m->melty_slow_s > them ? -m->melty_slow_s : them;
 }
 
 static void count_flips(match3d_t *m) {
@@ -215,11 +279,14 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
         m->last_y = q[1];
     }
     const pilot_out_t *in = hand ? hand : &m->pilot.out;
+    w->motors = !m->end && m->dead != 1;
     world3d_tick(w, in->stick_x, in->stick_y, in->trim);
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));
     m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - 0.021);
+    if (m->end) return;
     count_flips(m);
     score_hits(m);
+    watch(m);
     referee(m);
 }

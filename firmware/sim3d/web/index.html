@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Melty 3D matches</title>
+<meta name="claude:search" content="A playable 3D robot combat game. Drive a small spinning meltybrain robot, or let the auto driver do it, in two-minute matches against five opponents in a walled wooden arena, with a countdown, knockouts, a referee's ten-count, judges and slow-motion replays. Works with a keyboard, a gamepad or touch.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#1d150d;--paper:#f7f0df;--us:#b9d34c;--them:#d4382c;--dark:#1a1410}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--dark);color:var(--paper);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,h3,.big,button{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;margin:0}
+button,select{color:inherit;font-size:20px;border:0;border-radius:4px;min-height:44px;padding:0 16px;cursor:pointer;background:#0008}
+button:hover{background:#000b}
+:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.go{background:var(--us);color:var(--ink);font-size:30px;min-height:60px;padding:0 34px}
+.go:hover{background:#cbe465}
+.go:disabled{background:#8c8a6c;cursor:default}
+
+/* score */
+#score{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:grid;grid-template-columns:1fr auto 1fr;width:min(760px,calc(100% - 24px));color:var(--ink);font-variant-numeric:tabular-nums}
+.side{background:var(--us);padding:7px 12px 8px}
+.side.foe{background:var(--them);text-align:right}
+.side b{display:block;font:700 22px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp{height:8px;background:#0004;margin-top:5px;position:relative}
+.hp i{position:absolute;inset:0 auto 0 0;background:var(--ink);transition:width .15s}
+.foe .hp i{inset:0 0 0 auto}
+.foe.light{color:#fff}.foe.light .hp i{background:#fff}
+#clock{background:var(--paper);font:700 38px/1 "Barlow Condensed","Arial Narrow",sans-serif;padding:10px 14px 6px;min-width:92px;text-align:center}
+#clock.late{background:#ffdf3f}
+
+/* what the referee calls */
+#call{position:fixed;left:0;right:0;top:24%;text-align:center;pointer-events:none;font:700 clamp(84px,19vmin,190px)/.85 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 3px 0 #0006,0 0 40px #0008}
+#call small{display:block;font-size:clamp(24px,4.4vmin,40px);line-height:1.1;margin-bottom:6px}
+#call.pop{animation:pop .28s ease-out}
+@keyframes pop{from{transform:scale(1.5);opacity:0}}
+.hit{position:fixed;left:0;top:0;pointer-events:none;font:700 30px/1 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 2px 0 #0009,0 0 10px #000a;white-space:nowrap}
+
+/* bottom */
+#foot{position:fixed;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+#foot>*{pointer-events:auto}
+#spin{white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px #000b}
+#spin .big{font-size:52px}
+#spin span{font-size:18px;font-weight:500}
+#tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+/* menu and result */
+.sheet{position:fixed;left:max(4vw,16px);bottom:max(4vh,16px);width:min(470px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto}
+#menu h1{font-size:clamp(46px,8vmin,84px);text-shadow:0 2px 24px #0009;margin-bottom:16px}
+.foes{display:grid;gap:3px;margin-bottom:14px}
+.foes button{display:flex;align-items:center;gap:12px;font-size:23px;text-align:left;padding:0 14px 0 0;overflow:hidden;background:#120d09cc}
+.foes button::before{content:"";align-self:stretch;width:10px;background:var(--c)}
+.foes button[aria-pressed=true]{background:var(--c);color:var(--k)}
+.foes em{margin-left:auto;font:500 16px Barlow,sans-serif}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pick{display:flex;background:#120d09cc;border-radius:4px;overflow:hidden}
+.pick button{background:none;border-radius:0;min-height:60px}
+.pick button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+#result{background:var(--paper);color:var(--ink);padding:22px 24px 24px;border-radius:4px}
+#result h2{font-size:clamp(44px,8vmin,64px)}
+#result>p{font-size:20px;font-weight:500;margin:4px 0 14px}
+#result button:not(.go){background:#1d150d1a}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 18px;font-variant-numeric:tabular-nums}
+#stats b{display:block;font:700 32px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+#stats span{font-size:14px}
+table{border-collapse:collapse;width:100%;margin:0 0 16px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 0 5px 8px;text-align:right;border-bottom:1px solid #1d150d33;font-weight:500}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:last-child{font-weight:600}
+dialog{border:0;border-radius:4px;background:var(--paper);color:var(--ink);padding:22px 24px;width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px)}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:34px;margin-bottom:14px}
+dialog label{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:50px;border-bottom:1px solid #1d150d2b}
+dialog select,dialog button{background:#1d150d1a;font:500 16px Barlow,sans-serif;padding:0 10px;color:var(--ink)}
+dialog option{background:var(--paper)}
+dialog input{width:24px;height:24px;accent-color:#5f7a12;flex:none}
+dialog p{font-size:15px;margin:12px 0}
+#done{position:sticky;bottom:0;width:100%;min-height:48px;padding:0 24px;background:var(--ink);color:var(--paper);font-weight:600}
+kbd{font:600 14px Barlow,sans-serif;background:#1d150d1a;border-radius:3px;padding:1px 6px}
+#thumb{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:3px solid #fff8;pointer-events:none}
+#thumb i{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:#fffc}
+@media(max-width:560px){
+  .side b{font-size:17px}#clock{font-size:30px;min-width:74px;padding:9px 8px 5px}.side{padding:6px 8px}
+  #spin .big{font-size:38px}#tools button{padding:0 12px;font-size:18px}
+  #result{padding:18px}table{font-size:15px}
+  .foes button{min-height:42px;font-size:21px}.go,.pick button{min-height:54px}.go{font-size:26px;padding:0 24px}
+}
+@media(prefers-reduced-motion:reduce){#call.pop{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The arena"></canvas>
+
+<div id="score" hidden>
+  <div class="side"><b>Holy Guacamole</b><div class="hp"><i id="hpu"></i></div></div>
+  <div id="clock">2:00</div>
+  <div class="side foe" id="foeside"><b id="foename"></b><div class="hp"><i id="hpt"></i></div></div>
+</div>
+<div id="call" role="status"></div>
+<div id="thumb" hidden><i></i></div>
+
+<div id="foot" hidden>
+  <div id="spin"><span class="big" id="rpm">0</span> <span>rpm</span></div>
+  <div id="tools">
+    <button type="button" id="auto"></button>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" class="set">Settings</button>
+  </div>
+</div>
+
+<section class="sheet" id="menu">
+  <h1>Pick a fight</h1>
+  <div class="foes" id="foes"></div>
+  <div class="row">
+    <div class="pick" id="who" role="group" aria-label="Who drives"><button type="button" data-v="hand">You drive</button><button type="button" data-v="auto">Auto driver</button></div>
+    <button type="button" class="go" id="fight" disabled>Loading</button>
+    <button type="button" class="set">Settings</button>
+  </div>
+</section>
+
+<section class="sheet" id="result" hidden>
+  <h2 id="won"></h2>
+  <p id="how"></p>
+  <table id="cards" hidden></table>
+  <div id="stats"></div>
+  <div class="row">
+    <button type="button" class="go" id="again">Rematch</button>
+    <button type="button" id="other">Change opponent</button>
+  </div>
+</section>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <label>Camera<select id="cam"><option value="tv">Follows the fight</option><option value="top">From above</option><option value="wide">Whole arena</option></select></label>
+  <label>Speed<select id="rate"><option value="1">Real time</option><option value="0.5">Half</option><option value="0.1">One tenth</option></select></label>
+  <label>Sound<input type="checkbox" id="sound" checked></label>
+  <label>Tyre grip, from the next match<select id="mu"><option value="0.8">0.8, dusty floor</option><option value="1" selected>1.0</option><option value="1.2">1.2, sticky tyres</option></select></label>
+  <label>Stop steering while the wheels slip<input type="checkbox" id="cut" checked></label>
+  <label>Stop steering until spun back up<input type="checkbox" id="hold"></label>
+  <p id="keys"><kbd>WASD</kbd> or arrows drive, <kbd>Shift</kbd> for less stick, <kbd>Q</kbd> <kbd>E</kbd> turn the heading. <kbd>T</kbd> swaps with the auto driver, <kbd>P</kbd> pauses. On a gamepad the right stick drives and the left one turns the heading. On a phone, drag anywhere.</p>
+  <p>The glowing arc on the rim is the robot's heading light. It marks the side the robot thinks is the far wall, which is where “up” goes. If you leave it alone, it gets trimmed for you.</p>
+  <p>The robot runs its own firmware here. Tyre grip, how hard contacts are, how much damage a robot takes and the opponents are guesses.</p>
+  <button type="button" id="done">Done</button>
+</dialog>
+
+<script>@@THREE@@</script>
+<script type="module">@@LIVE@@</script>
+<script>
+const ROBOT = @@ROBOT@@;
+@@GAME@@
+</script>
+</body>
+</html>
