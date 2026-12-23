@@ -132,7 +132,8 @@ function chart(title, note, data, series, o = {}) {
   el(svg, "text", {x: W - R, y: H - 2, "text-anchor": "end"}, "moments of match played");
   if (o.zero != null) el(svg, "line", {x1: L, x2: W - R, y1: sy(o.zero), y2: sy(o.zero), stroke: "var(--soft)"});
   for (const s of series) {
-    const d = data.filter(r => Number.isFinite(r[s.k])), path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
+    const d = data.filter(r => Number.isFinite(r[s.k])); if (!d.length) continue;
+    const path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
     if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + (r[s.e] || 0), d) + path(r => r[s.k] - (r[s.e] || 0), [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
     let was; const calm = new Map(d.map(r => [r, was = was == null ? r[s.k] : .8 * was + .2 * r[s.k]]));      // as W&B's smoothing slider does
     if (o.smooth) el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 1, opacity: .35});
@@ -144,14 +145,19 @@ function chart(title, note, data, series, o = {}) {
     const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, r = data.reduce((a, c) => Math.abs(sx(c.moments) - x) < Math.abs(sx(a.moments) - x) ? c : a);
     hair.setAttribute("x1", sx(r.moments)); hair.setAttribute("x2", sx(r.moments)); hair.setAttribute("visibility", "visible");
     tip.replaceChildren(); html(tip, "div", ms(r.moments) + " moments").style.color = "var(--soft)";
-    for (const s of series) if (Number.isFinite(r[s.k])) { const d = html(tip, "div"); html(d, "b", f(r[s.k]) + (s.e && r[s.e] ? " ± " + f(r[s.e]) : "")); d.append(" " + s.n); }
+    for (const s of series) {       // two runs have no moments in common, so each gives its nearest
+      const own = data.filter(q => Number.isFinite(q[s.k])); if (!own.length) continue;
+      const q = own.reduce((a, c) => Math.abs(c.moments - r.moments) < Math.abs(a.moments - r.moments) ? c : a), beyond = r.moments > own[own.length - 1].moments; if (beyond) continue;
+      const d = html(tip, "div"), i = html(d, "i"); i.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:${s.c}`;
+      html(d, "b", f(q[s.k]) + (s.e && q[s.e] ? " \u00b1 " + f(q[s.e]).replace("+", "") : "")); d.append(" " + s.n);
+    }
     tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px";
   });
   svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); });
 }
 const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
 const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, line), o);
-const t = document.getElementById("table"), cols = [...new Set(rows.flatMap(Object.keys))], apart = many ? " Runs that score differently can't be compared here." : "";
+const t = document.getElementById("table"), cols = [...new Set(runs.flatMap(r => r.rows.flatMap(Object.keys)))], apart = many ? " Runs that score differently can't be compared here." : "";
 html(grid, "h3", "Results");
 plot("Final tests, points ahead of the rules", "New matches, played by both. Bars are 95% ranges.", r => r.tests, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1, dots: 1});
 plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => r.rows, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
@@ -170,11 +176,11 @@ plot("Reward for trying new things", "Entropy coefficient. It sets itself, and u
 // Over about five minutes. It dips where a run was stopped and carried on.
 plot("Playing speed", "Moments of match an hour.", paced, {k: "play", n: "moments an hour"}, {f: ms, floor: 1});
 plot("Learning speed", "Learning steps an hour. The aim is one for each moment played.", paced, {k: "learn", n: "steps an hour"}, {f: ms, floor: 1});
-const h = html(t, "tr"); cols.forEach(c => html(h, "th", c));
-rows.forEach(r => { const q = html(t, "tr"); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); });
+const h = html(t, "tr"); if (many) html(h, "th", "run"); cols.forEach(c => html(h, "th", c));
+runs.forEach(run => run.rows.forEach(r => { const q = html(t, "tr"); if (many) html(q, "td", run.name); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); }));
 }
 show(data);
 // dashboard.py answers with new numbers. The plain file can only load itself again.
-if (data.served) setInterval(() => { if (!grid.matches(":hover")) fetch("data.json").then(r => r.json()).then(show).catch(() => {}); }, 20000);
+if (data.served) setInterval(() => { if (tip.style.display !== "block") fetch("data.json").then(r => r.json()).then(show).catch(() => {}); }, 20000);
 else if (data.live) setTimeout(() => location.reload(), 60000);
 </script></html>
