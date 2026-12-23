@@ -2,6 +2,8 @@
 #include "imu_geom.h"
 #include "meas_model.h"
 
+#include <math.h>
+
 /* Datasheet-nominal sensitivities. CALIBRATE ON BENCH before trusting.
  *
  * H3LIS331DL (outer, IMU-B/C) at +/-400 g: 195 mg/digit in "12-bit
@@ -77,8 +79,11 @@ static void set_accel_rows(mat_t *z, const imu_sample_t samples[IMU_COUNT],
 
 void imu_gyro_xy(const imu_sample_t samples[IMU_COUNT], float *x, float *y) {
     const float scale = LSM6_GYRO_DPS_PER_LSB * DEG_TO_RAD;
-    *x = samples[IMU_A].gyro_x * scale;
-    *y = samples[IMU_A].gyro_y * scale;
+    float gx = samples[IMU_A].gyro_x * scale, gy = samples[IMU_A].gyro_y * scale;
+    /* The chip's +X points outward from the spin axis, at its own bearing. */
+    float c = cosf(imu_geom[IMU_A].angle_rad), s = sinf(imu_geom[IMU_A].angle_rad);
+    *x = c * gx - s * gy;
+    *y = s * gx + c * gy;
 }
 
 void imu_samples_to_meas(const imu_sample_t samples[IMU_COUNT], mat_t *z) {

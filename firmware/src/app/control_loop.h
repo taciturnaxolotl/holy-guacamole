@@ -105,6 +105,14 @@ typedef struct {
     float wobble_max;
     float wobble_slip;        /* fraction of full throttle, as slip_margin */
 
+    /* Or settle it with the wheels while it carries on. Speeding a wheel up twists
+     * the robot the other way about the axle, some ten times harder than the push
+     * on the floor does, so rock_damp drives the wheels against each other to
+     * oppose the rocking the gyro feels. Throttle per rad/s; 0.005 with
+     * steer_flat_rpm 3000 does well in the simulator. 0 turns it off. With the gyro's axes or the two motors the wrong
+     * way round it tips the robot over instead: docs/calibration.md has a check. */
+    float rock_damp;
+
     /* No steering after a hit until the robot has spun back up, whatever the
      * stick says: steering then drags the spin-up out. Fractions of the no-load
      * spin at the present throttle, so it scales with the speed switch. It
@@ -136,6 +144,7 @@ typedef struct {
                              explains, as a fraction, smoothed */
     float no_steer_s;     /* s until steering comes back */
     float lean_x, lean_y; /* steady part of the gyro's lean: how it is mounted */
+    float rock_x, rock_y; /* rad/s of rocking, about the axle and across it */
     float wobble;         /* rad the spin axis swings by, smoothed */
     bool  wobbling;       /* calming down: see wobble_max */
     float wobbled_s;      /* s that has lasted; WOBBLE_MAX_S once given up */
@@ -183,7 +192,7 @@ void app_wheels_step(app_state_t *state, const app_config_t *cfg,
 #define WOBBLE_MIN_OMEGA 40.0f    /* about 380 rpm */
 
 /* Once per control tick, before app_control_tick(): decide whether the robot is
- * wobbling, from the gyro's x and y in rad/s. */
+ * wobbling, from its turning about the axle (x) and across it (y), rad/s. */
 void app_wobble_step(app_state_t *state, const app_config_t *cfg,
                      const heading_estimate_t *est, float gyro_x, float gyro_y, float dt);
 
