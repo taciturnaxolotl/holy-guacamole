@@ -33,6 +33,10 @@ practice noise. When its shading stays above zero, check with matches it has nev
 python3 sim3d/learn/train.py test runs/night1 --fights 40
 ```
 
+`--rock 0.01 --flat 2000`, before `train` or `test`, turns on the reaction wheel steering
+from docs/driving.md. Test with the same settings you trained with. `learning` times the
+network alone, to pick `--width`, `--batch` and `--players`.
+
 Start a new folder when the simulator changes. A network trained on old damage or judging
 rules has learned the wrong game.
 

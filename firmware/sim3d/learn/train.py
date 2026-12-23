@@ -52,7 +52,8 @@ def library(build):
     for f in ("env_time", "env_dealt", "env_taken"):
         getattr(lib, f).restype = ctypes.c_double
     lib.env_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
-                             ctypes.c_float, ctypes.c_float] + [np.ctypeslib.ndpointer(np.float32)] * 2
+                             ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float] + [
+                                 np.ctypeslib.ndpointer(np.float32)] * 2
     lib.env_step.argtypes = [np.ctypeslib.ndpointer(np.float32), ctypes.c_int, ctypes.c_float,
                              np.ctypeslib.ndpointer(np.float32), np.ctypeslib.ndpointer(np.float32),
                              ctypes.POINTER(ctypes.c_float)]
@@ -71,10 +72,11 @@ def opponents(lib):
         k += 1
 
 
-def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0):
+def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0, robot=(0.0, -1.0)):
     """One match. act(obs) gives an action. Returns arrays and a summary."""
     obs, priv = np.zeros(lib.env_obs(), np.float32), np.zeros(lib.env_priv(), np.float32)
-    if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, obs, priv):
+    if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, *robot,
+                        obs, priv):
         raise RuntimeError("the simulator did not start")
     O, P, A, R, end = [obs.copy()], [priv.copy()], [], [], 0
     reward = ctypes.c_float()
@@ -109,7 +111,7 @@ def best(w):
     return lambda o: np.tanh(np_actor(w, o)[0])
 
 
-def player(k, build, foes, weights, out, stop):
+def player(k, build, foes, robot, weights, out, stop):
     """Play matches for ever. Early ones are the rules, plain or with slow noise."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     lib, rng = library(build), np.random.default_rng([k, time.time_ns()])
@@ -121,7 +123,7 @@ def player(k, build, foes, weights, out, stop):
             except queue.Empty:
                 break
         foe, seed = int(rng.choice(foes)), int(rng.integers(1, TEST_SEED))
-        luck = {"mu": rng.uniform(0.8, 1.2), "strength": rng.uniform(0.7, 1.4)}
+        luck = {"mu": rng.uniform(0.8, 1.2), "strength": rng.uniform(0.7, 1.4), "robot": robot}
         if w is not None and rng.random() < PAIRS:
             pair = [play(lib, act, foe, seed, **luck) for act in (rules, best(w))]
             if all(i["ok"] for _, i in pair):
@@ -273,7 +275,7 @@ def train(args):
     ctx = mp.get_context("spawn")
     out, stop = ctx.Queue(maxsize=200), ctx.Event()
     inbox = [ctx.Queue() for _ in range(args.players)]
-    crew = [ctx.Process(target=player, args=(k, args.build, foes, inbox[k], out, stop), daemon=True)
+    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat), inbox[k], out, stop), daemon=True)
             for k in range(args.players)]
     for c in crew:
         c.start()
@@ -388,13 +390,13 @@ def keep(folder, save, state, mean, std, updates, seen, hours, n_obs):
 # ---- testing ----
 
 def _one(job):
-    build, path, foe, seed, exact, mu, strength = job
+    build, path, foe, seed, exact, mu, strength, robot = job
     lib = library(build)
     if path is None:
         act = rules
     else:
         act = best(pickle.loads(Path(path).read_bytes()))
-    _, info = play(lib, act, foe, seed, quick=not exact, mu=mu, strength=strength)
+    _, info = play(lib, act, foe, seed, quick=not exact, mu=mu, strength=strength, robot=robot)
     return info
 
 
@@ -406,7 +408,7 @@ def test(args):
     if not Path(path).exists():
         sys.exit(f"no {path}")
     seeds = [TEST_SEED + args.first + i for i in range(args.fights)]
-    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength)
+    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength, (args.rock, args.flat))
             for s in seeds for k in foes.values() for p in (None, path)]
     with mp.get_context("spawn").Pool(args.players) as pool:
         got = pool.map(_one, jobs, chunksize=1)
@@ -451,9 +453,36 @@ def speed(args):
               flush=True)
 
 
+def learning(args):
+    """How fast the network learns, with nothing else running."""
+    import jax
+    lib = library(args.build)
+    n_obs, n_priv, rng = lib.env_obs(), lib.env_priv(), np.random.default_rng(0)
+    memory = Memory(20_000, n_obs, n_priv, 0.99, 3)
+    x = lambda *s: rng.normal(size=s).astype(np.float32)
+    memory.add({"o": x(20_001, n_obs), "p": x(20_001, n_priv), "a": np.tanh(x(20_000, ACTIONS)), "r": x(20_000)})
+    zero, one = np.zeros(n_obs + n_priv, np.float32), np.ones(n_obs + n_priv, np.float32)
+    for width in (128, 256):
+        for batch in (256, 512, 1024, 2048):
+            init, many = learner(n_obs, n_priv, width, 3e-4, 0.01)
+            state, n = init(jax.random.key(0)), 0
+            for k in range(1000):
+                if k == 1:
+                    t0 = time.time()
+                elif k > 1 and time.time() - t0 > 4:
+                    break
+                state, info = many(state, memory.draw(rng, 50, batch, zero, one), jax.random.key(k), 1.0)
+                float(info["q"])
+                n += 50 * (k > 0)
+            rate = n / (time.time() - t0)
+            print(f"width {width}, batch {batch:4d}: {rate:5.0f} updates a second, {rate * batch / 1e3:5.0f}k moments", flush=True)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--build", default="build-sim3d")
+    a.add_argument("--rock", type=float, default=0.0, help="rock_damp: use the same to train and test")
+    a.add_argument("--flat", type=float, default=-1.0, help="steer_flat_rpm: the same")
     sub = a.add_subparsers(dest="do", required=True)
     n = max(1, (os.cpu_count() or 2) - 2)
     t = sub.add_parser("train")
@@ -483,10 +512,11 @@ def main():
     t.add_argument("--players", type=int, default=os.cpu_count())
     t = sub.add_parser("graphs")
     t.add_argument("run")
+    sub.add_parser("learning")
     t = sub.add_parser("speed")
     t.add_argument("--players", type=int, default=n)
     args = a.parse_args()
-    {"train": train, "test": test, "speed": speed,
+    {"train": train, "test": test, "speed": speed, "learning": learning,
      "graphs": lambda a: graphs(Path(a.run))}[args.do](args)
 
 
