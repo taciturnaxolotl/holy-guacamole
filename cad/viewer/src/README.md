@@ -13,4 +13,6 @@
 2. For each shot list: `SHOTS=$PWD/h.json node onshape_shots.mjs $PWD/page_hi.html os` (also `ex.json`, `dw.json`, `sec.json`, `g.json`). Needs Playwright + Chromium.
 3. `python3 mk_exploded.py`, `python3 mk_drawing.py` (callouts and the dimensioned sheet; `annot.py` holds the shared drawing helpers), `python3 wiring.py && node svg2png.mjs $PWD/os/wiring.svg $PWD/os/wiring.png 1810 1090`
 
+The labels use Inter. On a machine without the Linux font packages, point `INTER` at `InterVariable.ttf`.
+
 Renders come out at 2×, trimmed, then halved. The finished set goes in `../../renders/`.

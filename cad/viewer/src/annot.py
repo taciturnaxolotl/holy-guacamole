@@ -7,7 +7,9 @@ FONTB = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
 INK = (34, 36, 40, 255); HALO = (255, 255, 255, 230)
 
 def font(sz, bold=False):
-    import glob
+    import glob, os
+    if os.environ.get('INTER'):      # path to InterVariable.ttf, for machines without the Linux packages
+        f = ImageFont.truetype(os.environ['INTER'], sz); f.set_variation_by_name('SemiBold' if bold else 'Medium'); return f
     for f in ([FONTB] if bold else [FONT]) + glob.glob('/usr/share/fonts/**/Inter*%s*.tt*' % ('SemiBold' if bold else 'Medium'), recursive=True):
         try: return ImageFont.truetype(f, sz)
         except Exception: pass

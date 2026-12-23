@@ -78,7 +78,7 @@ def drawing(out):
     bx0, by0, bx1, by1 = WS-1500, HS-330, WS-60, HS-60
     d.rectangle([bx0, by0, bx1, by1], outline=INK, width=4); d.line([(bx0, by0+120), (bx1, by0+120)], fill=INK, width=3)
     d.text((bx0+40, by0+26), 'HOLY GUACAMOLE  v3.4h', font=ft, fill=INK)
-    d.text((bx0+40, by0+150), '1 lb meltybrain · 447 g CAD (limit 454)', font=fs, fill=INK2)
+    d.text((bx0+40, by0+150), '1 lb meltybrain · 455 g CAD (limit 454)', font=fs, fill=INK2)
     d.text((bx0+40, by0+200), 'mm · third-angle · not to scale on screen', font=fs, fill=INK2)
     bb = sheet.getbbox(); sheet = sheet.crop((0, 0, WS, HS))
     card(sheet).save(out)

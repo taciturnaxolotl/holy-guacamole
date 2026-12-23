@@ -20,8 +20,6 @@ Same frame and bearing. New hub, thinner tread and a new mould (tapered one-piec
 - **Tread:** VytaFlex 40, 2.5 mm thick and 11.4 mm wide, cast over 8 turns of braided line. The dovetails alone let an unbonded 40A tread go at 2000–2500 rpm, and no channel or through-hole tried replaces the line.
 - **Loads:** earlier notes counted only the bot's own spin (~1000 g). The wheel's spin adds ~2600 g outward and a ±1900 g axial load that reverses every wheel turn. See `scripts/wheel_sim/README.md`.
 
-The viewer and renders still show the old hub.
-
 ## What changed in v3.4h
 
 The wheels go from 9 to **12 mm wide** (+33% tread), because narrow cast treads wear out fast on ant and beetle meltys (Discord: 9–10 mm T40s shredded in a fight; ~25 mm cast 40A lasted about 4).
