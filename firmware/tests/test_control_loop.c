@@ -94,6 +94,61 @@ static void test_no_steering_while_the_wheels_run_away(void) {
     ASSERT_TRUE(steers(&cfg, &st));
 }
 
+/* A gyro that reads a steady lean plus one that swings round once a turn, in rad. */
+static void wobble_for(app_state_t *st, const app_config_t *cfg, float steady,
+                       float swing, float secs) {
+    heading_estimate_t est = { .omega = 200.0f };
+    for (int i = 0; i < (int)(secs / CONTROL_DT + 0.5f); i++) {
+        float turned = est.omega * CONTROL_DT * (float)i;
+        app_wobble_step(st, cfg, &est, est.omega * (steady + swing * cosf(turned)),
+                        est.omega * swing * sinf(turned), CONTROL_DT);
+    }
+}
+
+static float spin_throttle(const app_config_t *cfg, const app_state_t *st) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_SPIN, .speed = SPEED_HIGH };
+    heading_estimate_t est = { .omega = 200.0f };
+    return app_control_tick(cfg, &cmd, &est, st, CONTROL_DT).throttle_a;
+}
+
+static void test_calms_a_wobble(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.wobble_max == 0.0f);       /* off until tried on the robot */
+    app_state_t st = {0};
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    float full = spin_throttle(&cfg, &st);
+
+    cfg.wobble_max = 0.03f;
+    wobble_for(&st, &cfg, 0.0f, 0.01f, 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.2f);
+    ASSERT_TRUE(st.wobbling);
+    ASSERT_TRUE(spin_throttle(&cfg, &st) < full);
+    ASSERT_NEAR(spin_throttle(&cfg, &st), 200.0f / cfg.omega_free + cfg.wobble_slip, 1e-4f);
+    wobble_for(&st, &cfg, 0.0f, 0.0f, 0.3f);
+    ASSERT_TRUE(!st.wobbling);
+
+    /* It gives up on one that never settles, and starts afresh after a calm. */
+    wobble_for(&st, &cfg, 0.0f, 0.08f, WOBBLE_MAX_S + 0.5f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.0f, 0.0f, 0.3f);
+    wobble_for(&st, &cfg, 0.0f, 0.08f, 0.2f);
+    ASSERT_TRUE(st.wobbling);
+}
+
+static void test_a_crooked_gyro_is_not_a_wobble(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    cfg.wobble_max = 0.03f;
+    app_state_t st = {0};
+    wobble_for(&st, &cfg, 0.05f, 0.0f, 6.0f);
+    ASSERT_TRUE(!st.wobbling);
+    wobble_for(&st, &cfg, 0.05f, 0.0f, 1.0f);
+    ASSERT_TRUE(st.wobble < 0.005f);
+}
+
 /* How far apart steering pulls the two motors at this spin. */
 static float pull(const app_config_t *cfg, float rpm) {
     app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
@@ -239,6 +294,8 @@ int main(void) {
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
     RUN_TEST(test_no_steering_while_the_wheels_run_away);
     RUN_TEST(test_steers_no_harder_than_the_spin_holds_flat);
+    RUN_TEST(test_calms_a_wobble);
+    RUN_TEST(test_a_crooked_gyro_is_not_a_wobble);
     RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
     RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);
     RUN_TEST(test_the_hold_scales_with_the_speed_switch);

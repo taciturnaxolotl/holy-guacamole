@@ -71,6 +71,7 @@ typedef struct {
     float stick_x, stick_y;  /* right stick, world frame */
     float trim;              /* left stick x */
     bool  attack;
+    bool  brake;         /* motors off, to stop a slide */
 } pilot_out_t;
 
 #define PILOT_PERIOD_S 0.01f

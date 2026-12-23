@@ -445,7 +445,7 @@ function driver(a) {
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, ++seed);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, +$("calm").checked, ++seed);
   read(sim.run(1, 0, 0, 0, 0));
   phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);

@@ -157,7 +157,8 @@ static const float *look(void) {
 }
 
 /* The page has loaded this opponent's model for mj_loadXML() to return. */
-int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold, unsigned seed) {
+int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold,
+                  int calm, unsigned seed) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -169,6 +170,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     c.seed = seed;
     if (!steer_cut) c.steer_slip_max = 0.0;
     if (hold) c.hold_below = 0.45;
+    if (calm) c.wobble_max = 0.03;
     ready = match3d_init(&m, &c, "");
     return ready;
 }

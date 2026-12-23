@@ -34,9 +34,9 @@ window.loadLive = async () => {
   if (block > s.lowest() || block + BLOCK < s.highest()) throw new Error("the two programs overlap in memory");
   const look = ptr => new Float32Array(c.memory.buffer, ptr, FIELDS);
   return {
-    start(foe, kind, robot, tactic, mu, steerCut, hold, seed) {
+    start(foe, kind, robot, tactic, mu, steerCut, hold, calm, seed) {
       xml = FOES[foe];
-      if (!s.start(kind, robot, tactic, mu, steerCut, hold, seed)) throw new Error("the match would not start");
+      if (!s.start(kind, robot, tactic, mu, steerCut, hold, calm, seed)) throw new Error("the match would not start");
     },
     run: (ticks, manual, x, y, trim) => look(s.run(ticks, manual, x, y, trim)),
   };

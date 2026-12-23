@@ -498,10 +498,13 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     m->opt.timestep = TICK_S / substeps;
     app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y };
+    if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->est, trim, (float)TICK_S);
     double wheels = 0.5 * (fabs(d->qvel[w->wheel_v[0]]) + fabs(d->qvel[w->wheel_v[1]]));
     app_wheels_step(&w->state, &w->cfg, &w->est, (float)wheels * RAD_S_TO_RPM, (float)TICK_S);
+    const mjtNum *gyro = d->sensordata + m->sensor_adr[mj_name2id(m, mjOBJ_SENSOR, "gyro")];
+    app_wobble_step(&w->state, &w->cfg, &w->est, (float)gyro[0], (float)gyro[1], (float)TICK_S);
     app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
     app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
 

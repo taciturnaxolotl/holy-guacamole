@@ -194,7 +194,7 @@ pilot_out_t pilot_step(pilot_t *p, const sight_t *now, float half) {
 
     if (t->path == PATH_FIGHTER) {
         brain_output_t o = ask_brain(p, s, rpm, half);
-        p->out = (pilot_out_t){ o.stick_x, o.stick_y, o.trim, o.attack };
+        p->out = (pilot_out_t){ o.stick_x, o.stick_y, o.trim, o.attack, o.brake };
         return p->out;
     }
 

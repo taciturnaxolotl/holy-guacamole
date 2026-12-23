@@ -84,6 +84,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->battery_limit_a = (float)c->battery_a;
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
     w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
+    w->cfg.wobble_max = (float)c->wobble_max;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = r ? robots[r].full : foes[kind].full;
@@ -416,6 +417,7 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     m->stick_x = in->stick_x;
     m->stick_y = in->stick_y;
     w->motors = !m->end && m->dead != 1;
+    w->brake = in->brake;
     world3d_tick(w, in->stick_x, in->stick_y, in->trim);
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));

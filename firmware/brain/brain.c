@@ -30,7 +30,7 @@ const brain_tuning_t brain_tuning_default = {
     .cross_stick = 0.94f, .strike_range = 0.46f, .strike_stick = 0.37f,
     .open_angle = 2.23f, .step_range = 0.64f, .step_stick = 0.72f, .step_in = -0.17f,
     .patience_s = 2.34f, .centre_stick = 0.05f, .circle = 0.72f,
-    .press_stick = 0.4f, .bar_slow_rpm = 2400.0f, .wall_room = 0.6f,
+    .press_stick = 0.4f, .bar_slow_rpm = 2400.0f, .wall_room = 0.6f, .brake_s = 0.5f,
 };
 
 /* In the struct's order. */
@@ -38,7 +38,7 @@ const char *const brain_tuning_names[BRAIN_TUNINGS] = {
     "slow_rpm", "ready_rpm", "finish_rpm", "trade_rpm", "evade_range", "evade_stick",
     "evade_out", "cross_stick", "strike_range", "strike_stick", "open_angle",
     "step_range", "step_stick", "step_in", "patience_s", "centre_stick", "circle",
-    "press_stick", "bar_slow_rpm", "wall_room"
+    "press_stick", "bar_slow_rpm", "wall_room", "brake_s"
 };
 
 void brain_config_default(brain_config_t *c) {
@@ -135,6 +135,56 @@ static void look(brain_t *b, const brain_input_t *in) {
     }
     if (me.valid) track(&b->me, &me, tm);
     if (foe.valid) track(&b->foe, &foe, tf);
+}
+
+/* ---- sliding and bouncing ---- */
+
+/* A spinning ring climbs any wall it touches, so how it leaves depends on its
+ * spin and hardly at all on how hard it arrived. Fitted to simulated matches. */
+#define SLIDE_DRAG 3.3f        /* m/s^2, tyres dragging sideways */
+#define BOUNCE_OUT 0.0021f     /* m/s off the wall per rpm */
+#define BOUNCE_ALONG 0.0009f   /* m/s along it per rpm, against the spin */
+#define BOUNCE_KEEPS 0.6f      /* of the speed along the wall */
+#define ROBOT_R 0.09f
+
+typedef struct { float x, y, vx, vy; } motion_t;
+
+/* Where a sliding robot is after `dt`. rpm 0 is one that isn't spinning, which
+ * a wall just stops. */
+static motion_t slide(const brain_track_t *t, float dt, float half, float rpm) {
+    motion_t m = { t->x, t->y, t->vx, t->vy };
+    const float step = 0.01f, edge = half - ROBOT_R;
+    for (; dt > 0.0f; dt -= step) {
+        float h = dt < step ? dt : step, v = hypotf(m.vx, m.vy);
+        float keep = v > SLIDE_DRAG * h ? 1.0f - SLIDE_DRAG * h / v : 0.0f;
+        m.vx *= keep;
+        m.vy *= keep;
+        m.x += m.vx * h;
+        m.y += m.vy * h;
+        if (fabsf(m.x) > edge && m.x * m.vx > 0.0f) {
+            float s = m.x > 0.0f ? 1.0f : -1.0f;
+            m.x = s * edge;
+            m.vx = -s * BOUNCE_OUT * rpm;
+            m.vy = BOUNCE_KEEPS * m.vy - s * BOUNCE_ALONG * rpm;
+            rpm *= 0.5f;
+        }
+        if (fabsf(m.y) > edge && m.y * m.vy > 0.0f) {
+            float s = m.y > 0.0f ? 1.0f : -1.0f;
+            m.y = s * edge;
+            m.vy = -s * BOUNCE_OUT * rpm;
+            m.vx = BOUNCE_KEEPS * m.vx + s * BOUNCE_ALONG * rpm;
+            rpm *= 0.5f;
+        }
+    }
+    return m;
+}
+
+/* Slower than this is driving, not sliding. */
+#define BRAKE_SPEED 1.0f       /* m/s */
+
+static bool soon(float pos, float vel, float edge, float time) {
+    float room = edge - (vel > 0.0f ? pos : -pos);
+    return fabsf(vel) > BRAKE_SPEED && room > 0.0f && room < fabsf(vel) * time;
 }
 
 /* ---- what to do ---- */
@@ -275,10 +325,13 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
 
     /* Where both will be when the stick acts. */
     float am = me_age + b->cfg.response_s, af = foe_age + b->cfg.response_s;
-    view_t v = { .vx = b->me.vx, .vy = b->me.vy, .rpm = b->spin * RPM };
-    v.x = b->me.x + b->me.vx * am;
-    v.y = b->me.y + b->me.vy * am;
-    float dx = b->foe.x + b->foe.vx * af - v.x, dy = b->foe.y + b->foe.vy * af - v.y;
+    view_t v = { .rpm = b->spin * RPM };
+    motion_t me = slide(&b->me, am, b->cfg.half, v.rpm);
+    /* Theirs is driven, not sliding: only the walls change it. */
+    float edge = b->cfg.half - ROBOT_R;
+    v.x = me.x; v.y = me.y; v.vx = me.vx; v.vy = me.vy;
+    float dx = clampf(b->foe.x + b->foe.vx * af, -edge, edge) - v.x;
+    float dy = clampf(b->foe.y + b->foe.vy * af, -edge, edge) - v.y;
     v.dist = hypotf(dx, dy);
     if (v.dist < 1e-3f) v.dist = 1e-3f;
     v.dx = dx / v.dist;
@@ -314,5 +367,7 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
     brain_vec_t stick = steer(b, &v, choose(b, &v, dt));
     out.stick_x = stick.x;
     out.stick_y = stick.y;
+    out.brake = soon(me.x, me.vx, edge, b->tune.brake_s) ||
+                soon(me.y, me.vy, edge, b->tune.brake_s);
     return out;
 }

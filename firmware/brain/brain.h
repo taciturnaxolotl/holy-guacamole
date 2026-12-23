@@ -44,6 +44,7 @@ typedef struct {
     float press_stick;   /* the whole way in against a bar */
     float bar_slow_rpm;  /* slow_rpm against a bar; 0 = always press */
     float wall_room;     /* m: ease off towards a wall from this far out */
+    float brake_s;       /* brake if sliding into a wall this soon; 0 = never */
 } brain_tuning_t;
 #define BRAIN_TUNINGS ((int)(sizeof(brain_tuning_t) / sizeof(float)))
 extern const brain_tuning_t brain_tuning_default;
@@ -85,6 +86,9 @@ typedef struct {
     float stick_x, stick_y;
     float trim;          /* rotates the heading; 0 without an LED sighting */
     bool  attack;
+    /* Motors off for a moment. Tyres that are spinning the robot up can't also
+     * stop a slide: coasting, it stops in half the distance. */
+    bool  brake;
 } brain_output_t;
 
 typedef enum { MOVE_NONE = 0, MOVE_RECOVER, MOVE_STRIKE, MOVE_SLIP, MOVE_WAIT,

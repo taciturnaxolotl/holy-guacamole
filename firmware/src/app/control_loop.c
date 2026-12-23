@@ -25,13 +25,13 @@ static float drive_lead(const app_config_t *cfg, float omega, float dt) {
 
 /* Grip control: hold back the spin throttle, and the drift authority on top
  * of it, while the robot is much slower than the throttle asks for. */
-static void grip_limit(const app_config_t *cfg, float omega, float *base,
-                       float *authority) {
-    if (cfg->slip_margin <= 0.0f) return;
-    float most = fabsf(omega) / cfg->omega_free + cfg->slip_margin;
+static void grip_limit(const app_config_t *cfg, float margin, float omega,
+                       float *base, float *authority) {
+    if (margin <= 0.0f) return;
+    float most = fabsf(omega) / cfg->omega_free + margin;
     if (*base <= most) return;
     float cap = cfg->max_authority - GRIP_AUTHORITY_SLOPE * (*base - most);
-    if (cap < cfg->slip_margin) cap = cfg->slip_margin;
+    if (cap < margin) cap = margin;
     if (*authority > cap) *authority = cap;
     *base = most;
 }
@@ -69,6 +69,31 @@ void app_wheels_step(app_state_t *state, const app_config_t *cfg,
         state->no_steer_s = WHEELS_HOLD_S;
     } else if (state->no_steer_s > 0.0f) {
         state->no_steer_s -= dt;
+    }
+}
+
+void app_wobble_step(app_state_t *state, const app_config_t *cfg,
+                     const heading_estimate_t *est, float gyro_x, float gyro_y, float dt) {
+    if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
+
+    float swing = 0.0f;
+    if (fabsf(est->omega) > WOBBLE_MIN_OMEGA) {
+        float x = gyro_x / est->omega, y = gyro_y / est->omega;
+        swing = hypotf(x - state->lean_x, y - state->lean_y);
+        float k = dt / (WOBBLE_STEADY_S + dt);
+        state->lean_x += (x - state->lean_x) * k;
+        state->lean_y += (y - state->lean_y) * k;
+    }
+    state->wobble += (swing - state->wobble) * dt / (WOBBLE_SMOOTH_S + dt);
+
+    if (cfg->wobble_max <= 0.0f || state->wobble < WOBBLE_CALM * cfg->wobble_max) {
+        state->wobbling = false;
+        state->wobbled_s = 0.0f;
+    } else if (state->wobbling) {
+        state->wobbled_s += dt;
+        if (state->wobbled_s >= WOBBLE_MAX_S) state->wobbling = false;
+    } else if (state->wobble > cfg->wobble_max && state->wobbled_s < WOBBLE_MAX_S) {
+        state->wobbling = true;
     }
 }
 
@@ -155,8 +180,10 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
     float authority, phi;
     drift_from_stick(cmd->stick_x, mirror * cmd->stick_y, cfg->max_authority,
                      &authority, &phi);
-    if (state->no_steer_s > 0.0f || state->holding) authority = 0.0f;
-    grip_limit(cfg, est->omega, &base, &authority);
+    if (state->no_steer_s > 0.0f || state->holding || state->wobbling) authority = 0.0f;
+    float margin = cfg->slip_margin;
+    if (state->wobbling && (margin <= 0.0f || margin > cfg->wobble_slip)) margin = cfg->wobble_slip;
+    grip_limit(cfg, margin, est->omega, &base, &authority);
     flat_limit(cfg, est->omega, &authority);
 
     /* Spin-only mode: equal throttle, no drift. */
@@ -186,6 +213,8 @@ void app_config_default(app_config_t *cfg) {
     cfg->steer_slip_max = 0.0f;
     cfg->steer_flat_rpm = 0.0f;
     cfg->wheel_per_body = 2.74f;
+    cfg->wobble_max = 0.0f;
+    cfg->wobble_slip = 0.10f;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;
     cfg->mod_mode = DRIFT_DEFAULT_MODE;

@@ -136,6 +136,11 @@ void match_step(match_t *m, const pilot_out_t *in) {
     cmd.mode = DRIVE_MODE_DRIFT;
     cmd.speed = SPEED_HIGH;     /* as rc_to_command() */
     cmd.attack = in->attack;
+    if (in->brake) {
+        cmd.speed = SPEED_OFF;
+        cmd.attack = false;
+        waiting = true;         /* nor steer */
+    }
     cmd.stick_x = waiting ? 0.0f : in->stick_x;
     cmd.stick_y = waiting ? 0.0f : in->stick_y;
     match_step_command(m, &cmd, in->trim);

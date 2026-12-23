@@ -398,6 +398,8 @@ chain.
   firmware's defaults. It reads both motors' telemetry in `app_wheels_step()`.
 - **Steering hold** (`hold_below`) keeps the stick off until the robot has spun
   back up. Off everywhere by default; `hold=0.45` turns it on in `fights3d`.
+- **Wobble calming** (`wobble_max`) reads the gyro's x and y in
+  `app_wobble_step()`. Off everywhere by default; `wobble=0.03` turns it on.
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

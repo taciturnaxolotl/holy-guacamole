@@ -41,6 +41,7 @@ typedef struct {
     heading_estimate_t est;
     bool power;            /* false = every motor off */
     bool motors;           /* false = only ours off */
+    bool brake;            /* throttle down for now: see brain.h */
     bool never_flips;      /* steer as if always upright, as the firmware once did */
 
     float duty[2], amps[2], ceil[2], volts;

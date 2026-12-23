@@ -33,11 +33,11 @@ static const opponent_kind_t pool[] = {
 
 static const float lowest[BRAIN_TUNINGS] = {
     800, 1500, 500, 1800, .3f, 0, -.5f, .3f, .2f, .1f, .6f, .3f, .2f, -.5f, 0, 0, 0, .2f,
-    0, .1f
+    0, .1f, 0
 };
 static const float highest[BRAIN_TUNINGS] = {
     2600, 3500, 2500, 4200, 1.2f, 1, 1.5f, 1, 1, 1, 2.6f, 1.3f, 1, .8f, 6, 1, 1, 1,
-    2600, .7f
+    2600, .7f, .8f
 };
 
 static match_t m;

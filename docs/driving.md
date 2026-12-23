@@ -563,6 +563,48 @@ Check the ESC's own limit before anything else.
 **Square-wave steering pushed 90 degrees off** (`DRIFT_MOD_SQUARE`, not the default). It
 is fixed. Full stick now gives 0.81 m/s at 3,220 rpm, against 0.70 at 3,410 for the default.
 
+### Ricochets, and circling after a hit
+
+54 matches with every wall touch logged:
+
+- Guac touches a wall about 32 times a match, which costs it 360 J, more than
+  twice what it deals. Over half of the touches come straight after a hit and a
+  third after another wall, so 85% are not the driver's doing.
+- A touch costs about half the spin, however gentle it is. The ring climbs the
+  wall and throws guac off at about 2 m/s per 1,000 rpm, some 25° against the
+  spin from straight out.
+- Steering does almost nothing to a slide. Cutting the motors does: from 3 m/s
+  guac stops in 0.55 m, against more than 1 m while it spins up, because tyres
+  busy with one can't do the other.
+
+The all-in-one driver now uses both. `slide()` in `brain.c` predicts its own slides
+and bounces, which cuts the error 0.22 s ahead from 28 to 9 cm. It asks for the
+motors off (`brake`) when it would slide into a wall within `brake_s`.
+
+| 360 matches, four batches | Wins | Lost to walls |
+|---|---|---|
+| Braking | 237 | 305 J |
+| No braking | 219 | 367 J |
+
+It was ahead in every batch, but the last and largest was only 98 to 93 of 144, so
+the gain is small. The first two batches used exact positions, the other two the
+driver's own late view. The prediction alone won no more, and letting the bounce
+happen when it pointed at the opponent was worse: 37 of 72 against 47.
+
+**Circling after a hit is a wobble, not a lost heading.** Guac tips a few degrees
+onto its rim and runs round a circle about 5 cm wide, twice a second, like a
+dropped coin. The motors feed it: a 1.4° wobble grows to 8° while spinning up and
+dies away with the motors off. It is there about 40% of the match. How long it
+lasts depends on the tread's stiffness and damping, which are guesses, and half
+the stiffness stopped it in one test. So film the first hits to see if it is real.
+
+`wobble_max` in `app_config_t` feels it with the gyro's x and y and, until it
+settles, stops steering and holds the wheelspin to `wobble_slip`. At 0.03 it held
+that 8° to about 1° without slowing the spin-up. In matches it cut the wobbling
+from 42% to 32% of the time, but won 62 of 108 against 68, as guac can't get away
+while it calms down. It is off in the firmware, and a switch on the match page.
+Weaker versions that kept steering did not calm it.
+
 ### Would a small neural network drive better?
 
 No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
