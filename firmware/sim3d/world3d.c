@@ -54,6 +54,7 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
 #define CUT_WIDE 88           /* cubes across a robot */
 #define CUT_HIGH 28           /* and up it */
 #define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
+#define MAX_JOINTS 32
 #define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
@@ -160,8 +161,8 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
         w->foe_reach = hypot(at[0], at[1]) + m->geom_size[3 * sweep];
     }
     m->opt.enableflags |= mjENBL_ENERGY;
-    if (m->ngeom > MAX_GEOMS) {
-        fprintf(stderr, "more than %d shapes\n", MAX_GEOMS);
+    if (m->ngeom > MAX_GEOMS || m->nv > MAX_JOINTS) {
+        fprintf(stderr, "more than %d shapes or %d joints\n", MAX_GEOMS, MAX_JOINTS);
         world3d_free(w);
         return false;
     }
@@ -603,6 +604,8 @@ static bool in_nylon(const world3d_t *w, int whose, const mjtNum *p) {
 static void slice(world3d_t *w) {
     const mjModel *m = w->m;
     mjData *d = w->d;
+    mjtNum speeds[MAX_JOINTS];                             /* once the teeth so far have cut */
+    mju_copy(speeds, d->qvel, m->nv);
     for (int whose = 0; whose < 2; whose++) {              /* whose teeth */
         int other = whose ? w->melty_body : w->foe_body;
         for (int i = 0; i < w->teeth[whose]; i++) {
@@ -613,7 +616,7 @@ static void slice(world3d_t *w) {
             if (mju_norm3(gap) > m->geom_rbound[g] + 0.12) continue;
             mj_objectVelocity(m, d, mjOBJ_XBODY, body, v, 0);
             mj_objectVelocity(m, d, mjOBJ_XBODY, other, u, 0);
-            double weight = 0.0, work = 0.0;
+            double weight = 0.0;
             for (int axis = 0; axis < 3; axis++) {
                 int a = (axis + 1) % 3, b = (axis + 2) % 3;
                 int na = (int)ceil(2.0 * half[a] / CUT_CELL_M), nb = (int)ceil(2.0 * half[b] / CUT_CELL_M);
@@ -654,14 +657,26 @@ static void slice(world3d_t *w) {
                         where[k] += push * p[k];
                     }
                     weight += push;
-                    work += push * speed * m->opt.timestep;
                 }
             }
             if (weight <= 0.0) continue;
             for (int k = 0; k < 3; k++) where[k] /= weight;
-            mj_applyFT(m, d, total, NULL, where, body, d->qfrc_applied);
+            /* What this push does to every joint, and so how much it slows the cut. */
+            mjtNum joints[MAX_JOINTS], change[MAX_JOINTS];
+            mju_zero(joints, m->nv);
+            mj_applyFT(m, d, total, NULL, where, body, joints);
             mju_scl3(total, total, -1.0);
-            mj_applyFT(m, d, total, NULL, where, other, d->qfrc_applied);
+            mj_applyFT(m, d, total, NULL, where, other, joints);
+            mj_solveM(m, d, change, joints, 1);
+            double dt = m->opt.timestep;
+            double power = -mju_dot(joints, speeds, m->nv), slows = mju_dot(joints, change, m->nv);
+            if (power <= 0.0 || slows <= 0.0) continue;
+            /* It can stop a tooth within a step but never throw it back, or a blade deep
+             * in the nylon would shake itself faster and faster. */
+            double part = fmin(1.0, power / (slows * dt));
+            mju_addToScl(d->qfrc_applied, joints, part, m->nv);
+            mju_addToScl(speeds, change, part * dt, m->nv);
+            double work = part * dt * (power - 0.5 * part * dt * slows);
             tally(w, where, work, whose ? 1.0 : 0.0);
             w->cut[!whose] += work;
         }

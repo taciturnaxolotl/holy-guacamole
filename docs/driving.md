@@ -340,6 +340,10 @@ an opponent's 600 J. That is a guess that a robot can lose a twentieth of its ny
 5 mm³ per joule of the detailed simulation, and it decides the horizontal spinners: at
 270 J the Viper bar won 16 of 16, at 1,300 J it won 10.
 
+A push can stop a tooth within one step of the sim but not throw it back, and the energy
+counted is exactly what the robots lose; `run3d check` tests that. Before this, deep cuts
+counted for up to 1.6 times what the blade gave up, most of all at coarse time steps.
+
 Our frame's top and bottom edges are domed as in the CAD. That alone changed nothing.
 
 *Electronics are shaken to death.* Each robot's boards are weights on springs that
@@ -386,8 +390,11 @@ models; the seeds, judging and driver settings differ. New matches, seeds 9000 t
 | Helix | 6 | 10 | 91 s | electronics 5, frame 3 |
 | All | 105 of 144 | 92 (64%) | 92 s | |
 
-Sixteen matches a row is too few to compare opponents or settings. The made-up wedge and
-rammer and DDT were not rerun.
+Sixteen matches a row is too few to compare opponents or settings. The other three, on
+the same seeds but where tap-outs and counts end a match for good: rammer 16 of 16, DDT 0,
+made-up wedge 0. DDT's blade passes under our frame and into the wheels, so motors and
+electronics go first. In one match a single contact with it did 390 J, more than the
+139 J its blade stores, so its results are the least certain.
 
 About 40% of the wear on our electronics came from walls, floor and roof, which used to
 do none.
