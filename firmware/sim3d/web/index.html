@@ -56,11 +56,12 @@ button:hover{background:#000b}
 /* menu and result */
 .sheet{position:fixed;left:max(4vw,16px);bottom:max(4vh,16px);width:min(470px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto}
 #menu h1{font-size:clamp(46px,8vmin,84px);text-shadow:0 2px 24px #0009;margin-bottom:16px}
-.foes{display:grid;gap:3px;margin-bottom:14px}
+.foes{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:14px}
+.foes h2{grid-column:1/-1;font-size:20px;text-shadow:0 1px 6px #000b}.foes h2+button~h2{margin-top:8px}
 .foes button{display:flex;align-items:center;gap:12px;font-size:23px;text-align:left;padding:0 14px 0 0;overflow:hidden;background:#120d09cc}
 .foes button::before{content:"";align-self:stretch;width:10px;background:var(--c)}
 .foes button[aria-pressed=true]{background:var(--c);color:var(--k)}
-.foes em{margin-left:auto;font:500 16px Barlow,sans-serif}
+.foes em{margin-left:auto;font:500 15px Barlow,sans-serif;white-space:nowrap}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .pick{display:flex;background:#120d09cc;border-radius:4px;overflow:hidden}
 .pick button{background:none;border-radius:0;min-height:60px}
@@ -95,6 +96,10 @@ kbd{font:600 14px Barlow,sans-serif;background:#1d150d1a;border-radius:3px;paddi
   #foot{gap:8px}#spin .big{font-size:32px}#spin span{font-size:14px}#tools{flex-wrap:nowrap;gap:6px}#tools button{padding:0 10px;font-size:16px;white-space:nowrap}
   #result{padding:18px}table{font-size:15px}
   .foes button{min-height:42px;font-size:21px}.go,.pick button{min-height:54px}.go{font-size:26px;padding:0 24px}
+}
+@media(max-height:480px){
+  #menu{width:min(680px,calc(100% - 32px))}#menu h1{font-size:36px;margin-bottom:6px}
+  .foes{grid-template-columns:repeat(4,1fr)}.foes button{min-height:42px;font-size:19px;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){#call.pop{animation:none}}
 </style>

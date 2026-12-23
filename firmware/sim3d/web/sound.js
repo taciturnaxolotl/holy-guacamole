@@ -160,7 +160,7 @@ function makeSound() {
       }
       to(us.pass.frequency, 2 * turn); to(us.wind.frequency, 300 + 900 * k); to(us.windLevel.gain, .5 * k ** 2.5 * duck);
       to(us.lap.frequency, Math.max(.5, turn * 2.74)); to(us.rollLevel.gain, .35 * Math.min(1, k * 1.6) * (1 - up) * duck);
-      const spin = s.spin / 6.283 * s.slow, w = clamp(s.spin / ({ vertical: 1257, drum: 1676, bar: 838 }[s.kind] || 1000), 0, 1.1), heavy = s.kind === "bar" ? 1.5 : 1;
+      const spin = s.spin / 6.283 * s.slow, w = clamp(s.spin / s.full, 0, 1.1), heavy = s.kind === "bar" ? 1.5 : 1;
       to(them.motor.osc.frequency, Math.max(8, spin * 7)); to(them.motor.level.gain, .09 * w ** .7 * duck); to(them.motor.rushLevel.gain, .5 * w * w);
       to(them.pass.frequency, 2 * spin); to(them.wind.frequency, (500 + 1100 * w) / heavy); to(them.windLevel.gain, .3 * heavy * w ** 2.5 * duck);
       const v = Math.min(3, s.foe); to(them.drive.frequency, (160 + 420 * v) * s.slow); to(them.driveLevel.gain, v > .05 ? .03 + .035 * v : 0, .05);

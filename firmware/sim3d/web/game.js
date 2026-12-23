@@ -7,10 +7,16 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
   "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
+// `weapon` is what it swings and `full` how fast, rad/s. The first four exist: see docs/opponents.md.
+const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
 const FOES = [
-  { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true },
-  { id: "drum", kind: 6, name: "Drum", c: "#2f6fc4", dark: true },
-  { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a" },
+  { id: "viper_wedge", kind: 4, robot: 1, name: "Viper wedge", c: "#3f9d6b", dark: true, wheel: VIPER },
+  { id: "viper_bar", kind: 5, robot: 2, name: "Viper bar", c: "#7a4fc0", dark: true, weapon: "bar", full: 1152, wheel: VIPER },
+  { id: "viper_drum", kind: 6, robot: 3, name: "Viper drum", c: "#1f8fa8", dark: true, weapon: "drum", full: 1089, wheel: VIPER },
+  { id: "ddt", kind: 5, robot: 4, name: "DDT", c: "#e8762c", weapon: "bar", full: 1152, wheel: { r: .025, wide: .016, track: .056, z: .0252 } },
+  { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true, weapon: "vertical", full: 1257 },
+  { id: "drum", kind: 6, name: "Drum", c: "#2f6fc4", dark: true, weapon: "drum", full: 1676 },
+  { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a", weapon: "bar", full: 838 },
   { id: "wedge", kind: 4, name: "Wedge", c: "#e58ab0" },
   { id: "rammer", kind: 0, name: "Rammer", c: "#d9d3c4" },
 ];
@@ -195,7 +201,7 @@ const push = add(scene, plate([[0, .032], [-.022, 0], [0, .009], [.022, 0]], .00
 push.castShadow = false;
 
 const steel = paint("#d5d9dc", .28, .9), black = paint("#1d1e20", .7), rubber = paint("#26231f", .95);
-const foe = new THREE.Group(), weapon = new THREE.Group(), sweep = new THREE.Group(); scene.add(foe);
+const foe = new THREE.Group(), mount = new THREE.Group(), weapon = new THREE.Group(), sweep = new THREE.Group(); scene.add(foe);
 let wheels = [], flat = false, foeInfo = FOES[0];
 const bolts = (g, at, z, axis = "z") => { for (const [x, y] of at) add(g, cyl(.0024, .002, axis, .0024, 12), steel, x, y, z); };
 const both = f => { f(1); f(-1); };
@@ -204,7 +210,44 @@ const disc = (core, r, h, axis) => {
   add(sweep, cyl(core, h, axis), steel);
   add(sweep, cyl(r, h * .8, axis), new THREE.MeshStandardMaterial({ color: "#dfe3e6", transparent: true, opacity: .38, roughness: .45, metalness: .5, depthWrite: false })).castShadow = false;
 };
+// The Viper kit under its three fronts, nose down on its wedge.
+const viper = (g, c, fronts) => {
+  const b = new THREE.Group(); b.position.set(-.0178, 0, -.0017); b.rotation.y = .089; g.add(b);
+  add(b, plate([[-.052, -.052], [-.046, -.058], [.046, -.058], [.052, -.052], [.052, .052], [.046, .058], [-.046, .058], [-.052, .052]], .029), c);
+  add(b, plate([[-.045, -.05], [.045, -.05], [.045, .05], [-.045, .05]], .003), black, 0, 0, .0145);
+  bolts(b, [[-.04, -.044], [-.04, .044], [.04, -.044], [.04, .044]], .0165);
+  for (const [y, half] of fronts) {
+    const s = add(g, plate([[-.0232, -half], [.0232, -half], [.0232, half], [-.0232, half]], .003, .0006), c, .0513, y, -.0092); s.rotation.y = .9;
+    both(k => bolts(s, [[-.016, half * .7 * k]], .002));
+  }
+  return -.045;
+};
+// A bar on its hub, r long each way.
+const blade = (w, r, half, thick) => {
+  add(w, plate([[-r, -half * .8], [-r * .8, -half], [r * .6, -half * .8], [r, -half * .9], [r, half * .8], [r * .8, half], [-r * .6, half * .8], [-r, half * .9]], thick, .0005), steel);
+  add(w, cyl(.012, thick + .0016, "z"), black); disc(.012, r, thick, "z");
+};
 const DRESS = {      // to the sizes in ../foes/*.xml
+  viper_wedge: (g, w, c) => viper(g, c, [[0, .083]]),
+  viper_bar(g, w, c) {
+    mount.position.set(.0242, 0, .0161); mount.rotation.y = .151;
+    blade(w, .0698, .0142, .003);
+    return viper(g, c, [[0, .083]]);
+  },
+  viper_drum(g, w, c) {
+    mount.position.set(.06, 0, .004);
+    add(w, cyl(.024, .017, "y"), black); both(s => add(w, box(.012, .0165, .006), steel, .0245 * s, 0, 0));
+    disc(.024, .0307, .0165, "y");
+    both(s => add(g, box(.03, .006, .024), c, .05, .018 * s, 0));
+    return viper(g, c, [[.052, .0305], [-.052, .0305]]);
+  },
+  ddt(g, w, c) {
+    add(g, plate([[-.065, -.04], [-.06, -.045], [-.002, -.045], [.005, -.03], [.005, .03], [-.002, .045], [-.06, .045], [-.065, .04]], .028), c);
+    add(g, plate([[-.01, -.02], [.04, -.014], [.053, -.006], [.053, .006], [.04, .014], [-.01, .02]], .024), c, 0, 0, .002);
+    add(g, plate([[-.058, -.037], [-.004, -.037], [-.004, .037], [-.058, .037]], .003), black, 0, 0, .0145);
+    bolts(g, [[-.052, -.031], [-.052, .031], [-.01, -.031], [-.01, .031]], .0165); add(g, cyl(.006, .003, "z"), steel, .04, 0, .0145);
+    mount.position.set(.04, 0, -.0155); blade(w, .0762, .0138, .0032); return -.045;
+  },
   vertical(g, w, c) {
     add(g, plate([[-.055, -.05], [.03, -.05], [.035, -.045], [.035, .045], [.03, .05], [-.055, .05]], .026), c, 0, 0, .001);
     add(g, plate([[-.05, -.04], [.012, -.04], [.012, .04], [-.05, .04]], .008), black, 0, 0, .017);
@@ -251,17 +294,19 @@ const DRESS = {      // to the sizes in ../foes/*.xml
 };
 function dress(info) {
   foeInfo = info;
-  foe.clear(); weapon.clear(); sweep.clear(); wheels = [];
+  foe.clear(); mount.clear(); weapon.clear(); sweep.clear(); wheels = [];
+  mount.position.set(0, 0, 0); mount.rotation.set(0, 0, 0);
   weapon.position.set(0, 0, 0); weapon.rotation.set(0, 0, 0);
-  const x = DRESS[info.id](foe, weapon, paint(info.c, .5)); flat = info.id === "bar";
-  sweep.position.copy(weapon.position); foe.add(weapon, sweep);
+  const x = DRESS[info.id](foe, weapon, paint(info.c, .5)); flat = info.weapon === "bar";
+  sweep.position.copy(weapon.position); mount.add(weapon, sweep); foe.add(mount);
+  const { r, wide, track } = info.wheel || { r: .02, wide: .015, track: .062 };
   both(s => {
-    const w = new THREE.Group(); w.position.set(x, .062 * s, 0); foe.add(w); wheels.push(w);
-    add(w, cyl(.02, .015, "y"), rubber); add(w, cyl(.012, .0156, "y"), paint("#d8d2c2", .6));
-    for (let i = 0; i < 3; i++) add(w, box(.018, .016, .003), black).rotation.y = i * Math.PI / 3;
+    const w = new THREE.Group(); w.position.set(x, track * s, 0); foe.add(w); wheels.push(w);
+    add(w, cyl(r, wide, "y"), rubber); add(w, cyl(.6 * r, wide + .0006, "y"), paint("#d8d2c2", .6));
+    for (let i = 0; i < 3; i++) add(w, box(.9 * r, wide + .001, .003), black).rotation.y = i * Math.PI / 3;
   });
   const css = document.documentElement.style; css.setProperty("--them", info.c);
-  trailThem.m.color.set(info.c).multiplyScalar(.6); $("foename").textContent = info.name; $("foeside").classList.toggle("light", !!info.dark); $("blade").hidden = !["vertical", "drum", "bar"].includes(info.id);
+  trailThem.m.color.set(info.c).multiplyScalar(.6); $("foename").textContent = info.name; $("foeside").classList.toggle("light", !!info.dark); $("blade").hidden = !info.weapon;
 }
 
 /* ---------------------------------------------------------------- effects */
@@ -388,9 +433,9 @@ function tally(id, won) {
   return book[id];
 }
 function menu() {
-  phase = "menu"; since = 0; s = { ...START, z: .0205, fz: .0201 }; call("");
+  phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
-  $("foes").innerHTML = FOES.map(f => { const r = tally(f.id); return `<button type="button" data-v="${f.id}" style="--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}" aria-pressed="${f === foeInfo}">${f.name}${r ? `<em>${r[0]} won, ${r[1]} lost</em>` : ""}</button>`; }).join("");
+  $("foes").innerHTML = FOES.map((f, i) => { const r = tally(f.id); const head = i === 0 ? "<h2>Real robots</h2>" : i === 4 ? "<h2>Made up</h2>" : ""; return `${head}<button type="button" data-v="${f.id}" style="--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}" aria-pressed="${f === foeInfo}">${f.name}${r ? `<em>${r[0]} won, ${r[1]} lost</em>` : ""}</button>`; }).join("");
   driver(auto);
 }
 function driver(a) {
@@ -400,7 +445,7 @@ function driver(a) {
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, ++seed);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +$("mu").value, +$("cut").checked, +$("hold").checked, ++seed);
   read(sim.run(1, 0, 0, 0, 0));
   phase = "count"; since = 0; film = []; best = { rpm: 0 }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
@@ -627,7 +672,7 @@ function frame(now) {
   let p = s, slow = 1;
   if (!paused) since += dt;
   if (phase === "menu") {
-    p = { ...START, x: -.11, z: .0205, qw: Math.cos(since * .15), qz: Math.sin(since * .15), fx: .1, fy: .12, fz: .0201, fqw: Math.cos(-1.05), fqz: Math.sin(-1.05) };
+    p = { ...START, x: -.11, z: .0205, qw: Math.cos(since * .15), qz: Math.sin(since * .15), fx: .1, fy: .12, fz: foeInfo.wheel?.z || .0201, fqw: Math.cos(-1.05), fqz: Math.sin(-1.05) };
   } else if (phase === "count") {
     const n = Math.floor(since / .8);
     if (n < 3) call(String(3 - n), "", 440);
@@ -654,7 +699,7 @@ function frame(now) {
   shoot(dt, p); if (!paused) effects(dt * (phase === "fight" ? slow : 1));
   if (phase === "fight" || phase === "after") { trailUs.step(p.x, p.y, p.z, s.time, .075); trailThem.step(p.fx, p.fy, p.fz, s.time, .055); } else { trailUs.clear(); trailThem.clear(); }
   if (wet && ++inked % 4 === 0) { marks.needsUpdate = true; wet = 0; }
-  sound.run(phase === "fight" || phase === "after" ? { rpm: Math.abs(s.rpm), spin: Math.abs(s.spin || 0), foe: foeRate, z: s.z, x: s.x, fx: s.fx, kind: foeInfo.id, slow } : null);
+  sound.run(phase === "fight" || phase === "after" ? { rpm: Math.abs(s.rpm), spin: Math.abs(s.spin || 0), foe: foeRate, z: s.z, x: s.x, fx: s.fx, kind: foeInfo.weapon, full: foeInfo.full || 1000, slow } : null);
 
   if (phase !== "menu") {
     const t = phase === "fight" || phase === "count" ? s.time : endedAt, left = Math.max(0, MATCH_S - t);
@@ -669,7 +714,7 @@ function frame(now) {
 
 /* ---------------------------------------------------------------- controls */
 
-$("foes").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; dress(FOES.find(f => f.id === b.dataset.v)); for (const o of $("foes").children) o.setAttribute("aria-pressed", o === b); });
+$("foes").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; dress(FOES.find(f => f.id === b.dataset.v)); for (const o of $("foes").querySelectorAll("button")) o.setAttribute("aria-pressed", o === b); });
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) driver(b.dataset.v === "auto"); });
 $("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("sound").addEventListener("change", e => sound.on = e.target.checked); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });

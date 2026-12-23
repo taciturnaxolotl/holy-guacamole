@@ -11,6 +11,8 @@ cd firmware
 build-sim3d/fights3d run 8 opponent=viper_bar    # or viper_wedge, viper_drum, ddt
 ```
 
+They are also on the [match page](driving.md), where you can drive against them.
+
 | | Viper wedge | Viper bar | Viper drum | DDT |
 |---|---|---|---|---|
 | Weight | 313 g | 428 g | 446 g | *454 g* |

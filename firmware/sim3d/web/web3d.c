@@ -157,11 +157,12 @@ static const float *look(void) {
 }
 
 /* The page has loaded this opponent's model for mj_loadXML() to return. */
-int EXPORT(start)(int opponent, int tactic, double mu, int steer_cut, int hold, unsigned seed) {
+int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold, unsigned seed) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
     c.opponent = (opponent_kind_t)opponent;
+    c.robot = (robot_t)robot;
     c.tactic = tactic;
     c.tyre_mu = mu;
     c.play_out = true;
