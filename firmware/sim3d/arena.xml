@@ -38,7 +38,12 @@
       <!-- With both wheels this makes 454 g and 1.39e-3 kg m2 about the spin axis. -->
       <inertial pos="0 0 0" mass="0.404" diaginertia="6.4e-4 6.4e-4 1.22e-3"/>
       <!-- The priority lets the teeth grip a wedge, which only the floor finds slippery. -->
-      <geom name="frame" priority="1" conaffinity="3" type="cylinder" size="0.0725 0.0145"/>
+      <!-- The frame's top and bottom edges are domed: steps through the CAD's outline. -->
+      <geom name="frame" priority="1" conaffinity="3" type="cylinder" size="0.0725 0.0095"/>
+      <geom name="frame_1" priority="1" conaffinity="3" type="cylinder" size="0.0712 0.012"/>
+      <geom name="frame_2" priority="1" conaffinity="3" type="cylinder" size="0.0697 0.0133"/>
+      <geom name="frame_3" priority="1" conaffinity="3" type="cylinder" size="0.068 0.0141"/>
+      <geom name="frame_4" priority="1" conaffinity="3" type="cylinder" size="0.066 0.0145"/>
       <geom name="ring" user="1300" priority="1" conaffinity="3" type="cylinder" size="0.078 0.00238"/>
       <geom name="tooth_n" user="1300" priority="1" conaffinity="3" type="box" pos="0  0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>
       <geom name="tooth_s" user="1300" priority="1" conaffinity="3" type="box" pos="0 -0.082 0" size="0.006 0.008 0.00238" friction="0.5 0.002 0.0001"/>

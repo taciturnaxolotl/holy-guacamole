@@ -49,6 +49,7 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
 /* Yield strength, MPa, of shapes whose model gives none. The softer side of a hit
  * crushes further under the same force, so it takes more of the energy. */
 #define NYLON 50.0
+#define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
 static float clampf(float v, float lo, float hi) {
@@ -210,9 +211,11 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
     w->tread_k *= b->tread;
     w->tread_c *= sqrt(b->tread);
     int frame = mj_name2id(m, mjOBJ_GEOM, "frame"), ring = mj_name2id(m, mjOBJ_GEOM, "ring");
-    m->geom_size[3 * frame] *= b->size;
+    for (int k = 0; k < FRAME_STEPS; k++) {
+        m->geom_size[3 * (frame + k)] *= b->size;
+        m->geom_rbound[frame + k] *= b->size;
+    }
     m->geom_size[3 * ring] *= b->size;
-    m->geom_rbound[frame] *= b->size;
     m->geom_rbound[ring] *= b->size;
     static const char *const tooth[] = { "tooth_n", "tooth_s" };
     for (int k = 0; k < 2; k++) {
@@ -513,7 +516,7 @@ static void count_damage(world3d_t *w) {
             in_body(d, k ? w->foe_body : w->melty_body, c->pos, w->hit_at[k]);
         }
 
-        if (c->geom[us] == w->frame_geom) w->hurt_shell += ours * lost;
+        if (c->geom[us] >= w->frame_geom && c->geom[us] < w->frame_geom + FRAME_STEPS) w->hurt_shell += ours * lost;
 
         /* A hit near one end of the axle shakes the motor there, and one on the
          * wheel goes straight into it. */
