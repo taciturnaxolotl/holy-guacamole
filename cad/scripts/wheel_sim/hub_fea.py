@@ -19,9 +19,9 @@ r = np.hypot(X[:, 0], X[:, 1]); th = np.arctan2(X[:, 1], X[:, 0]); z = X[:, 2]
 wb = 4000*math.pi/30; w = wb*57.45/21; Mn = np.zeros(len(X)); np.add.at(Mn, T[:, 4:].ravel(), np.repeat(V*rho/6, 6))
 fix = np.zeros(len(X), bool)
 for k in range(3): a = math.radians(120*k+90); fix |= (np.abs(z) < 1e-6) & (np.hypot(X[:, 0]-6*math.cos(a), X[:, 1]-6*math.sin(a)) < 2.0)
-RH = float(os.environ.get('RH', 18.5)); mt = float(os.environ.get('MT', 4.2e-6))   # hub OD radius, tread mass (old wheel: RH=18 MT=5.2e-6)
+RH = float(os.environ.get('RH', 17.55)); mt = float(os.environ.get('MT', 4.9e-6))   # where the tread pulls: everything outside RH (hoops and flange), tread mass (line-wound wheel: RH=18.5 MT=4.2e-6 GAP=30)
 HOOP = float(os.environ.get('HOOP', 1.))                # share of the tread's outward pull the rim carries (the line takes the rest)
-GAP = float(os.environ.get('GAP', 30.))                  # angle midway between two ribs (old 5-spoke hub: 36)
+GAP = float(os.environ.get('GAP', 15.))                  # angle midway between two posts
 rim = (r > RH-.05) & (z > -1e-6) & (z < 12.001); rt = (RH+21)/2; F = {}
 def dist(mask, vec): f = np.zeros((len(X), 3)); f[mask] = np.asarray(vec)/mask.sum(); return f
 er = np.stack([np.cos(th), np.sin(th), 0*th], 1); ez = np.array([0, 0, 1.])

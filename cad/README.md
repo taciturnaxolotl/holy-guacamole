@@ -3,7 +3,7 @@
 Units are mm. The spin axis is z, and the origin is the centre of the frame's bottom face. +y = N (switch / USB end), −y = S (ESC / receiver end), +x = E motor. The frame, ring and reference parts are all in bot coordinates, so they drop into one assembly without moving anything.
 
 **Status:**
-- **Mass:** about 453 g (limit 454), from `check_v33.py`. Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
+- **Mass:** about 455 g (limit 454): 453 g from `check_v33.py` before the thicker treads of 2026-12-23, which add 2 g. Needs 3.2 g of balance trim at r44 (2026-12-19, after the LED cradle bridges and SE/SW rib trim).
 - **Fit:** every assembly, service and tool sweep passes, with no overlaps.
 - **Printing:** 0 trapped-powder cavities, and both halves are one solid each.
 - **FEA (`fea_v33.py`, 4000 rpm + impacts, allow 30 MPa):** ring-supported worst case FoS 1.03, same as v3.4g (1.00). The bearing end walls peak at 13.9 MPa (FoS 2.2). The bolts-only bound shows one 31.7–36.9 MPa node on the ring lip at the 150° ear; the next node down is 27.7 MPa, matching v3.4g, so it reads as a re-mesh spike, not a change from the wheels.

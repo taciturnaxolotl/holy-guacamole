@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Closed-form checks: loads, MR128, floor scrub, heat, free-ring limit. Bell mass/radius are guesses (motor is 44 g total)."""
 import numpy as np
-RT, RC, HW = .021, .05745, .006; mw, mt, Iw = 9.7e-3, 4.2e-3, 2.56e-6; mb, xb, Ib = 25e-3, .038, 25e-3*.0125**2; N = .454*9.81/2; mu = .9
+RT, RC, HW = .021, .05745, .006; mw, mt, Iw = 11.0e-3, 5.1e-3, 2.86e-6; mb, xb, Ib = 25e-3, .038, 25e-3*.0125**2; N = .454*9.81/2; mu = .9
 print('rpm | axial N | gyro N.m (wheel, +bell) | MR128 radial N | P0 N (rating 274) | scrub W | tread C rise per 2 min (all heat stays)')
 for rpm in (2000, 3000, 4000, 5000):
     w = rpm*np.pi/30; ww = w*RC/RT; Fa = w*w*(mw*RC+mb*xb); Gw, Gt = Iw*w*ww, (Iw+Ib)*w*ww; Fr = Gt/.028
