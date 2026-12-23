@@ -1,6 +1,9 @@
 #include "ekf.h"
 #include "math/angle.h"
 
+/* 5 to 10 ms, depending on the filter rate. */
+#define SIGN_AGAINST_SAMPLES 10
+
 void ekf_init(ekf_t *e, float omega0) {
     mat_zero(&e->x, ST_DIM, 1);
     mat_set(&e->x, ST_OMEGA, 0, omega0);
@@ -27,6 +30,9 @@ void ekf_init(ekf_t *e, float omega0) {
      * rapid heading drift. 1e10 makes the effective sigma huge (~1e5) so the
      * railed reading contributes nothing. */
     e->sat_inflation = 1e10f;
+
+    e->sign_against = 0;
+    e->turned_against = 0.0f;
 }
 
 void ekf_predict(ekf_t *e, float dt) {
@@ -49,8 +55,9 @@ void ekf_predict(ekf_t *e, float dt) {
      * unbounded float32 heading loses precision (tens of degrees of
      * phantom drift over a match). theta is decoupled from the
      * measurement model, so wrapping it is exact and side-effect-free. */
-    float new_theta = wrap_0_2pi(theta + omega * dt + 0.5f * alpha * dt * dt);
-    mat_set(&e->x, ST_THETA, 0, new_theta);
+    float turn = omega * dt + 0.5f * alpha * dt * dt;
+    mat_set(&e->x, ST_THETA, 0, wrap_0_2pi(theta + turn));
+    if (e->sign_against > 0) e->turned_against += turn;
     mat_set(&e->x, ST_OMEGA, 0, omega + alpha * dt);
     /* alpha unchanged */
 
@@ -129,6 +136,29 @@ void ekf_update(ekf_t *e, const mat_t *z) {
         mat_add(&e->P, term1, term2);
     }
     mat_symmetrize(&e->P);
+
+    /* omega^2 r cannot tell which way the robot spins, so a hard hit can push
+     * omega through zero and leave it settled at the right speed with the
+     * wrong sign: heading then runs backwards until the robot slows into the
+     * gyro's range. A railed gyro is no use for speed but its sign is still
+     * right, so take the direction from it, once it has insisted for long
+     * enough not to be a shock or a bad read, and undo the backwards turn. */
+    float omega = mat_get(&e->x, ST_OMEGA, 0);
+    if (!sat[MEAS_A_GYRO] || omega * mat_get(z, MEAS_A_GYRO, 0) >= 0.0f) {
+        e->sign_against = 0;
+        e->turned_against = 0.0f;
+    } else if (++e->sign_against >= SIGN_AGAINST_SAMPLES) {
+        mat_set(&e->x, ST_THETA, 0,
+                wrap_0_2pi(mat_get(&e->x, ST_THETA, 0) - 2.0f * e->turned_against));
+        mat_set(&e->x, ST_OMEGA, 0, -omega);
+        for (int j = 0; j < ST_DIM; j++) {
+            if (j == ST_OMEGA) continue;
+            mat_set(&e->P, j, ST_OMEGA, -mat_get(&e->P, j, ST_OMEGA));
+            mat_set(&e->P, ST_OMEGA, j, -mat_get(&e->P, ST_OMEGA, j));
+        }
+        e->sign_against = 0;
+        e->turned_against = 0.0f;
+    }
 }
 
 void ekf_zupt(ekf_t *e) {
