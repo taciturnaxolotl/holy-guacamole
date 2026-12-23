@@ -260,6 +260,7 @@ void world3d_reset(world3d_t *w) {
     w->power = w->motors = true;
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
     w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
+    w->hit_most[0] = w->hit_most[1] = 0.0;
     w->since_foe = 1.0;
     w->weapon_dead = false;
     w->weapon_left = 1.0;
@@ -505,6 +506,12 @@ static void count_damage(world3d_t *w) {
         w->since_foe = 0.0;
         w->hurt_melty += ours * lost;
         w->hurt_foe += (1.0 - ours) * lost;
+        for (int k = 0; k < 2; k++) {
+            double took = (k ? 1.0 - ours : ours) * lost;
+            if (took <= w->hit_most[k]) continue;
+            w->hit_most[k] = took;
+            in_body(d, k ? w->foe_body : w->melty_body, c->pos, w->hit_at[k]);
+        }
 
         if (c->geom[us] == w->frame_geom) w->hurt_shell += ours * lost;
 

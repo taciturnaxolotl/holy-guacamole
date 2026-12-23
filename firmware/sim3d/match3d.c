@@ -195,14 +195,15 @@ static void drivers(match3d_t *m) {
 
 /* A blow below `shrug` only marks a part: it springs back. Past that the rest
  * of the blow bends or cracks it, and `life` of that breaks it. J. The
- * electronics are not here: world3d.c shakes them to bits. */
+ * electronics are not here: world3d.c shakes them to bits. `life` is set so that as
+ * many matches end early as real ones do: see docs/driving.md. */
 static const struct { double shrug, life; } parts[PART_COUNT] = {
-    [PART_MOTOR_A] = { 4.0, 15.0 },   [PART_MOTOR_B] = { 4.0, 15.0 },
-    [PART_FOE_L] = { 5.0, 25.0 },     [PART_FOE_R] = { 5.0, 25.0 },
-    [PART_WEAPON] = { 10.0, 60.0 },
+    [PART_MOTOR_A] = { 4.0, 45.0 },   [PART_MOTOR_B] = { 4.0, 45.0 },
+    [PART_FOE_L] = { 5.0, 75.0 },     [PART_FOE_R] = { 5.0, 75.0 },
+    [PART_WEAPON] = { 10.0, 180.0 },
     /* Ours counts from the hardened steel ring; see SHELL. A 1 lb opponent is mostly
      * plastic. */
-    [PART_FRAME] = { 12.0, 90.0 },    [PART_FOE_FRAME] = { 8.0, 70.0 },
+    [PART_FRAME] = { 12.0, 270.0 },    [PART_FOE_FRAME] = { 8.0, 210.0 },
 };
 
 /* A joule into our bare nylon counts as this many into the ring, which spreads it
