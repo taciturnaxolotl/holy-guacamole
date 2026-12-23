@@ -64,7 +64,7 @@ bool match3d_won(end_t e) {
 }
 
 void match3d_config_default(match3d_config_t *c) {
-    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0,
+    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0, .foe_ease = 1.0,
                              .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 4000.0,
                              .hold_until = 0.62, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
@@ -98,7 +98,12 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.rock_damp = (float)c->rock_damp;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
-    w->weapon_full = r ? robots[r].full : foes[kind].full;
+    w->weapon_full = c->foe_ease * (r ? robots[r].full : foes[kind].full);
+    for (int k = 0; k < 2; k++) {
+        mjtNum *push = w->m->actuator_forcerange + 2 * w->foe_wheel_u[k];
+        push[0] *= c->foe_ease;
+        push[1] *= c->foe_ease;
+    }
     w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
     w->weapon_brake = w->weapon_torque;      /* the same motor stops it */
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
@@ -233,7 +238,9 @@ static double luck(unsigned seed, int what) {
 
 /* No two parts are equally strong: 0.75 to 1.25 times as given. */
 static double strength_of(const match3d_t *m, int part) {
-    return m->cfg.strength * (0.75 + 0.5 * luck(m->cfg.seed, part));
+    bool foe = part == PART_FOE_L || part == PART_FOE_R || part == PART_WEAPON ||
+               part == PART_FOE_FRAME || part == PART_FOE_BOARD;
+    return m->cfg.strength * (foe ? m->cfg.foe_ease : 1.0) * (0.75 + 0.5 * luck(m->cfg.seed, part));
 }
 
 /* Wear from shaking goes as the strength to the power 6.4, like the life itself. */

@@ -86,6 +86,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("state", nargs="?")
     a.add_argument("--device", default="gpu", choices=("gpu", "cpu"))
+    a.add_argument("--judge", choices=("mean", "min"), default="mean", help="as given to train.py")
     a.add_argument("--batch", type=int, default=1024)
     a.add_argument("--width", type=int, default=256)
     args = a.parse_args()
@@ -94,7 +95,7 @@ def main():
         state = pickle.loads(Path(args.state).read_bytes())[0]
         n_obs, args.width = state["actor"]["layers"][0][0].shape
         n_priv = state["critic"]["layers"][0][0].shape[1] - n_obs - train.ACTIONS
-    init, many = train.learner(n_obs, n_priv, args.width, 3e-4, 0.01)
+    init, many = train.learner(n_obs, n_priv, args.width, 3e-4, 0.01, args.judge)
     if not args.state:
         state = init(jax.random.key(0))
     state = jax.device_get(state)
@@ -106,12 +107,12 @@ def main():
         try:
             up = lambda t: jax.tree.map(lambda x: np.asarray(x, np.float64) if np.asarray(x).dtype == np.float32
                                         else np.asarray(x), t)
-            return jax.device_get(train.learner(n_obs, n_priv, args.width, 3e-4, 0.01)[1](up(state), up(b), key, on))[0]
+            return jax.device_get(train.learner(n_obs, n_priv, args.width, 3e-4, 0.01, args.judge)[1](up(state), up(b), key, on))[0]
         finally:
             jax.random.normal = normal
             jax.config.update("jax_enable_x64", False)
 
-    fast = mlx_learner.Learner(n_obs, n_priv, 3e-4, 0.01, args.device)
+    fast = mlx_learner.Learner(n_obs, n_priv, 3e-4, 0.01, args.judge, args.device)
     back = fast.save(fast.load(state))
     assert jax.tree.structure(back) == jax.tree.structure(state)
     assert all(np.array_equal(x, y) and np.asarray(x).dtype == np.asarray(y).dtype

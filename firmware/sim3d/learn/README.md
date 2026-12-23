@@ -68,6 +68,13 @@ A core plays about 10 s of match a second, which is slow for learning. So:
 - **Let only the judge see everything.** The network sees what the driver's camera tracks
   give it, late and noisy. The critics, used only in training, also see true positions
   and damage.
+- **Practise what is close.** With `--focus 1`, most practice goes to opponents it beats
+  about half the time, where its choices matter. One it can't beat gets weaker parts, less
+  push and a slower weapon, down to 0.3 of normal, and stronger again as it starts to win
+  (`--no-ease` turns that off). The rules win 11 of 12 against the made-up wedge at 0.3, and
+  1 of 12 at 0.5. Matches that count are always at full strength.
+- **Average the two critics** instead of trusting the lower one (`--judge min`), which
+  [FastSAC](https://arxiv.org/abs/2512.01996) found better with layer norm.
 - **Vary grip and part strength** (0.8 to 1.2 and 0.7 to 1.4 times), as the real ones are guesses.
 
 It uses CPU cores. The one Mac GPU port of MuJoCo we read about,

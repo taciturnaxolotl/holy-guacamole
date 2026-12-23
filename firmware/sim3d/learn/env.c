@@ -18,7 +18,7 @@
 
 #define ACTIONS 3        /* stick towards them, stick to their left, brake */
 #define OBS 38
-#define PRIV (31 + FOES)
+#define PRIV (32 + FOES)
 #define BRAKE_REST 0.3f
 #define PILOT_TICKS ((unsigned long)(PILOT_PERIOD_S / TICK_S + 0.5))
 #define FOES (OPP_KIND_COUNT + ROBOT_COUNT)
@@ -181,6 +181,7 @@ static void look(float *o, float *p) {
     p[n++] = (float)((m.chase_us - m.chase_them + m.hold_us - m.hold_them) / 60.0);
     p[n++] = (float)(m.cfg.tyre_mu - 1.0);
     p[n++] = (float)(m.cfg.strength - 1.0);
+    p[n++] = (float)m.cfg.foe_ease;
     for (int k = 0; k < FOES; k++) p[n++] = k == foe_;
     assert(n == PRIV);
 #undef IN
@@ -188,9 +189,10 @@ static void look(float *o, float *p) {
 
 /* Start a match. `quick` uses coarser physics, good enough to learn from. `rock` and
  * `flat` are rock_damp and steer_flat_rpm; flat below zero leaves the usual one. `spin`
- * is which way guac turns seen from above: -1 clockwise like the real one, or 1. */
+ * is which way guac turns seen from above: -1 clockwise like the real one, or 1.
+ * `ease` below 1 is a weaker opponent. */
 int env_open(const char *dir, int foe, unsigned seed, int quick, int camera, float mu,
-             float strength, float rock, float flat, float spin, float *obs, float *priv) {
+             float strength, float rock, float flat, float spin, float ease, float *obs, float *priv) {
     if (open_) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -202,6 +204,7 @@ int env_open(const char *dir, int foe, unsigned seed, int quick, int camera, flo
     c.strength = strength;
     c.rock_damp = rock;
     c.spin_dir = spin;
+    c.foe_ease = ease;
     if (flat >= 0.0f) c.steer_flat_rpm = flat;
     if (quick) { c.step_s = 1e-4; c.contact_s = 5e-4; }
     open_ = match3d_init(&m, &c, dir);

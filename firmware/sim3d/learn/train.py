@@ -55,7 +55,7 @@ def library(build):
     for f in ("env_time", "env_dealt", "env_taken"):
         getattr(lib, f).restype = ctypes.c_double
     lib.env_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
-                             *[ctypes.c_float] * 5] + [
+                             *[ctypes.c_float] * 6] + [
                                  np.ctypeslib.ndpointer(np.float32)] * 2
     lib.env_step.argtypes = [np.ctypeslib.ndpointer(np.float32), ctypes.c_int, ctypes.c_float,
                              np.ctypeslib.ndpointer(np.float32), np.ctypeslib.ndpointer(np.float32),
@@ -75,10 +75,10 @@ def opponents(lib):
         k += 1
 
 
-def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0, robot=(0.0, -1.0, -1.0)):
+def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0, robot=(0.0, -1.0, -1.0), ease=1.0):
     """One match. act(obs) gives an action. Returns arrays and a summary."""
     obs, priv = np.zeros(lib.env_obs(), np.float32), np.zeros(lib.env_priv(), np.float32)
-    if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, *robot,
+    if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, *robot, ease,
                         obs, priv):
         raise RuntimeError("the simulator did not start")
     O, P, A, R, end = [obs.copy()], [priv.copy()], [], [], 0
@@ -125,11 +125,13 @@ def mirrored(act):
     return flipped
 
 
-def player(k, build, foes, robot, focus, weights, out, stop):
-    """Play matches for ever. Early ones are the rules, plain or with slow noise."""
+def player(k, build, foes, robot, focus, ease, weights, out, stop):
+    """Play matches for ever. Early ones are the rules, plain or with slow noise.
+    With `ease`, an opponent it can't beat gets weaker until it wins one in three."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     lib, rng = library(build), np.random.default_rng([k, time.time_ns()])
     w, lost = None, np.full(len(foes), 0.5)         # how often each has beaten us lately
+    level = np.ones(len(foes))
     while not stop.is_set():
         while True:
             try:
@@ -144,8 +146,9 @@ def player(k, build, foes, robot, focus, weights, out, stop):
                 for (ep, info), who in zip(pair, ("rules", "network")):
                     out.put((ep, info | {"who": who, "lead": pair[1][1]["won"] - pair[0][1]["won"]}))
             continue
-        # Practise more against those it loses to. The pairs above stay even, to judge by.
-        odds = 1 - focus + focus * (0.1 + lost)
+        # Practise more on the close ones, where it matters what it does. The pairs above
+        # stay even and at full strength, to judge by.
+        odds = 1 - focus + focus * (0.1 + 4 * lost * (1 - lost))
         which = int(rng.choice(len(foes), p=odds / odds.sum()))
         foe = int(foes[which])
         drift = np.zeros(ACTIONS)
@@ -160,16 +163,20 @@ def player(k, build, foes, robot, focus, weights, out, stop):
             mean, log_std = np_actor(w, o)
             return np.tanh(mean + np.exp(log_std) * drift)
 
-        ep, info = play(lib, act, foe, seed, **luck)
+        # Before there is a network, any level, so the critics' input is scaled for all of them.
+        now = level[which] if w is not None or not ease else rng.uniform(0.3, 1.0)
+        ep, info = play(lib, act, foe, seed, **luck, ease=now)
         info["who"] = "warm" if w is None else "practice"
         if info["ok"]:
             lost[which] += 0.1 * (1 - info["won"] - lost[which])
+            if ease and w is not None:
+                level[which] = np.clip(level[which] + (0.04 if info["won"] else -0.02), 0.3, 1.0)
             out.put((ep, info))
 
 
 # ---- learning ----
 
-def learner(n_obs, n_priv, width, lr, stay):
+def learner(n_obs, n_priv, width, lr, stay, judge="mean"):
     import jax
     import jax.numpy as jnp
     import optax
@@ -202,6 +209,7 @@ def learner(n_obs, n_priv, width, lr, stay):
 
     opt = optax.chain(optax.clip_by_global_norm(10.0), optax.adam(lr))
     qs = jax.vmap(run, (0, None))
+    both = jnp.mean if judge == "mean" else jnp.min       # how two critics make one
 
     def sample(p, o, key):
         y = run(p, o)
@@ -217,7 +225,7 @@ def learner(n_obs, n_priv, width, lr, stay):
         full = jnp.concatenate([batch["o"], batch["p"]], -1)
         full2 = jnp.concatenate([batch["o2"], batch["p2"]], -1)
         a2, logp2 = sample(s["actor"], batch["o2"], k1)
-        q2 = qs(s["target"], jnp.concatenate([full2, a2], -1))[..., 0].min(0) - alpha * logp2
+        q2 = both(qs(s["target"], jnp.concatenate([full2, a2], -1))[..., 0], 0) - alpha * logp2
         goal = batch["r"] + batch["left"] * q2
 
         def critic_loss(c):
@@ -226,7 +234,7 @@ def learner(n_obs, n_priv, width, lr, stay):
 
         def actor_loss(p):
             a, logp = sample(p, batch["o"], k2)
-            q = qs(s["critic"], jnp.concatenate([full, a], -1))[..., 0].min(0)
+            q = both(qs(s["critic"], jnp.concatenate([full, a], -1))[..., 0], 0)
             away = (a ** 2).sum(-1)       # leaving the rules has to pay
             return (alpha * logp + stay * away - q).mean(), (logp.mean(), jnp.abs(a).mean())
 
@@ -264,7 +272,7 @@ def mlx_learner(kind, n_obs, n_priv, args):
         import mlx_learner as m
     except ImportError as e:
         sys.exit(f"--learner {kind} needs MLX: pip install mlx ({e})")
-    return m.Learner(n_obs, n_priv, args.lr, args.stay, "cpu" if kind == "mlx-cpu" else "gpu")
+    return m.Learner(n_obs, n_priv, args.lr, args.stay, args.judge, "cpu" if kind == "mlx-cpu" else "gpu")
 
 
 class Memory:
@@ -312,13 +320,13 @@ def train(args):
     ctx = mp.get_context("spawn")
     out, stop = ctx.Queue(maxsize=200), ctx.Event()
     inbox = [ctx.Queue() for _ in range(args.players)]
-    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat, args.spin), args.focus, inbox[k], out, stop), daemon=True)
+    crew = [ctx.Process(target=player, args=(k, args.build, foes, (args.rock, args.flat, args.spin), args.focus, not args.no_ease, inbox[k], out, stop), daemon=True)
             for k in range(args.players)]
     for c in crew:
         c.start()
 
     import jax
-    init, many = learner(n_obs, n_priv, args.width, args.lr, args.stay)
+    init, many = learner(n_obs, n_priv, args.width, args.lr, args.stay, args.judge)
     fast = mlx_learner(args.learner, n_obs, n_priv, args)
     plain = fast.save if fast else lambda s: s       # the state as JAX has it, and as it is saved
     rng, key = np.random.default_rng(args.seed), jax.random.key(args.seed)
@@ -524,7 +532,7 @@ def learning(args):
     whole = lambda text: [int(v) for v in text.split(",")]
     for width in whole(args.widths):
         for batch in whole(args.batches):
-            init, many = learner(n_obs, n_priv, width, args.lr, args.stay)
+            init, many = learner(n_obs, n_priv, width, args.lr, args.stay, args.judge)
             state, n = init(jax.random.key(0)), 0
             if fast:
                 state, many = fast.load(state), fast.many
@@ -560,9 +568,12 @@ def main():
     t.add_argument("--lr", type=float, default=3e-4)
     t.add_argument("--stay", type=float, default=0.001, help="cost of correcting the rules")
     t.add_argument("--focus", type=float, default=0.0,
-                   help="1: practise mostly against the opponents it loses to. 0: all alike")
+                   help="1: practise mostly against opponents it is close to. 0: all alike")
+    t.add_argument("--no-ease", action="store_true", help="never weaken an opponent it can't beat")
     t.add_argument("--gamma", type=float, default=0.995, help="0.995 looks about 20 s ahead")
     t.add_argument("--ahead", type=int, default=3, help="steps of real reward in each target")
+    t.add_argument("--judge", choices=("mean", "min"), default="mean",
+                   help="of the two critics, trust the average or the lower one")
     t.add_argument("--memory", type=int, default=3_000_000)
     t.add_argument("--warm", type=int, default=60_000, help="moments of the rules first")
     t.add_argument("--settle", type=int, default=10_000, help="updates before the actor may move")
@@ -589,6 +600,7 @@ def main():
     t.add_argument("--memory", type=int, default=20_000, help="moments to pick from; a run has 3,000,000")
     t.add_argument("--lr", type=float, default=3e-4)
     t.add_argument("--stay", type=float, default=0.01)
+    t.add_argument("--judge", choices=("mean", "min"), default="mean")
     t = sub.add_parser("speed")
     t.add_argument("--players", type=int, default=n)
     args = a.parse_args()

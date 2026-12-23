@@ -18,9 +18,10 @@ CLIP, FOLLOW = 10.0, 0.005
 
 
 class Learner:
-    def __init__(self, n_obs, n_priv, lr, stay, device="gpu"):
+    def __init__(self, n_obs, n_priv, lr, stay, judge="mean", device="gpu"):
         mx.set_default_device(mx.Device(getattr(mx, device)))
         self.n_obs, self.lr, self.stay, self.shared = n_obs, lr, stay, {}
+        self.both = mx.mean if judge == "mean" else mx.min       # how two critics make one
         self.pick, self.step = mx.compile(self._pick), None
 
     # ---- between here and train.py ----
@@ -143,7 +144,7 @@ class Learner:
         full = mx.concatenate([b["o"], b["p"]], -1)
         a2, logp2 = self._sample(actor, b["o2"], eps1)
         q2 = self._run(self._split(s["target"], self.critic_shapes), mx.concatenate([b["o2"], b["p2"], a2], -1))
-        goal = mx.stop_gradient(b["r"] + b["left"] * (q2[..., 0].min(0) - alpha * logp2))
+        goal = mx.stop_gradient(b["r"] + b["left"] * (self.both(q2[..., 0], 0) - alpha * logp2))
 
         def critic_loss(c):
             q = self._run(c, mx.concatenate([full, b["a"]], -1))[..., 0]
@@ -151,7 +152,7 @@ class Learner:
 
         def actor_loss(p):
             a, logp = self._sample(p, b["o"], eps2)
-            q = self._run(critic, mx.concatenate([full, a], -1))[..., 0].min(0)
+            q = self.both(self._run(critic, mx.concatenate([full, a], -1))[..., 0], 0)
             return (alpha * logp + self.stay * (a ** 2).sum(-1) - q).mean(), logp.mean(), mx.abs(a).mean()
 
         (lc, q), gc = mx.value_and_grad(critic_loss)(critic)
