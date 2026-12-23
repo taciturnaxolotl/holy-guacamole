@@ -1,7 +1,5 @@
 #include "drift.h"
 
-#include "math/angle.h"
-
 #include <math.h>
 
 static float clamp01(float v) {
@@ -23,23 +21,14 @@ static drift_throttles_t drift_sinusoidal(float theta, float base,
 
 static drift_throttles_t drift_square(float theta, float base,
                                       float authority, float phi) {
-    /* Square wave modulation from arithebiker's AM32 approach:
-     * Motor A gets base+authority when heading is within 90 deg of phi,
-     * motor B gets base+authority for the other half. The +pi/2 offset
-     * aligns the tangent force with the commanded direction (same as
-     * sinusoidal). Braking window at transitions is handled by AM32's
-     * internal ramping; we just switch which motor is boosted. */
-    float diff = wrap_pi(theta - phi - (float)M_PI / 2.0f);
+    /* Square wave modulation, after arithebiker's AM32 approach: whichever
+     * motor pushes towards phi gets base + authority for its half of the turn,
+     * and the other base - authority. The offset is the sinusoidal one's, so
+     * both modes push the same way. */
+    float mod = cosf(theta - phi - (float)M_PI / 2.0f) >= 0.0f ? authority : -authority;
     drift_throttles_t out;
-    if (diff >= 0.0f) {
-        /* Heading in the "A boost" half */
-        out.a = clamp01(base + authority);
-        out.b = clamp01(base - authority * 0.15f);  /* slight brake on opposite */
-    } else {
-        /* Heading in the "B boost" half */
-        out.a = clamp01(base - authority * 0.15f);
-        out.b = clamp01(base + authority);
-    }
+    out.a = clamp01(base + mod);
+    out.b = clamp01(base - mod);
     return out;
 }
 

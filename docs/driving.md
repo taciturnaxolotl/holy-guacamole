@@ -529,7 +529,41 @@ only lighter hubs and treads. Its present value is an estimate.
 
 ![Floor speed and matches won for four builds](better-guac.png)
 
-### Would a small neural network drive better?
+### Taking turns: better opponents, then a better guac
+
+The opponents' drivers used to stand still turning about half the time, and bounced
+on their own blade for seconds after a hit. Now they steer while they drive, add stick
+when their weapon's motor twists them round, back out when stuck, and let the weapon
+slow down when they are not flat on the floor. The drums and the vertical spinner blip their
+weapon to flip themselves back over.
+
+Over 180 matches each, at grip 1.0 and 0.8 and with parts 0.6 and 1.6 times as strong, the
+new drivers did 18% more damage to our robot. It won about as often: 101 against
+103 before.
+
+Then our side, against the new drivers. These are wins with the change against wins
+without, on the same matches:
+
+| Tried | First | On new matches |
+|---|---|---|
+| Full throttle, against bars | 11 against 3 of 36 | 5 against 4 of 18 |
+| More spin before attacking (2,800 rpm) | 32 against 29 of 45 | 41 against 41 of 72 |
+| Rush a bar while its blade is slow, else back off | 15 against 8 of 48 | 13 against 16 of 72 |
+| Hold the middle and let them come | 29 against 27 of 45 | |
+| Faster steering (square wave) | 33 against 32 of 54 | |
+| 8 A per motor | 25 against 24 of 36 | |
+
+Nothing held up, so the auto driver and the default settings are unchanged. Small batches
+kept finding gains that were luck. Treat fewer than 100 matches as a hint.
+
+**Speed across the floor follows the motor's peak current.** At full stick, with the
+default steering: 0.47 m/s at 12 A, 0.70 at 20 A and 0.71 at 40 A. The simulator assumes 20 A.
+Check the ESC's own limit before anything else.
+
+**Square-wave steering pushed 90 degrees off** (`DRIFT_MOD_SQUARE`, not the default). It
+is fixed. Full stick now gives 0.81 m/s at 3,220 rpm, against 0.70 at 3,410 for the default.
+
+## Would a small neural network drive better?
 
 No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
 way the opponent faces, where the middle is) 0.12 s late, and moved the stick. It was

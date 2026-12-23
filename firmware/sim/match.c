@@ -160,7 +160,7 @@ pilot_out_t match_autopilot(match_t *m) {
 
     const sight_t *late = pilot_delayed(&m->pilot, m->cfg.driver.delay_s);
     opponent_steer(&m->opp, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM,
-                   m->cfg.plant.arena_half_m);
+                   m->cfg.plant.arena_half_m, PILOT_PERIOD_S);
     if (m->t < m->cfg.head_start_s) opponent_command(&m->opp, 0.0f, 0.0f);
     return out;
 }

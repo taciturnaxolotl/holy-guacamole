@@ -126,6 +126,7 @@ static void drivers(match3d_t *m) {
     o->vx = (float)u[0];
     o->vy = (float)u[1];
     o->heading = (float)atan2(R[3], R[0]);
+    o->omega = (float)(R[6] * u[3] + R[7] * u[4] + R[8] * u[5]);
     o->weapon = w->has_weapon ? (float)(w->d->qvel[w->weapon_v] / w->weapon_full) : 0.0f;
 
     sight_t s = {
@@ -141,18 +142,23 @@ static void drivers(match3d_t *m) {
     };
     pilot_step(&m->pilot, &s, (float)1.22);
     const sight_t *late = pilot_delayed(&m->pilot, OPP_DELAY_S);
-    opponent_steer(o, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM, 1.22f);
-    /* On its back it switches the weapon off, which otherwise throws it about.
-     * Some real ones use that to get up again; this one does not. */
+    opponent_steer(o, late->x, late->y, late->vx, late->vy, late->rpm / RAD_S_TO_RPM, 1.22f,
+                   PILOT_PERIOD_S);
+    if (f[2] > 0.05) o->turn_fix = 0.0f;       /* in the air */
     bool down = world3d_foe_up(w) < 0.0 && f[2] < 0.08;
     m->foe_down_s = down ? m->foe_down_s + (double)PILOT_PERIOD_S : 0.0;
     /* A spinning weapon is a gyroscope: it can hold the robot up on an edge,
      * where it cannot steer. Drivers let the weapon slow down to drop flat. */
     double flat = fabs(world3d_foe_up(w));
-    m->foe_tilt_s = flat < 0.9 && f[2] < 0.1 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
+    m->foe_tilt_s = flat < 0.95 || f[2] > 0.05 ? m->foe_tilt_s + (double)PILOT_PERIOD_S : 0.0;
     if (m->foe_tilt_s > 0.25) m->foe_settling = true;
-    else if (flat > 0.97) m->foe_settling = false;
-    bool off = m->foe_settling || (stuck_over(&m->cfg) && m->foe_down_s > 0.3);
+    else if (flat > 0.97 && f[2] < 0.05) m->foe_settling = false;
+    /* On its back its weapon reaches the floor. Blips of it can kick the robot
+     * over again, as real drums and vertical spinners do. */
+    bool over = stuck_over(&m->cfg) && m->foe_down_s > 0.3;
+    bool blip = over && fmod(m->foe_down_s, 1.2) < 0.6;
+    bool off = over ? !blip : m->foe_settling;
+    if (over) o->weapon = 1.0f;
     w->weapon_target = off ? 0.0 : w->weapon_full;
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;

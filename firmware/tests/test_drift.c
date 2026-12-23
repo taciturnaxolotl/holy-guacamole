@@ -71,6 +71,24 @@ static void test_stick_deadzone(void) {
     ASSERT_NEAR(phi, 0.0f, 1e-6f);
 }
 
+/* Both modes push the same way, the square one harder. */
+static void test_square_direction(void) {
+    for (float phi = -3.0f; phi < 3.1f; phi += 0.5f) {
+        float x[2] = { 0 }, y[2] = { 0 };
+        for (int mode = 0; mode < 2; mode++)
+            for (int i = 0; i < 720; i++) {
+                float th = (float)i * PI / 360.0f;
+                drift_throttles_t t = drift_compute(th, 0.5f, 0.3f, phi, (drift_mod_t)mode);
+                x[mode] += (t.a - t.b) * cosf(th) / 720.0f;
+                y[mode] += (t.a - t.b) * sinf(th) / 720.0f;
+            }
+        float gain = hypotf(x[1], y[1]) / hypotf(x[0], y[0]);
+        ASSERT_NEAR(gain, 4.0f / PI, 0.01f);
+        ASSERT_NEAR(x[1], gain * x[0], 0.005f);
+        ASSERT_NEAR(y[1], gain * y[0], 0.005f);
+    }
+}
+
 int main(void) {
     RUN_TEST(test_peak_differential);
     RUN_TEST(test_quadrature_no_diff);
@@ -79,5 +97,6 @@ int main(void) {
     RUN_TEST(test_zero_authority);
     RUN_TEST(test_stick_direction);
     RUN_TEST(test_stick_deadzone);
+    RUN_TEST(test_square_direction);
     return test_report();
 }

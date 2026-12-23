@@ -11,11 +11,10 @@
  *   Smooth modulation, less RPM ripple. Community-standard approach.
  *
  * SQUARE:
- *   Motor A gets base+authority for half a revolution centered on phi,
- *   motor B gets base+authority for the other half. Short braking window
- *   at transitions. From arithebiker's proven approach with AM32: better
- *   translation authority at high throttle, AM32's internal ramping
- *   smooths the edges.
+ *   Each motor gets base+authority for the half revolution in which it
+ *   pushes towards phi, and base-authority for the other. After
+ *   arithebiker's approach with AM32, whose own ramping smooths the edges.
+ *   More push for the same authority, and a little more spin lost.
  *
  * In both modes:
  *   base      - symmetric throttle setting the spin RPM
