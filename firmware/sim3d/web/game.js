@@ -32,7 +32,7 @@ const FOES = [
   { id: "bar", kind: 5, name: "Horizontal bar", c: "#f0b62a", weapon: "bar", full: 838,
     about: "Made up. Swings a flat steel bar at 8,000 rpm." },
   { id: "wedge", kind: 4, name: "Wedge", c: "#e58ab0",
-    about: "Made up. No weapon, just a steep steel wedge." },
+    about: "Made up. No weapon, just a heavy, shallow steel wedge." },
   { id: "rammer", kind: 0, name: "Rammer", c: "#d9d3c4",
     about: "Made up. No weapon and no plan. It charges." },
 ];

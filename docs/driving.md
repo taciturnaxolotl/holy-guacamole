@@ -409,6 +409,23 @@ matches each:
 The wedge used to be beaten by many small hits adding up. Now most of them do
 nothing, and it wins on points by shoving us about.
 
+**The made-up wedge always wins, and it isn't a bug.** 0 of 12, against 12 of 12 for
+the Viper wedge. It is steel, 30 degrees and the full 454 g; Viper's is plastic, 52
+degrees and 313 g. Small batches of 4 to 6, changing the made-up one towards the Viper:
+
+| Wedge | Wins |
+|---|---|
+| Lighter, plastic or slower, one at a time | 0 of 18 |
+| Steeper | 1 of 6 |
+| Steeper and slower | 0 of 4 |
+| Steeper, lighter and slower | 1 of 4 |
+| Steeper and plastic | 2 of 4 |
+| Steeper, plastic and lighter | 9 of 10 |
+
+Its floor friction (0.05, 0.2 or 0.35) and the page's finer time step (0 of 4) change
+nothing. The judges have it right: the wedge has our robot spun down, tipped or thrown
+for 43 to 59 s of a match. Batches this small only show the pattern.
+
 With the older damage, where every joule counted, the bar was beaten in 31 of 80
 matches at the faster settings. A lighter stick (11 of 40 against 12) and waiting for 3,000 rpm before steering (35
 of 80 against 31) made no clear difference. Batches of 40 gave 12 and 19 wins for
