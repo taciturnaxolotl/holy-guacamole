@@ -6,8 +6,8 @@ The robot has not spun yet, so the numbers are predictions. The guesses behind
 them are marked in [firmware.md](firmware.md) section 5.
 
 The simulated fights use grip control (below), and the 3D ones also cut the
-steering when the wheels slip. Both are **off** in the firmware until they have
-been tried on the robot.
+steering when the wheels slip and hold it back at low spin. All three are
+**off** in the firmware until they have been tried on the robot.
 
 ## Do this
 
@@ -253,8 +253,8 @@ than the flat sim, so use it for those questions and the flat sim for tuning.
 ![A match against a drum, and one against a horizontal bar](match3d.png)
 
 **Whole matches.** `fights3d` puts the all-in-one driver and the opponents'
-drivers in the 3D arena for two minutes. A robot loses when it has taken 150 J,
-when it is counted out after 10 s, or when time runs out and the judges prefer
+drivers in the 3D arena for two minutes. A robot loses when its frame, its
+electronics or both its wheels break, when it is counted out after 10 s, or when time runs out and the judges prefer
 the other one. Wins at tyre grip 1.0, all-in-one driver, with and without the
 steering cut below. These came before the changes to damage and to the bar's
 driving in "Damage by part", so compare the columns, not the totals:
@@ -297,34 +297,104 @@ the wrong way. Both are fixed, and `run3d check` tests for them.
 To try the steering cut on the robot: log both motors' rpm and the spin with it
 off. The wheels should turn 2.74 times per turn of the body when gripping. Set
 `wheel_per_body` to what you see, then `steer_slip_max` to 0.2.
+Then film it from the side at full stick while it is still spinning up. If it
+tips, set `steer_flat_rpm` to 3500.
 
 **Damage by part.** Each robot is hurt by the share of a hit's lost energy that
-the other one brought, going by how fast the two surfaces were moving. Before
-this, a weapon that met our ring was charged to us in full, our own spin
-included, so a 20 J bar hurt as much as a 45 J one. The energy also counts
-against what it lands near: our motors, the opponent's wheels or its weapon. A
-part breaks at about 30 J (60 J for a weapon), up to a quarter more or less per
-match (`part_j`). Without its weapon an opponent rams; with no wheels or motors
-left, a robot is counted out.
+the other one brought, going by how fast the two surfaces were moving. A hit is
+split into its separate blows, a few milliseconds each. A blow below a part's
+limit does nothing, because the part springs back; only what is past the limit
+wears it out. That follows
+[the RioBotz tutorial](https://issuu.com/coldteck/docs/riobotz_combot_tutorial/164),
+where damage comes from the energy an impact loses to bending and breaking.
+
+| Part | Limit per blow | Breaks after this much past it |
+|---|---|---|
+| Our motors | 4 J | 15 J |
+| Their wheels | 5 J | 25 J |
+| Their weapon | 10 J | 60 J |
+| Our frame, inside a hardened steel ring | 12 J | 90 J |
+| Their frame | 8 J | 70 J |
+| Electronics, either robot | 6 m/s sudden change of speed | 12 m/s |
+
+A broken frame, dead electronics or no wheels left stops a robot. The electronics
+limit is the 800 g case in [spec.md](spec.md), about 4 m/s in half a millisecond,
+plus its 1.5 safety factor. The rest are guesses, set so that matches last about
+a minute, and each part is up to a quarter stronger or weaker per match.
+`strength` scales them all. Knocks from the walls and floor do no damage.
 
 The bar robot's driver was also at fault. After a hit it often stood on its edge,
 held up by its own spinning bar like a gyroscope, and faced us only 10% of the
 time. It now lets the bar slow until it falls flat, and waits for the bar to spin
 up before it comes in.
 
-All-in-one driver with all of this, steering cut on, `play_out=1`, 8 matches each:
+All-in-one driver with all of this, steering cut and limit on, `play_out=1`, 8
+matches each:
 
 | Vertical spinner | Wedge | Rammer | Drum | Horizontal bar | All |
 |---|---|---|---|---|---|
-| 8 | 7 | 8 | 8 | 5 | 36 of 40 |
+| 8 | 3 | 8 | 8 | 2 | 29 of 40 |
 
-More matches against the bar, with the faster settings, put it at 31 of 80. A
-lighter stick (11 of 40 against 12) and waiting for 3,000 rpm before steering (35
+The wedge used to be beaten by many small hits adding up. Now most of them do
+nothing, and it wins on points by shoving us about.
+
+With the older damage, where every joule counted, the bar was beaten in 31 of 80
+matches at the faster settings. A lighter stick (11 of 40 against 12) and waiting for 3,000 rpm before steering (35
 of 80 against 31) made no clear difference. Batches of 40 gave 12 and 19 wins for
 the same driver, so smaller ones say little.
 
+**Steering too hard at low spin tips it over.** Steering rocks a robot on two
+wheels, and only its spin holds it flat. Past a limit it runs on the edge of its
+ring, off the floor nearly all the time, and goes 80 to 90° from where the stick
+points. That is much of why its driving looks random. The most steering that
+keeps it flat, as `max_authority`:
+
+| Spin held, rpm | 1,580 | 2,020 | 2,480 | 2,920 | 3,130 |
+|---|---|---|---|---|---|
+| Steering | 0.06 | 0.11 | 0.20 | 0.33 | 0.58 |
+
+A tread a quarter as stiff gives nearly the same numbers. `steer_flat_rpm` in
+`app_config_t` caps the steering at `max_authority * (rpm / steer_flat_rpm)^3`.
+It is off in the firmware and 3,500 in the 3D matches. In matches it made no
+clear difference: 35 of 40 against 31, 21 of 30 against 21, and 23 of 30 against
+20 for a clumsy driver.
+
+**Driving barely decides a match yet.** 32 matches each against the wedge, bar,
+drum and vertical spinner, faster settings:
+
+| Who steers | Won | Damage done | Average match |
+|---|---|---|---|
+| All-in-one driver | 20 | 156 J | 60 s |
+| Nobody, stick centred | 19 | 110 J | 75 s |
+| At random | 17 | 116 J | 80 s |
+| The driver, plus an unreal extra push of 0.1 g | 22 | 168 J | 57 s |
+| The driver, plus 0.3 g | 26 | 173 J | 48 s |
+
+At about 0.5 m/s against opponents that do 2 or more, it cannot choose which
+clashes to have. Getting across the floor faster is worth more than cleverer
+steering. Wheels with half the inertia were not enough: 7 of 30 against the
+wedge and bar, where the standard ones won 16 of 40.
+
+**What wins a clash with the horizontal bar.** 404 clashes, J dealt less J taken:
+
+| Where or when | Net |
+|---|---|
+| Its front, within 30° | -8 |
+| Its side or back, more than 90° round | +10 |
+| Blade at full speed | -7 |
+| Blade below three quarters | +8 |
+| It comes in faster than 2 m/s | -16 |
+| We spin below 2,400 rpm | -9 |
+| Above 3,000 rpm | -3 |
+
+So get round it, or hit it again while its blade is slow. The robot rarely can: a driver that
+tried 25 sticks a second ahead in a rough model and took the best one won 16 of
+40 against the wedge and bar, the same as the rules. With the extra 0.3 g it did
+worse, 7 of 30 against 20. It is not in the code.
+
 **Assists for a person driving.** Measured before "Damage by part"; rerun
-afterwards with 30 matches each, the steering cut won 21 against 8 without. These need nothing the board doesn't have. The
+with an earlier version of that, 30 matches each, the steering cut won 21 against
+8 without. These need nothing the board doesn't have. The
 simulated driver here is clumsy: full stick straight at where the opponent was
 0.35 s ago, and it trims only when the light is well off. 90 matches each, 30
 against each of the drum, vertical spinner and bar, with the faster settings
@@ -442,13 +512,14 @@ the floor when it steers, at anything from 0.1 to 1 m/s. Whether the real one
 hops is a thing to film at the first drive.
 
 Guesses: contact hardness and bounce, tread stiffness and grip, the opponent's
-shape, and the 150 J. Weapon teeth pass through the floor and walls, where a
+shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
 
 ## Not in the model
 
 The flat sim, which every result outside "In 3D" comes from, has nothing out of
-plane. Parts break in the 3D sim but nothing bends. Damage limits are 150 J for a robot and 30 J for a part, picked for comparing tactics. A wedge lifts us only as lost
+plane, and a robot breaks after 150 J in it. Parts break in the 3D sim but nothing
+bends. A wedge lifts us only as lost
 grip for a moment. The opponents' weapon energies are typical figures, not
 measurements of a real robot.
 

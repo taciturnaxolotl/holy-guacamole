@@ -90,6 +90,13 @@ typedef struct {
     float steer_slip_max;
     float wheel_per_body;     /* wheel turns per body turn: r_w / wheel radius */
 
+    /* Steering tips a two-wheeled robot, and only its spin keeps it flat. Tipped,
+     * it skitters on its rim and no longer goes where the stick points. How
+     * hard it can steer and stay flat grows with the cube of the spin, so the
+     * authority is capped at max_authority * (rpm / steer_flat_rpm)^3. This is
+     * the speed from which full steering is safe. 0 turns it off. */
+    float steer_flat_rpm;
+
     /* No steering after a hit until the robot has spun back up, whatever the
      * stick says: steering then drags the spin-up out. Fractions of the no-load
      * spin at the present throttle, so it scales with the speed switch. It

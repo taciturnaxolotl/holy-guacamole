@@ -118,6 +118,14 @@ void app_hold_step(app_state_t *state, const app_config_t *cfg,
     }
 }
 
+/* Steer no harder than the spin can hold the robot flat. */
+static void flat_limit(const app_config_t *cfg, float omega, float *authority) {
+    if (cfg->steer_flat_rpm <= 0.0f) return;
+    float share = fabsf(omega) * RAD_S_TO_RPM / cfg->steer_flat_rpm;
+    float cap = cfg->max_authority * share * share * share;
+    if (*authority > cap) *authority = cap;
+}
+
 app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
                               const app_state_t *state, float dt) {
@@ -149,6 +157,7 @@ app_motors_t app_control_tick(const app_config_t *cfg, const app_command_t *cmd,
                      &authority, &phi);
     if (state->no_steer_s > 0.0f || state->holding) authority = 0.0f;
     grip_limit(cfg, est->omega, &base, &authority);
+    flat_limit(cfg, est->omega, &authority);
 
     /* Spin-only mode: equal throttle, no drift. */
     if (cmd->mode == DRIVE_MODE_SPIN) {
@@ -175,6 +184,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->slip_margin = 0.0f;
     cfg->omega_free = 510.0f;
     cfg->steer_slip_max = 0.0f;
+    cfg->steer_flat_rpm = 0.0f;
     cfg->wheel_per_body = 2.74f;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;

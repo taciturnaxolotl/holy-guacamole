@@ -94,6 +94,27 @@ static void test_no_steering_while_the_wheels_run_away(void) {
     ASSERT_TRUE(steers(&cfg, &st));
 }
 
+/* How far apart steering pulls the two motors at this spin. */
+static float pull(const app_config_t *cfg, float rpm) {
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT,
+                          .speed = SPEED_MED, .stick_y = 1.0f };
+    heading_estimate_t est = { .omega = rpm / RAD_S_TO_RPM };
+    app_state_t st = {0};
+    app_motors_t m = app_control_tick(cfg, &cmd, &est, &st, CONTROL_DT);
+    return fabsf(m.throttle_a - m.throttle_b);
+}
+
+static void test_steers_no_harder_than_the_spin_holds_flat(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(cfg.steer_flat_rpm == 0.0f);   /* off until tried on the robot */
+    float full = pull(&cfg, 3600.0f), slow = pull(&cfg, 1750.0f);
+    cfg.steer_flat_rpm = 3500.0f;
+    ASSERT_NEAR(pull(&cfg, 3600.0f), full, 1e-4f);
+    ASSERT_NEAR(pull(&cfg, 1750.0f), slow / 8.0f, 0.02f);
+    ASSERT_NEAR(pull(&cfg, -1750.0f), slow / 8.0f, 0.02f);
+}
+
 /* Full speed asked for; returns whether steering is held afterwards. */
 static bool held_after(app_state_t *st, const app_config_t *cfg, float rpm, float secs) {
     app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .attack = true };
@@ -217,6 +238,7 @@ int main(void) {
     RUN_TEST(test_disarmed_attack_is_off);
     RUN_TEST(test_grip_control_holds_throttle_back_only_when_slow);
     RUN_TEST(test_no_steering_while_the_wheels_run_away);
+    RUN_TEST(test_steers_no_harder_than_the_spin_holds_flat);
     RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
     RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);
     RUN_TEST(test_the_hold_scales_with_the_speed_switch);

@@ -4,7 +4,7 @@
  *   fights3d run [fights] [setting=value ...]   results against one opponent
  *
  * Settings: opponent (rammer, vertical, wedge, bar, drum), tactic (number, from
- * sim/pilot.c), seed, tough (J), part (J), mu, tread, camera (0 or 1), step (s),
+ * sim/pilot.c), seed, strength, flat (rpm), mu, tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), wheels (inertia, times the
  * default), amps (per motor),
  * steer (stop steering past this wheelspin, 0 = never), hold and hold_until (no
@@ -44,8 +44,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     if (rest == v || *rest) return false;
     if (IS("tactic") && x >= 0 && x < tactic_count) c->tactic = (int)x;
     else if (IS("seed") && x >= 0) c->seed = (unsigned)x;
-    else if (IS("tough") && x > 0) c->tough_j = x;
-    else if (IS("part") && x >= 0) c->part_j = x;
+    else if (IS("strength") && x >= 0) c->strength = x;
     else if (IS("mu") && x > 0) c->tyre_mu = x;
     else if (IS("tread") && x > 0) c->tread = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
@@ -56,6 +55,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("wheels") && x > 0) c->wheel_inertia = x;
     else if (IS("amps") && x > 0) c->battery_a = x;
     else if (IS("steer") && x >= 0) c->steer_slip_max = x;
+    else if (IS("flat") && x >= 0) c->steer_flat_rpm = x;
     else if (IS("hold") && x >= 0) c->hold_below = x;
     else if (IS("hold_until") && x >= 0) c->hold_until = x;
     else if (IS("beginner")) c->beginner = x != 0;
@@ -113,8 +113,10 @@ static int run(const match3d_config_t *c, const char *dir, int fights) {
            (double)flips_them / fights, (double)pins / fights, wall / fights, floor / fights, air * 100);
     for (int e = END_WE_BROKE; e <= END_VOID; e++)
         if (ends[e]) printf(" %s %d", match3d_end_name((end_t)e), ends[e]);
-    printf("; lost: our motors %d, their wheels %d, weapon %d\n", broke[0] + broke[1],
-           broke[2] + broke[3], broke[4]);
+    printf("; broke: our motors %d, frame %d, electronics %d; their wheels %d, weapon %d, frame %d, "
+           "electronics %d\n", broke[PART_MOTOR_A] + broke[PART_MOTOR_B], broke[PART_FRAME],
+           broke[PART_BOARD], broke[PART_FOE_L] + broke[PART_FOE_R], broke[PART_WEAPON],
+           broke[PART_FOE_FRAME], broke[PART_FOE_BOARD]);
     return 0;
 }
 

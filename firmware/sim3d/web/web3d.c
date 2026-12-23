@@ -121,7 +121,7 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[45];
+static float view[49];
 
 /* Must match FIELDS in index.html. */
 static const float *look(void) {

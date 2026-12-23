@@ -13,6 +13,7 @@
 #define MATCH3D_S 120.0
 #define BIG_HIT3D_J 1.0       /* smaller hits do no damage */
 #define HIT3D_GAP_S 0.15      /* contacts closer together are one hit */
+#define BLOW_GAP_S 0.003      /* and closer than this, one blow of it */
 #define COUNT_OUT_S 10.0
 #define PIN3D_S 5.0           /* a referee parts them after this */
 
@@ -32,9 +33,7 @@ typedef enum {
 typedef struct {
     opponent_kind_t opponent;
     int   tactic;             /* index into tactics[] */
-    double tough_j;           /* damage either robot takes before it breaks */
-    double part_j;            /* and one wheel or motor; a weapon takes twice that.
-                               * 0 = parts never break */
+    double strength;          /* of every part, times the default; 0 = nothing breaks */
     double tyre_mu;
     double tread;             /* vertical tread stiffness, times the default */
     double head_start_s;      /* the opponent waits while we spin up in place */
@@ -43,6 +42,7 @@ typedef struct {
     double wheel_inertia;     /* times the default */
     double battery_a;         /* each motor's current limit */
     double steer_slip_max;    /* no steering past this wheelspin; 0 = always steer */
+    double steer_flat_rpm;    /* full steering only from this spin up; 0 = always */
     double step_s;            /* physics step near contact */
     double speed_cal_error;
     brain_tuning_t tune;      /* the all-in-one driver's */
@@ -61,9 +61,10 @@ void match3d_config_default(match3d_config_t *c);
 #define JUDGE_POINTS 17
 typedef struct { int aggression, control, damage; } card_t;
 
-/* The parts that can break on their own: our two motors, their left and right
- * wheel, and their weapon. */
-enum { PART_MOTOR_A, PART_MOTOR_B, PART_FOE_L, PART_FOE_R, PART_WEAPON, PART_COUNT };
+/* What can break: our two motors, their left and right wheel and their weapon,
+ * then each robot's frame and its electronics, either of which stops it. */
+enum { PART_MOTOR_A, PART_MOTOR_B, PART_FOE_L, PART_FOE_R, PART_WEAPON,
+       PART_FRAME, PART_FOE_FRAME, PART_BOARD, PART_FOE_BOARD, PART_COUNT };
 
 typedef struct {
     world3d_t w;
@@ -76,6 +77,8 @@ typedef struct {
     double hurt_melty, hurt_foe;        /* J, from hits of BIG_HIT3D_J or more */
     double hit_melty, hit_foe, since_contact;
     double wear[PART_COUNT];            /* 1 = broken */
+    double blow[PART_COUNT];            /* the blow being struck: J, or m/s for boards */
+    double since_blow, before_us[3], before_foe[3];
     double biggest_melty, biggest_foe;
     int    hits_melty, hits_foe;
     double foe_down_s;                  /* lying on its back */

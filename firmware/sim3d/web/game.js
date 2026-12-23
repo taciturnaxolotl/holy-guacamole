@@ -5,8 +5,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
-  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade").split(" ");
-const TICKS = 2000, STEP = 4, TOUGH = 150, MATCH_S = 120;
+  "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem").split(" ");
+const TICKS = 2000, STEP = 4, MATCH_S = 120;
 const FOES = [
   { id: "vertical", kind: 1, name: "Vertical spinner", c: "#d4382c", dark: true },
   { id: "drum", kind: 6, name: "Drum", c: "#2f6fc4", dark: true },
@@ -374,7 +374,7 @@ let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, aut
 let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
 const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false;
 
-const START = { motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
+const START = { frameUs: 0, frameThem: 0, boardUs: 0, boardThem: 0, motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
 const read = view => {
   const was = s.weapon; FIELDS.forEach((k, i) => s[k] = view[i]);
   s.spin = turnRate(was, s.weapon); return s;
@@ -476,7 +476,8 @@ function knocks(who, x, y, z, half) {
   else if (drop > .7 && z < half + .02) { sound.knock("floor", drop * 2, x); w.wait = .1; }
 }
 // Parts that have just broken: say so, and throw the bits.
-const PARTS = [["motorA", "Motor out", 1], ["motorB", "Motor out", 1], ["wheelL", "Wheel off", 0], ["wheelR", "Wheel off", 0], ["blade", "Weapon dead", 0]];
+const PARTS = [["motorA", "Motor out", 1], ["motorB", "Motor out", 1], ["wheelL", "Wheel off", 0], ["wheelR", "Wheel off", 0], ["blade", "Weapon dead", 0],
+  ["frameUs", "Frame broken", 1], ["frameThem", "Frame broken", 0], ["boardUs", "Electronics dead", 1], ["boardThem", "Electronics dead", 0]];
 let lost = new Set();
 function broken() {
   for (const [k, text, us] of PARTS) if (s[k] >= 1 && !lost.has(k)) {
@@ -658,8 +659,9 @@ function frame(now) {
   if (phase !== "menu") {
     const t = phase === "fight" || phase === "count" ? s.time : endedAt, left = Math.max(0, MATCH_S - t);
     $("clock").textContent = clock(Math.ceil(left)); $("clock").classList.toggle("late", left <= 15);
-    $("hpu").style.width = 100 * clamp(1 - s.hurtUs / TOUGH, 0, 1) + "%"; $("hpt").style.width = 100 * clamp(1 - s.hurtThem / TOUGH, 0, 1) + "%";
-    for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
+    $("hpu").style.width = 100 * (1 - s.frameUs) + "%"; $("hpt").style.width = 100 * (1 - s.frameThem) + "%";
+    for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; if (!e) continue;      // the frame is the bar above
+      e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
     $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
   }
   gl.render(scene, cam);

@@ -38,9 +38,10 @@ bool match3d_won(end_t e) {
 }
 
 void match3d_config_default(match3d_config_t *c) {
-    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .tough_j = 150.0, .part_j = 30.0,
+    *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0,
                              .tyre_mu = 1.0, .tread = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .wheel_inertia = 1.0,
-                             .battery_a = 5.0, .steer_slip_max = 0.2, .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
+                             .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 3500.0,
+                             .hold_until = 0.62, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
 }
 
@@ -61,6 +62,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     if (c->wheel_inertia != 1.0) world3d_wheel_inertia(w, c->wheel_inertia);
     w->battery_limit_a = (float)c->battery_a;
     w->cfg.steer_slip_max = (float)c->steer_slip_max;
+    w->cfg.steer_flat_rpm = (float)c->steer_flat_rpm;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
     w->weapon_full = foes[c->opponent].full;
@@ -79,7 +81,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     pilot_init(&m->pilot, &tactics[c->tactic], &driver, c->seed);
     m->pilot.brain.tune = c->tune;
     opponent_init(&m->opp, c->opponent);
-    m->since_contact = 1.0;
+    m->since_contact = m->since_blow = 1.0;
     m->last_x = -START_X;
     m->foe_mark_x = START_X;
     return true;
@@ -141,18 +143,51 @@ static void drivers(match3d_t *m) {
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
 }
 
-/* Hits also wear out the part they land on. */
+/* A blow below `shrug` only marks a part: it springs back. Past that the rest
+ * of the blow bends or cracks it, and `life` of that breaks it. J, or for the
+ * electronics the sudden change of speed, m/s. */
+static const struct { double shrug, life; } parts[PART_COUNT] = {
+    [PART_MOTOR_A] = { 4.0, 15.0 },   [PART_MOTOR_B] = { 4.0, 15.0 },
+    [PART_FOE_L] = { 5.0, 25.0 },     [PART_FOE_R] = { 5.0, 25.0 },
+    [PART_WEAPON] = { 10.0, 60.0 },
+    /* Ours is a hardened steel ring; a 1 lb opponent is mostly plastic. */
+    [PART_FRAME] = { 12.0, 90.0 },    [PART_FOE_FRAME] = { 8.0, 70.0 },
+    /* The frame study in docs/spec.md takes 800 g, about 4 m/s in half a
+     * millisecond, with half as much again to spare. */
+    [PART_BOARD] = { 6.0, 12.0 },     [PART_FOE_BOARD] = { 6.0, 12.0 },
+};
+
+static double apart(const mjtNum *a, const double *b) {
+    return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
+                (a[2] - b[2]) * (a[2] - b[2]));
+}
+
+/* Blows wear out the part they land on, and shake the electronics. */
 static void wear_parts(match3d_t *m) {
     world3d_t *w = &m->w;
-    double *const hurt[PART_COUNT] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
-                                       &w->hurt_foe_wheel[1], &w->hurt_weapon };
-    for (int k = 0; k < PART_COUNT; k++) {
-        /* No two parts are equally strong: 0.75 to 1.25 times as given. */
-        double strength = m->cfg.part_j * (0.75 + 0.5 * fmod((m->cfg.seed + 3) * 0.618 * (k + 1), 1.0));
-        if (k == PART_WEAPON) strength *= 2.0;
-        if (strength > 0.0) m->wear[k] = fmin(1.0, m->wear[k] + *hurt[k] / strength);
-        *hurt[k] = 0.0;
+    double *const hurt[] = { &w->hurt_motor[0], &w->hurt_motor[1], &w->hurt_foe_wheel[0],
+                             &w->hurt_foe_wheel[1], &w->hurt_weapon, &w->hurt_melty, &w->hurt_foe };
+    const mjtNum *us = w->d->qvel + w->melty_v, *foe = w->d->qvel + w->foe_v;
+    m->since_blow = w->hurt_melty + w->hurt_foe > 1e-3 ? 0.0 : m->since_blow + TICK_S;
+    if (m->since_blow < BLOW_GAP_S) {
+        for (int k = PART_MOTOR_A; k <= PART_FOE_FRAME; k++) m->blow[k] += *hurt[k];
+        m->blow[PART_BOARD] = fmax(m->blow[PART_BOARD], apart(us, m->before_us));
+        m->blow[PART_FOE_BOARD] = fmax(m->blow[PART_FOE_BOARD], apart(foe, m->before_foe));
+    } else {
+        for (int k = 0; k < 3; k++) {
+            m->before_us[k] = us[k];
+            m->before_foe[k] = foe[k];
+        }
+        for (int k = 0; k < PART_COUNT; k++) {
+            /* No two parts are equally strong: 0.75 to 1.25 times as given. */
+            double strength = m->cfg.strength * (0.75 + 0.5 * fmod((m->cfg.seed + 3) * 0.618 * (k + 1), 1.0));
+            double past = m->blow[k] - parts[k].shrug * strength;
+            if (strength > 0.0 && past > 0.0)
+                m->wear[k] = fmin(1.0, m->wear[k] + past / (parts[k].life * strength));
+            m->blow[k] = 0.0;
+        }
     }
+    for (int k = PART_MOTOR_A; k <= PART_WEAPON; k++) *hurt[k] = 0.0;
     for (int k = 0; k < 2; k++) {
         w->motor_dead[k] = m->wear[PART_MOTOR_A + k] >= 1.0;
         if (!w->foe_wheel_dead[k] && m->wear[PART_FOE_L + k] >= 1.0) world3d_foe_wheel(w, k, false);
@@ -204,7 +239,10 @@ static int split(double share, int points, double swing) {
 
 /* Each judge sees it a little differently. */
 static void judge(match3d_t *m) {
-    double damage = (m->hurt_foe + 5.0) / (m->hurt_foe + m->hurt_melty + 10.0);
+    double ours = 0.1, theirs = 0.1;
+    for (int k = 0; k < PART_COUNT; k++)
+        *(k <= PART_MOTOR_B || k == PART_FRAME || k == PART_BOARD ? &ours : &theirs) += m->wear[k];
+    double damage = theirs / (ours + theirs);
     double chase = (m->chase_us + 1.0) / (m->chase_us + m->chase_them + 2.0);
     double hold = (m->hold_us + 2.0) / (m->hold_us + m->hold_them + 4.0);
     for (int i = 0; i < JUDGES; i++) {
@@ -240,9 +278,11 @@ static void referee(match3d_t *m) {
     m->pinned_s = pinned ? m->pinned_s + TICK_S : 0.0;
     if (m->pinned_s > PIN3D_S) part(m);
 
-    /* Beaten up all over, or left with nothing to drive with. */
-    bool we_broke = m->hurt_melty >= m->cfg.tough_j || (w->motor_dead[0] && w->motor_dead[1]);
-    bool they_broke = m->hurt_foe >= m->cfg.tough_j || (w->foe_wheel_dead[0] && w->foe_wheel_dead[1]);
+    /* Broken frame, dead electronics, or left with nothing to drive with. */
+    bool we_broke = m->wear[PART_FRAME] >= 1.0 || m->wear[PART_BOARD] >= 1.0 ||
+                    (w->motor_dead[0] && w->motor_dead[1]);
+    bool they_broke = m->wear[PART_FOE_FRAME] >= 1.0 || m->wear[PART_FOE_BOARD] >= 1.0 ||
+                      (w->foe_wheel_dead[0] && w->foe_wheel_dead[1]);
     const mjWarningStat *bad = w->d->warning;
     if (bad[mjWARN_BADQPOS].number || bad[mjWARN_BADQVEL].number || bad[mjWARN_BADQACC].number)
         m->end = END_VOID;
