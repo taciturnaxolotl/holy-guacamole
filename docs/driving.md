@@ -441,7 +441,7 @@ judges split 17 points each over damage, control and aggression, as in
 How the simulated judges turn a match into points, and when an opponent taps
 out, are made up.
 
-![The page: picking a fight, a match, and the result](match-page.png)
+![The page: picking a fight on a computer and a phone, the settings, and a match](match-page.png)
 
 **The arena** is 8 x 8 ft with walls 4 ft high, as at
 [one Michigan event](https://www.robotcombatevents.com/events/10822).
