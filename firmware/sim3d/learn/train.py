@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""Teach a small network to correct the all-in-one driver, in the 3D simulator.
+
+    pip install mujoco "jax[cpu]" optax numpy
+    cmake -B build-sim3d -S sim3d -DCMAKE_BUILD_TYPE=Release && cmake --build build-sim3d
+    python3 sim3d/learn/train.py speed                      # how fast is this computer?
+    python3 sim3d/learn/train.py train runs/a --hours 8     # stop and start as you like
+    open runs/a/graphs.html                                 # updates as it trains
+    python3 sim3d/learn/train.py test runs/a --fights 40    # against each opponent
+
+Run from firmware/. Soft actor-critic, off policy, because a core only plays about
+ten seconds of match per second: every moment has to be learned from many times.
+The network adds to the rule-based driver's stick and starts by adding nothing, so
+it starts as good as the rules. The critics, used only in training, also see what
+only the simulator knows. Each core plays whole matches; one process learns.
+"""
+
+import argparse
+import csv
+import ctypes
+import json
+import multiprocessing as mp
+import os
+import pickle
+import queue
+import re
+import signal
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ACTIONS = 3
+LOOKS = 10              # hundredths of a second between decisions
+SCALE = 1.0             # most it can add to the stick
+PAIRS = 0.1             # of the time, check the network against the rules on one match
+TEST_SEED = 1_000_000   # training never uses seeds from here up
+
+
+# ---- the simulator ----
+
+def library(build):
+    for name in ("libguac_env.so", "libguac_env.dylib"):
+        if (Path(build) / name).exists():
+            lib = ctypes.CDLL(str(Path(build).resolve() / name))
+            break
+    else:
+        sys.exit(f"no guac_env library in {build}: build sim3d first")
+    lib.env_foe.restype = ctypes.c_char_p
+    for f in ("env_time", "env_dealt", "env_taken"):
+        getattr(lib, f).restype = ctypes.c_double
+    lib.env_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
+                             ctypes.c_float, ctypes.c_float] + [np.ctypeslib.ndpointer(np.float32)] * 2
+    lib.env_step.argtypes = [np.ctypeslib.ndpointer(np.float32), ctypes.c_int, ctypes.c_float,
+                             np.ctypeslib.ndpointer(np.float32), np.ctypeslib.ndpointer(np.float32),
+                             ctypes.POINTER(ctypes.c_float)]
+    return lib
+
+
+def opponents(lib):
+    """{name: number} of every opponent with a body."""
+    out, k = {}, 0
+    while True:
+        name = lib.env_foe(k)
+        if name == b"":
+            return out
+        if name:
+            out[name.decode()] = k
+        k += 1
+
+
+def play(lib, act, foe, seed, quick=1, camera=1, mu=1.0, strength=1.0):
+    """One match. act(obs) gives an action. Returns arrays and a summary."""
+    obs, priv = np.zeros(lib.env_obs(), np.float32), np.zeros(lib.env_priv(), np.float32)
+    if not lib.env_open(str(HERE.parent / "foes").encode(), foe, seed, quick, camera, mu, strength, obs, priv):
+        raise RuntimeError("the simulator did not start")
+    O, P, A, R, end = [obs.copy()], [priv.copy()], [], [], 0
+    reward = ctypes.c_float()
+    while not end:
+        a = np.asarray(act(obs), np.float32)
+        end = lib.env_step(a, LOOKS, SCALE, obs, priv, ctypes.byref(reward))
+        O.append(obs.copy()); P.append(priv.copy()); A.append(a); R.append(reward.value)
+    ep = {"o": np.array(O), "p": np.array(P), "a": np.array(A), "r": np.array(R, np.float32)}
+    ok = end != 3 and all(np.isfinite(x).all() for x in ep.values())
+    return ep, {"foe": foe, "won": end == 1, "ok": ok, "s": lib.env_time(),
+                "dealt": lib.env_dealt(), "taken": lib.env_taken()}
+
+
+# ---- the network, in numpy for the players ----
+
+def np_actor(w, o):
+    """Mean and log standard deviation before the tanh."""
+    x = np.clip((o - w["mean"]) / w["std"], -8, 8)
+    for W, b, g, c in w["layers"]:
+        x = x @ W + b
+        x = (x - x.mean(-1, keepdims=True)) / np.sqrt(x.var(-1, keepdims=True) + 1e-6) * g + c
+        x = np.maximum(x, 0)
+    y = x @ w["out"][0] + w["out"][1]
+    return y[..., :ACTIONS], np.clip(y[..., ACTIONS:], -5, 1)
+
+
+def rules(_):
+    return np.zeros(ACTIONS, np.float32)
+
+
+def best(w):
+    return lambda o: np.tanh(np_actor(w, o)[0])
+
+
+def player(k, build, foes, weights, out, stop):
+    """Play matches for ever. Early ones are the rules, plain or with slow noise."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    lib, rng = library(build), np.random.default_rng([k, time.time_ns()])
+    w = None
+    while not stop.is_set():
+        while True:
+            try:
+                w = weights.get_nowait()
+            except queue.Empty:
+                break
+        foe, seed = int(rng.choice(foes)), int(rng.integers(1, TEST_SEED))
+        luck = {"mu": rng.uniform(0.8, 1.2), "strength": rng.uniform(0.7, 1.4)}
+        if w is not None and rng.random() < PAIRS:
+            pair = [play(lib, act, foe, seed, **luck) for act in (rules, best(w))]
+            if all(i["ok"] for _, i in pair):
+                for (ep, info), who in zip(pair, ("rules", "network")):
+                    out.put((ep, info | {"who": who, "lead": pair[1][1]["won"] - pair[0][1]["won"]}))
+            continue
+        drift = np.zeros(ACTIONS)
+        amount = rng.choice([0.0, 0.3, 0.7])
+
+        def act(o):
+            if w is None:
+                drift[:] = 0.8 * drift + 0.6 * rng.normal(size=ACTIONS)
+                return np.clip(amount * drift, -1, 1)
+            mean, log_std = np_actor(w, o)
+            return np.tanh(mean + np.exp(log_std) * rng.normal(size=ACTIONS))
+
+        ep, info = play(lib, act, foe, seed, **luck)
+        info["who"] = "warm" if w is None else "practice"
+        if info["ok"]:
+            out.put((ep, info))
+
+
+# ---- learning ----
+
+def learner(n_obs, n_priv, width, lr, stay):
+    import jax
+    import jax.numpy as jnp
+    import optax
+
+    def dense(key, a, b, scale=1.0):
+        return [scale * jax.nn.initializers.orthogonal(np.sqrt(2))(key, (a, b)), jnp.zeros(b)]
+
+    def mlp(key, n, out, scale):
+        ks = jax.random.split(key, 3)
+        return {"layers": [dense(ks[0], n, width) + [jnp.ones(width), jnp.zeros(width)],
+                           dense(ks[1], width, width) + [jnp.ones(width), jnp.zeros(width)]],
+                "out": dense(ks[2], width, out, scale)}
+
+    def run(p, x):
+        for W, b, g, c in p["layers"]:
+            x = x @ W + b
+            x = (x - x.mean(-1, keepdims=True)) / jnp.sqrt(x.var(-1, keepdims=True) + 1e-6) * g + c
+            x = jax.nn.relu(x)
+        return x @ p["out"][0] + p["out"][1]
+
+    def init(key):
+        a, c1, c2 = jax.random.split(key, 3)
+        actor = mlp(a, n_obs, 2 * ACTIONS, 0.01)
+        actor["out"][1] = actor["out"][1].at[ACTIONS:].set(-1.5)
+        n = n_obs + n_priv + ACTIONS
+        critic = jax.vmap(lambda k: mlp(k, n, 1, 1.0))(jnp.stack([c1, c2]))
+        s = {"actor": actor, "critic": critic, "target": critic, "log_alpha": jnp.log(0.02)}
+        s["opt"] = (opt.init(actor), opt.init(critic), opt.init(s["log_alpha"]))
+        return s
+
+    opt = optax.chain(optax.clip_by_global_norm(10.0), optax.adam(lr))
+    qs = jax.vmap(run, (0, None))
+
+    def sample(p, o, key):
+        y = run(p, o)
+        mean, log_std = y[..., :ACTIONS], jnp.clip(y[..., ACTIONS:], -5, 1)
+        eps = jax.random.normal(key, mean.shape)
+        u = mean + jnp.exp(log_std) * eps
+        logp = (-0.5 * eps ** 2 - log_std - 0.919 - 2 * (0.6931 - u - jax.nn.softplus(-2 * u))).sum(-1)
+        return jnp.tanh(u), logp
+
+    def update(s, batch, key, learn_actor):
+        k1, k2 = jax.random.split(key)
+        alpha = jnp.exp(s["log_alpha"])
+        full = jnp.concatenate([batch["o"], batch["p"]], -1)
+        full2 = jnp.concatenate([batch["o2"], batch["p2"]], -1)
+        a2, logp2 = sample(s["actor"], batch["o2"], k1)
+        q2 = qs(s["target"], jnp.concatenate([full2, a2], -1))[..., 0].min(0) - alpha * logp2
+        goal = batch["r"] + batch["left"] * q2
+
+        def critic_loss(c):
+            q = qs(c, jnp.concatenate([full, batch["a"]], -1))[..., 0]
+            return ((q - goal) ** 2).mean(-1).sum(), q.mean()
+
+        def actor_loss(p):
+            a, logp = sample(p, batch["o"], k2)
+            q = qs(s["critic"], jnp.concatenate([full, a], -1))[..., 0].min(0)
+            away = (a ** 2).sum(-1)       # leaving the rules has to pay
+            return (alpha * logp + stay * away - q).mean(), (logp.mean(), jnp.abs(a).mean())
+
+        (lc, q), g = jax.value_and_grad(critic_loss, has_aux=True)(s["critic"])
+        d, oc = opt.update(g, s["opt"][1])
+        critic = optax.apply_updates(s["critic"], d)
+        (_, (logp, size)), g = jax.value_and_grad(actor_loss, has_aux=True)(s["actor"])
+        d, oa = opt.update(g, s["opt"][0])
+        d = jax.tree.map(lambda x: x * learn_actor, d)
+        actor = optax.apply_updates(s["actor"], d)
+        # Aim for noise of about 0.15 on each stick.
+        d, ol = opt.update(-(logp - 0.5 * ACTIONS) * learn_actor, s["opt"][2])
+        d = d * learn_actor
+        new = {"actor": actor, "critic": critic, "log_alpha": optax.apply_updates(s["log_alpha"], d),
+               "target": jax.tree.map(lambda t, c: t + 0.005 * (c - t), s["target"], critic),
+               "opt": (oa, oc, ol)}
+        return new, {"critic": lc, "q": q, "size": size, "alpha": alpha, "logp": logp}
+
+    @jax.jit
+    def many(s, batches, key, learn_actor):
+        def one(s, x):
+            return update(s, x[0], x[1], learn_actor)
+        n = batches["r"].shape[0]
+        s, log = jax.lax.scan(one, s, (batches, jax.random.split(key, n)))
+        return s, jax.tree.map(lambda x: x.mean(), log)
+
+    return init, many
+
+
+class Memory:
+    def __init__(self, size, n_obs, n_priv, gamma, ahead):
+        self.size, self.n, self.i, self.gamma, self.ahead = size, 0, 0, gamma, ahead
+        shapes = {"o": n_obs, "p": n_priv, "a": ACTIONS, "r": 0, "left": 0, "o2": n_obs, "p2": n_priv}
+        self.d = {k: np.zeros((size, v) if v else size, np.float32) for k, v in shapes.items()}
+
+    def add(self, ep):
+        T = len(ep["r"])
+        j = np.minimum(np.arange(T) + self.ahead, T)
+        r = np.zeros(T, np.float32)
+        for k in range(self.ahead):
+            r[:T - k] += self.gamma ** k * ep["r"][k:]
+        row = {"o": ep["o"][:T], "p": ep["p"][:T], "a": ep["a"], "r": r, "o2": ep["o"][j], "p2": ep["p"][j],
+               "left": np.where(np.arange(T) + self.ahead >= T, 0.0, self.gamma ** self.ahead)}
+        at = (self.i + np.arange(T)) % self.size
+        for k, v in row.items():
+            self.d[k][at] = v
+        self.i, self.n = (self.i + T) % self.size, min(self.size, self.n + T)
+
+    def draw(self, rng, count, batch, mean, std):
+        at = rng.integers(self.n, size=(count, batch))
+        b = {k: v[at] for k, v in self.d.items()}
+        no = len(mean) - self.d["p"].shape[1]
+        for k, m, s in (("o", mean[:no], std[:no]), ("p", mean[no:], std[no:])):
+            for x in (k, k + "2"):
+                b[x] = np.clip((b[x] - m) / s, -8, 8)
+        return b
+
+
+def to_numpy(actor, mean, std, n_obs):
+    return {"layers": [[np.asarray(x) for x in l] for l in actor["layers"]],
+            "out": [np.asarray(x) for x in actor["out"]], "mean": mean[:n_obs], "std": std[:n_obs]}
+
+
+def train(args):
+    lib = library(args.build)
+    foes, n_obs, n_priv = list(opponents(lib).values()), lib.env_obs(), lib.env_priv()
+    ctx = mp.get_context("spawn")
+    out, stop = ctx.Queue(maxsize=200), ctx.Event()
+    inbox = [ctx.Queue() for _ in range(args.players)]
+    crew = [ctx.Process(target=player, args=(k, args.build, foes, inbox[k], out, stop), daemon=True)
+            for k in range(args.players)]
+    for c in crew:
+        c.start()
+
+    import jax
+    init, many = learner(n_obs, n_priv, args.width, args.lr, args.stay)
+    rng, key = np.random.default_rng(args.seed), jax.random.key(args.seed)
+    memory = Memory(args.memory, n_obs, n_priv, args.gamma, args.ahead)
+    folder = Path(args.run)
+    folder.mkdir(parents=True, exist_ok=True)
+    state, mean, std, updates, seen, before = init(key), None, None, 0, 0, 0.0
+    save = folder / "state.pkl"
+    if save.exists():
+        state, mean, std, updates, seen, before = pickle.loads(save.read_bytes())
+        for q in inbox:
+            q.put(to_numpy(state["actor"], mean, std, n_obs))
+        print(f"carrying on from {seen:,} moments, {before:.1f} h")
+    start = told = time.time()
+    recent, pairs, log = [], [], open(folder / "log.csv", "a")
+    if log.tell() == 0:
+        log.write("hours,moments,updates,won,dealt,taken,critic,q,size,alpha,won_range,lead,range\n")
+    began = None
+    try:
+        while time.time() - start < args.hours * 3600:
+            fresh = 0
+            while True:
+                try:
+                    ep, info = out.get(timeout=1.0 if memory.n < args.warm else 0.001)
+                except queue.Empty:
+                    break
+                memory.add(ep)
+                if info["who"] == "network":
+                    pairs = (pairs + [info["lead"]])[-300:]
+                elif info["who"] != "rules":
+                    recent = (recent + [info])[-300:]
+                fresh += len(ep["r"])
+                if fresh > 5000:
+                    break
+            seen += fresh
+            if memory.n < args.warm:
+                continue
+            if mean is None:
+                x = np.concatenate([memory.d["o"][:memory.n], memory.d["p"][:memory.n]], 1)
+                mean, std = x.mean(0), x.std(0) + 1e-2
+                print(f"{memory.n:,} moments of the rules to start from, {(time.time() - start) / 60:.0f} min",
+                      flush=True)
+            if began is None:
+                began = seen - (max(updates, args.settle) - args.settle) / args.reuse
+            # The critics learn what the rules are worth before the actor may move.
+            settle = updates < args.settle
+            if not settle and updates - args.settle > (seen - began) * args.reuse:
+                time.sleep(0.2)
+                continue
+            key, k = jax.random.split(key)
+            state, info = many(state, memory.draw(rng, 50, args.batch, mean, std), k, 0.0 if settle else 1.0)
+            updates += 50
+            if not settle and updates % 1000 == 0:
+                w = to_numpy(state["actor"], mean, std, n_obs)
+                for q in inbox:
+                    q.put(w)
+            if time.time() - told > args.every:
+                told = time.time()
+                mine = [i for i in recent if i["who"] != "warm"] or recent
+                row = [np.mean([i[k] for i in mine]) for k in ("won", "dealt", "taken")]
+                nums = [float(info[k]) for k in ("critic", "q", "size", "alpha")]
+                nums += [1.96 * np.sqrt(row[0] * (1 - row[0]) / len(mine))]
+                nums += [np.mean(pairs), 1.96 * np.std(pairs) / np.sqrt(len(pairs))] if len(pairs) >= 20 else [np.nan] * 2
+                hours = before + (told - start) / 3600
+                log.write(",".join(f"{x:.5g}" for x in [hours, seen, updates] + row + nums) + "\n")
+                log.flush()
+                print(f"{hours:5.2f} h  {seen:9,} moments  {updates:8,} updates  won {row[0]:.0%} of last "
+                      f"{len(mine)}  dealt {row[1]:.0f} J took {row[2]:.0f} J  corrections {nums[2]:.2f}"
+                      + (f"  ahead of the rules {nums[5]:+.0%} ± {nums[6]:.0%}" if len(pairs) >= 20 else ""), flush=True)
+                graphs(folder, live=True)
+                keep(folder, save, state, mean, std, updates, seen, hours, n_obs)
+    except KeyboardInterrupt:
+        print("stopping")
+    stop.set()
+    graphs(folder)
+    if mean is not None:
+        keep(folder, save, state, mean, std, updates, seen, before + (time.time() - start) / 3600, n_obs)
+    for c in crew:
+        c.terminate()
+    for q in inbox:              # nobody is left to read these
+        q.cancel_join_thread()
+
+
+def graphs(folder, live=False):
+    """Draw log.csv and tests.csv as a page that needs nothing else."""
+    def table(name):
+        if not (folder / name).exists():
+            return []
+        rows = [{k: float(v) for k, v in r.items() if v and v != "nan"} for r in csv.DictReader(open(folder / name))]
+        return sorted(rows, key=lambda r: r["moments"])
+    data = json.dumps({"rows": table("log.csv"), "tests": table("tests.csv"), "live": live})
+    page = (HERE / "graphs.html").read_text().replace("/*DATA*/null", data)
+    tmp = folder / "graphs.tmp"
+    tmp.write_text(page)
+    os.replace(tmp, folder / "graphs.html")
+
+
+def keep(folder, save, state, mean, std, updates, seen, hours, n_obs):
+    import jax
+    tmp = save.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps((jax.device_get(state), mean, std, updates, seen, hours)))
+    os.replace(tmp, save)
+    w = pickle.dumps(to_numpy(state["actor"], mean, std, n_obs))
+    (folder / "actor.pkl").write_bytes(w)
+    (folder / f"actor-{seen // 200_000 * 200}k.pkl").write_bytes(w)
+
+
+# ---- testing ----
+
+def _one(job):
+    build, path, foe, seed, exact, mu, strength = job
+    lib = library(build)
+    if path is None:
+        act = rules
+    else:
+        act = best(pickle.loads(Path(path).read_bytes()))
+    _, info = play(lib, act, foe, seed, quick=not exact, mu=mu, strength=strength)
+    return info
+
+
+def test(args):
+    """The same matches with and without the network."""
+    names = opponents(library(args.build))
+    foes = {n: k for n, k in names.items() if not args.foe or n in args.foe.split(",")}
+    path = args.run if args.run.endswith(".pkl") else str(Path(args.run) / "actor.pkl")
+    if not Path(path).exists():
+        sys.exit(f"no {path}")
+    seeds = [TEST_SEED + args.first + i for i in range(args.fights)]
+    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength)
+            for s in seeds for k in foes.values() for p in (None, path)]
+    with mp.get_context("spawn").Pool(args.players) as pool:
+        got = pool.map(_one, jobs, chunksize=1)
+    r, n = got[0::2], got[1::2]
+    good = [i for i in range(len(r)) if r[i]["ok"] and n[i]["ok"]]
+    print(f"{'opponent':12s} {'rules':>9s} {'network':>9s}   dealt less taken, J")
+    for name, k in list(foes.items()) + [("all", None)]:
+        at = [i for i in good if k is None or r[i]["foe"] == k]
+        won = [sum(x[i]["won"] for i in at) for x in (r, n)]
+        net = [np.mean([x[i]["dealt"] - x[i]["taken"] for i in at]) for x in (r, n)]
+        print(f"{name:12s} {won[0]:4d}/{len(at):<4d} {won[1]:4d}/{len(at):<4d}   {net[0]:5.0f} -> {net[1]:5.0f}")
+    up = sum(n[i]["won"] and not r[i]["won"] for i in good)
+    down = sum(r[i]["won"] and not n[i]["won"] for i in good)
+    se = np.sqrt(up + down) / len(good)
+    print(f"won {up} the rules lost, lost {down} the rules won: "
+          f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
+    if name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name):
+        book = Path(path).parent / "tests.csv"
+        new = not book.exists()
+        with open(book, "a") as f:
+            f.write("moments,fights,rules,network,lead,range\n" * new)
+            f.write(f"{name[1]}000,{len(good)},{won[0]},{won[1]},{(up - down) / len(good):.5g},{1.96 * se:.5g}\n")
+        graphs(book.parent)
+
+
+def _speed(job):
+    build, seconds, seed = job
+    lib, t0, t = library(build), time.time(), 0.0
+    foes = list(opponents(lib).values())
+    while time.time() - t0 < seconds:
+        t += play(lib, rules, foes[seed % len(foes)], TEST_SEED - 1 - seed)[1]["s"]
+        seed += 7
+    return t / (time.time() - t0)
+
+
+def speed(args):
+    print(f"{os.cpu_count()} cores")
+    for n in sorted({1, args.players, os.cpu_count()}):
+        with mp.get_context("spawn").Pool(n) as pool:
+            x = sum(pool.map(_speed, [(args.build, 20, i) for i in range(n)], chunksize=1))
+        print(f"{n:3d} players: {x:6.1f} s of match a second, {x * 3600 * 100 / LOOKS / 1e6:.2f} million moments an hour",
+              flush=True)
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--build", default="build-sim3d")
+    sub = a.add_subparsers(dest="do", required=True)
+    n = max(1, (os.cpu_count() or 2) - 2)
+    t = sub.add_parser("train")
+    t.add_argument("run")
+    t.add_argument("--hours", type=float, default=8)
+    t.add_argument("--players", type=int, default=n)
+    t.add_argument("--reuse", type=float, default=1.0, help="updates per moment played")
+    t.add_argument("--batch", type=int, default=256)
+    t.add_argument("--width", type=int, default=256)
+    t.add_argument("--lr", type=float, default=3e-4)
+    t.add_argument("--stay", type=float, default=0.01, help="cost of correcting the rules")
+    t.add_argument("--gamma", type=float, default=0.99)
+    t.add_argument("--ahead", type=int, default=3, help="steps of real reward in each target")
+    t.add_argument("--memory", type=int, default=3_000_000)
+    t.add_argument("--warm", type=int, default=60_000, help="moments of the rules first")
+    t.add_argument("--settle", type=int, default=10_000, help="updates before the actor may move")
+    t.add_argument("--every", type=float, default=60)
+    t.add_argument("--seed", type=int, default=0)
+    t = sub.add_parser("test")
+    t.add_argument("run", help="a run's folder, or one actor .pkl")
+    t.add_argument("--fights", type=int, default=20, help="against each opponent")
+    t.add_argument("--first", type=int, default=0)
+    t.add_argument("--foe", help="only these, with commas between")
+    t.add_argument("--exact", action="store_true", help="the slow physics results are quoted from")
+    t.add_argument("--mu", type=float, default=1.0)
+    t.add_argument("--strength", type=float, default=1.0)
+    t.add_argument("--players", type=int, default=os.cpu_count())
+    t = sub.add_parser("graphs")
+    t.add_argument("run")
+    t = sub.add_parser("speed")
+    t.add_argument("--players", type=int, default=n)
+    args = a.parse_args()
+    {"train": train, "test": test, "speed": speed,
+     "graphs": lambda a: graphs(Path(a.run))}[args.do](args)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,66 @@
+# Teaching the auto driver
+
+`train.py` teaches a small network to correct the all-in-one driver (`brain/brain.c`)
+in the 3D simulator. The rules keep driving, and the network adds to their stick and can
+hold or release their brake. It starts by adding nothing, so it starts as good as the
+rules.
+
+## Run it on a Mac
+
+Once, from `firmware/`:
+
+```sh
+python3 -m venv .venv && source .venv/bin/activate
+pip install mujoco "jax[cpu]" optax numpy
+cmake -B build-sim3d -S sim3d -DCMAKE_BUILD_TYPE=Release && cmake --build build-sim3d
+python3 sim3d/learn/train.py speed
+```
+
+Then leave it overnight, plugged in with the lid open:
+
+```sh
+caffeinate -i python3 sim3d/learn/train.py train runs/night1 --hours 10
+open runs/night1/graphs.html      # updates every minute
+```
+
+Ctrl-C stops it, and the same command carries on. After a restart it plays a few minutes
+before it learns again, as past matches are not kept.
+
+"Ahead of the rules" is the graph to trust: both drivers play the same matches with no
+practice noise. When its shading stays above zero, check with matches it has never seen:
+
+```sh
+python3 sim3d/learn/train.py test runs/night1 --fights 40
+```
+
+Start a new folder when the simulator changes. A network trained on old damage or judging
+rules has learned the wrong game.
+
+## Why it works this way
+
+A core plays about 10 s of match a second, which is slow for learning. So:
+
+- **Learn from every tenth of a second, several times.** Soft actor-critic keeps old
+  moments and reuses them. PPO, the usual choice, throws them away, and evolution gets one
+  score from a whole match. [FlashSAC](https://arxiv.org/abs/2604.04539) and
+  [SimbaV2](https://arxiv.org/abs/2502.15280) are recent versions of the idea.
+- **Correct a driver that already works.**
+  [ResFiT](https://arxiv.org/abs/2509.19301) reports needing about 200 times fewer
+  steps than PPO this way, on one simulated task. Matches the rules played go in first, as in
+  [RLPD](https://arxiv.org/abs/2302.02948).
+- **Let only the judge see everything.** The network sees what the driver's camera tracks
+  give it, late and noisy. The critics, used only in training, also see true positions
+  and damage.
+- **Vary grip and part strength** (0.8 to 1.2 and 0.7 to 1.4 times), as the real ones are guesses.
+
+It uses CPU cores. The one Mac GPU port of MuJoCo we read about,
+[metal-mujoco](https://github.com/Ethan-shark/metal-mujoco), does not do cylinders or meshes.
+
+## Not done yet
+
+- **Opponents that learn too.** Ours follow fixed rules, so the network may learn their habits.
+  [RoboStriker](https://arxiv.org/abs/2608.16195) trains two boxers against each
+  other, and found that it only worked after a warm-up against an easy opponent.
+- **Matching the real robot.** [Drone racing](https://pmc.ncbi.nlm.nih.gov/articles/10468397)
+  corrected its simulator with about 50 s of real flight. Our flight logs could do the same.
+- **Running it on the robot.** It needs an overhead camera, like the rules it corrects.

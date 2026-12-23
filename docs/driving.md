@@ -620,20 +620,32 @@ Weaker versions that kept steering did not calm it.
 
 ### Would a small neural network drive better?
 
-No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
-way the opponent faces, where the middle is) 0.12 s late, and moved the stick. It was
-trained by evolution for 25 rounds of 120 short matches on today's guac and 18 more on
-a quicker one, before the tyres were fixed. On the fixed sim with half the wheel
-inertia, 75 matches each:
+Slightly, in the simulator. A network that corrects the rules' stick and brake, trained for
+1.6 hours on four cores, played 720 matches it had never seen, and the rules played the
+same ones:
 
-| Driver | Won |
-|---|---|
-| The rules in `brain/brain.c` | 52 |
-| Network | 49 |
-| Straight at the opponent | 43 |
+| Opponent, 80 matches each | Rules won | Network won |
+|---|---|---|
+| Rammer | 73 | 74 |
+| Vertical spinner | 76 | 80 |
+| Wedge | 21 | 29 |
+| Horizontal bar | 8 | 25 |
+| Drum | 73 | 70 |
+| Viper with wedge | 71 | 76 |
+| Viper with bar | 16 | 18 |
+| Viper with drum | 76 | 76 |
+| DDT | 19 | 10 |
+| All 720 | 433 | 458 |
 
-It would need to know where the opponent is, so it could not run from the robot's own
-sensors. A longer training run on the fixed sim could still do better.
+It is ahead by 3.5 points, give or take 3.3, so only just more than luck explains. The gain against
+the bar is clear. It may be worse against DDT. These use `step=1e-4 contact=5e-4`, both drivers see through the simulated
+camera, and the judging and the three newest opponents came later.
+
+[learn/README.md](../firmware/sim3d/learn/README.md) says how it is trained and how to
+run it for longer. It would need an overhead camera on the real robot, like the rules it corrects.
+
+An earlier network of 194 weights drove by itself and learned by evolution from whole
+matches. It won 49 of 75, against 52 for the rules.
 
 Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a

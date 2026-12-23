@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Guac training</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e4e4e2;--s1:#257de0;--s2:#f47230}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101010;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0}p{margin:2px 0 0;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px;margin-top:20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+section.wide{grid-column:1/-1}svg{display:block;width:100%;margin-top:8px;overflow:visible}
+text{fill:var(--soft);font-size:12px}.key{display:flex;gap:16px;margin-top:6px;color:var(--soft)}
+.key i{display:inline-block;width:16px;height:2px;margin-right:6px;vertical-align:middle}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;box-shadow:0 2px 8px #0003;display:none}
+details{margin-top:20px;color:var(--soft)}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 12px 2px 0;text-align:right}
+.scroll{overflow-x:auto}
+</style>
+<main><h1>Guac training</h1><p id="now"></p><div class="grid" id="grid"></div>
+<details><summary>All the numbers</summary><div class="scroll"><table id="table"></table></div></details></main><div id="tip"></div>
+<script>
+const {rows, tests, live} = /*DATA*/null;
+const NS = "http://www.w3.org/2000/svg", grid = document.getElementById("grid"), tip = document.getElementById("tip");
+const el = (p, n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; p.append(e); return e; };
+const html = (p, n, t, c) => { const e = document.createElement(n); if (t != null) e.textContent = t; if (c) e.className = c; p.append(e); return e; };
+const ms = x => x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : Math.round(x / 1e3) + "k";
+const last = rows[rows.length - 1];
+document.getElementById("now").textContent = last ? `${last.hours.toFixed(1)} h, ${ms(last.moments)} moments of match played, ${ms(last.updates)} learning steps` + (live ? ". Updates by itself." : "") : "Playing the first matches.";
+function ticks(lo, hi) {
+  const raw = (hi - lo) / 6, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw), out = [];
+  for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + s * 1e-6; v += s) out.push(Math.abs(v) < s / 1e6 ? 0 : v);
+  return out;
+}
+function chart(title, note, data, series, o = {}) {
+  data = data.filter(r => series.some(s => Number.isFinite(r[s.k])));
+  if (!data.length) return;
+  const sec = html(grid, "section", null, o.wide ? "wide" : ""); html(sec, "h2", title); html(sec, "p", note);
+  if (series.length > 1) { const k = html(sec, "div", null, "key"); for (const s of series) { const d = html(k, "span"); html(d, "i").style.background = s.c; d.append(s.n); } }
+  const W = Math.max(280, sec.clientWidth - 32), H = o.wide ? 260 : 190, L = 44, R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
+  const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title});
+  const all = data.flatMap(r => series.flatMap(s => { const e = s.e ? r[s.e] || 0 : 0; return [r[s.k] - e, r[s.k] + e]; })).filter(Number.isFinite);
+  if (o.zero != null) all.push(o.zero);
+  let lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || Math.abs(hi) || 1) * .08; lo -= o.floor && lo <= pad ? lo : pad; hi += pad;
+  const x1 = Math.max(...data.map(r => r.moments)), x0 = Math.min(...data.map(r => r.moments)), sx = v => L + (W - L - R) * (x1 > x0 ? (v - x0) / (x1 - x0) : .5), sy = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  for (const v of ticks(lo, hi)) { el(svg, "line", {x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "var(--line)"}); el(svg, "text", {x: L - 8, y: sy(v) + 4, "text-anchor": "end"}, f(v)); }
+  if (x1 > x0) for (const v of ticks(x0, x1)) el(svg, "text", {x: sx(v), y: H - 18, "text-anchor": "middle"}, ms(v));
+  el(svg, "text", {x: W - R, y: H - 2, "text-anchor": "end"}, "moments of match played");
+  if (o.zero != null) el(svg, "line", {x1: L, x2: W - R, y1: sy(o.zero), y2: sy(o.zero), stroke: "var(--soft)"});
+  for (const s of series) {
+    const d = data.filter(r => Number.isFinite(r[s.k])), path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
+    if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + r[s.e], d) + path(r => r[s.k] - r[s.e], [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
+    el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
+    if (o.dots) for (const r of d) { if (s.e) el(svg, "line", {x1: sx(r.moments), x2: sx(r.moments), y1: sy(r[s.k] - r[s.e]), y2: sy(r[s.k] + r[s.e]), stroke: s.c, "stroke-width": 2}); el(svg, "circle", {cx: sx(r.moments), cy: sy(r[s.k]), r: 5, fill: s.c, stroke: "var(--card)", "stroke-width": 2}); }
+  }
+  const hair = el(svg, "line", {y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"});
+  svg.addEventListener("pointermove", e => {
+    const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, r = data.reduce((a, c) => Math.abs(sx(c.moments) - x) < Math.abs(sx(a.moments) - x) ? c : a);
+    hair.setAttribute("x1", sx(r.moments)); hair.setAttribute("x2", sx(r.moments)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(); html(tip, "div", ms(r.moments) + " moments").style.color = "var(--soft)";
+    for (const s of series) if (Number.isFinite(r[s.k])) { const d = html(tip, "div"); html(d, "b", f(r[s.k]) + (s.e && r[s.e] ? " ± " + f(r[s.e]) : "")); d.append(" " + s.n); }
+    tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px";
+  });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); });
+}
+const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
+const both = "Same matches played by each. Above zero beats the rules. Bars are 95% ranges.";
+chart("Tested against the rules", both, tests, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1, dots: 1});
+chart("Ahead of the rules", "Paired matches during training, last 300 pairs, no practice noise. Shading is the 95% range.", rows, [{k: "lead", e: "range", n: "more matches won than the rules", c: blue}], {zero: 0, f: pc, wide: 1});
+chart("Practice matches won", "Last 300, with random noise added to try new things.", rows, [{k: "won", e: "won_range", n: "won", c: blue}], {f: pc});
+chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
+chart("How much it changes the driving", "Average correction. 0 is the rules, 1 is full stick.", rows, [{k: "size", n: "correction", c: blue}], {floor: 1});
+chart("Prediction error", "How wrong it is about what comes next. Should fall, then hold.", rows.slice(1), [{k: "critic", n: "error", c: blue}], {floor: 1});
+const t = document.getElementById("table"), cols = rows.length ? Object.keys(rows[0]) : [];
+const h = html(t, "tr"); cols.forEach(c => html(h, "th", c));
+rows.forEach(r => { const q = html(t, "tr"); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); });
+if (live) setTimeout(() => location.reload(), 60000);
+</script></html>

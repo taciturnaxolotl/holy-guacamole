@@ -69,3 +69,21 @@ if(APPLE)
             @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:${program}>)
     endforeach()
 endif()
+
+# The same matches as a library, for learn/train.py.
+add_library(guac_env SHARED
+    learn/env.c
+    match3d.c
+    ${SIM_DIR}/pilot.c
+    ${SIM_DIR}/opponent.c
+    ${SIM_DIR}/camera.c
+    ${ROOT_DIR}/brain/brain.c
+)
+target_include_directories(guac_env PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SIM_DIR} ${ROOT_DIR})
+set_target_properties(world3d PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(guac_env PRIVATE world3d)
+if(APPLE)
+    get_filename_component(MUJOCO_NAME ${MUJOCO_LIB} NAME)
+    add_custom_command(TARGET guac_env POST_BUILD COMMAND install_name_tool -change
+        @rpath/mujoco.framework/Versions/A/${MUJOCO_NAME} @rpath/${MUJOCO_NAME} $<TARGET_FILE:guac_env>)
+endif()
