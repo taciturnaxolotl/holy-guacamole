@@ -803,8 +803,8 @@ function notice() {
   if (open && s.time - open.t > .04) {
     const { them, us, t } = open, j = Math.max(them, us), x = (s.x + s.fx) / 2, y = (s.y + s.fy) / 2; open = null;
     if (j >= 1) {
-      { // the teeth go counter-clockwise from above, so sparks leave square to the line between the robots
-        const ax = s.fx - s.x, ay = s.fy - s.y; burst(x, y, .03, j, -ay, ax);
+      { // the teeth go clockwise from above, so sparks leave square to the line between the robots
+        const ax = s.fx - s.x, ay = s.fy - s.y; burst(x, y, .03, j, ay, -ax);
       }
       sound.hit(j, x); if (j >= 10 && !calm) stop = Math.min(.12, .03 + j * .003);
       for (let i = 0; i < Math.min(5, j / 5); i++) { const a = Math.random() * 6.28, l = .01 + Math.random() * .03; mark(x + .02 * Math.cos(a), y + .02 * Math.sin(a), x + l * Math.cos(a), y + l * Math.sin(a), .003, .5, "214,186,140"); }

@@ -22,7 +22,7 @@ typedef enum {
     FOE_BAR            /* horizontal spinner: slow to spin up, so press it */
 } foe_t;
 
-/* When it does what. Tuned by sim/tune.c. */
+/* When it does what. Mostly tuned by search: see docs/driving.md. */
 typedef struct {
     float slow_rpm;      /* below this it only tries to survive and spin up */
     float ready_rpm;     /* above this it goes back to fighting */

@@ -343,12 +343,10 @@ and a synthetic IMU. Two front-ends share one plant + one sensor model:
 - `robot_sim.c`: headless pure-angular kinematics (deterministic filter tests).
 - `drive.c`: interactive raylib top-down view (hand-driving, watch heading lock).
 - `match.c`: a whole fight, with `opponent.c` and a simulated driver, `pilot.c`.
-  Any code can drive it through `match_step()`.
-- `strategy.c`: command-line tool that compares tactics over many fights;
-  `tune.c` searches for the all-in-one driver's settings.
+  Any code can drive it through `match_step()`. The tests run it; to compare
+  tactics, use `fights3d` in `sim3d/`.
 - `../brain/`: that driver. It includes nothing from the sim or the firmware, so
   a laptop with a camera can run it too; `camera.c` models what it would see.
-- `web/`: the same fight compiled to WebAssembly, playable in a browser.
 - `tests/test_scenarios.c`, `tests/test_match.c`: assert-based regression → CTest.
 
 `sim3d/` is a separate MuJoCo simulator for lifting, flipping and driving upside
