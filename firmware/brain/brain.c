@@ -25,7 +25,7 @@
 
 const brain_tuning_t brain_tuning_default = {
     .slow_rpm = 1740.0f, .ready_rpm = 2180.0f, .finish_rpm = 1700.0f,
-    .trade_rpm = 3890.0f,
+    .trade_rpm = 2180.0f,
     .evade_range = 0.83f, .evade_stick = 0.28f, .evade_out = 0.59f,
     .cross_stick = 0.94f, .strike_range = 0.46f, .strike_stick = 0.37f,
     .open_angle = 2.23f, .step_range = 0.64f, .step_stick = 0.72f, .step_in = -0.17f,

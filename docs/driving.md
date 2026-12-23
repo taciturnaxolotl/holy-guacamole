@@ -403,6 +403,12 @@ tried 25 sticks a second ahead in a rough model and took the best one won 16 of
 40 against the wedge and bar, the same as the rules. With the extra 0.3 g it did
 worse, 7 of 30 against 20. It is not in the code.
 
+**Attacking a guarded front.** The all-in-one driver used to strike a vertical spinner,
+drum or wedge head on only above 3,890 rpm, which it hardly ever reached, so it hung back
+next to them. It now strikes as soon as it has spun back up, 2,180 rpm. That won 108 of
+112 matches against 104 over seven such opponents, so it is bolder and no worse. Going
+back in even earlier, at 1,700 rpm, won 101.
+
 **Assists for a person driving.** Measured before "Damage by part"; rerun
 with an earlier version of that, 30 matches each, the steering cut won 21 against
 8 without. These need nothing the board doesn't have. The
