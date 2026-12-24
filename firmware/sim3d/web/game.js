@@ -864,10 +864,10 @@ function tune() {
   if (arm === 2 && was !== 2 && auto && phase === "fight") driver(false);
   if (ch[8] > 0 && !radio.start && !$("settings").open) { if (phase === "menu" || phase === "result") begin(); else tidy(); }
   radio.start = ch[8] > 0;
-  $("rc").textContent = auto || radio.keys ? "" : arm === 0 ? "Flip SE down, then up to arm" : arm === 1 ? "Flip SE up to arm"
+  $("rc").textContent = auto || radio.keys ? "" : arm === 0 ? "Flip SF up, then down to arm" : arm === 1 ? "Flip SF down to arm"
     : mode === 1 && Math.hypot(seen[0], seen[1]) > .3 ? "SPIN doesn’t steer. Move SC up to DRIFT"
     : mode ? `${MODES[mode]} at ${radio.state & 16 ? 75 : 65}%` : "Stopped. Move SC to spin";
-  $("rc-menu").textContent = "Zorro connected. SA starts, SE arms.";
+  $("rc-menu").textContent = "Zorro connected. SA starts, SF arms.";
   if ($("settings").open) meters(short);
   return !radio.keys;
 }

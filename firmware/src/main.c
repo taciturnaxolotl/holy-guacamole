@@ -76,8 +76,8 @@ static spin_lock_t *est_lock;
 /* The way cad/parts/ring is drawn: its teeth bite clockwise, seen from above. If you
  * fit the ring the other way up, make this SPIN_CCW and reverse both motors. */
 #define ROBOT_SPIN SPIN_CW
-/* Coin spin and car mode on the SF switch, and a hop on the mode switch. Read docs/tricks.md before turning it on:
- * they need a closed box and some checks first. */
+/* Coin spin and car mode on the SE switch, and a hop on the mode switch. Read
+ * docs/tricks.md before turning it on: they need a closed box and some checks first. */
 #define ROBOT_TRICKS false
 /* Keep the heading through tilting, from the gyro's x and y. If either is the wrong way
  * round the heading is useless even on the flat, so do the gyro check in

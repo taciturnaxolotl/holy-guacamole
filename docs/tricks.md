@@ -75,7 +75,7 @@ the heading up by itself when car mode starts.
 
 ## Turning them on
 
-Set `ROBOT_TRICKS` to `true` in `firmware/src/main.c`. Then, with SF up:
+Set `ROBOT_TRICKS` to `true` in `firmware/src/main.c`. Then, with SE down:
 
 | SC | |
 |---|---|
@@ -83,11 +83,11 @@ Set `ROBOT_TRICKS` to `true` in `firmware/src/main.c`. Then, with SF up:
 | SPIN | coin spin |
 | DRIFT | car mode |
 
-With SF down, flick SC from DRIFT to SPIN and back within 0.4 s to hop. STOP never does
+With SE up, flick SC from DRIFT to SPIN and back within 0.4 s to hop. STOP never does
 anything but stop.
 
-SF down goes back to normal. SF has to be seen down after arming before a trick will
-start. SF is assumed to be on channel 6, from the notes in `sim/zorro_detect.c`: check
+SE up goes back to normal. SE has to be seen up after arming before a trick will
+start. SE is on channel 6 in the `ELRS` radio model, and locked off in `GUAC`: check
 it with `chanmon`. SB must not be up, because that is calibration.
 
 ## Before the first try

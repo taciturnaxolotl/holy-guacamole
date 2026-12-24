@@ -914,8 +914,8 @@ plain disc rides instead. The arena has a roof at 1.2 m.
 
 Plug the Zorro in by USB, pick USB Joystick (HID) on its screen, open the page in Chrome
 and press SA. The page then reads it as the robot does: the switches go through the
-firmware's own `rc_to_command()` and arming check, so SE has to go down and then up to
-arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SF up does the
+firmware's own `rc_to_command()` and arming check, so SF has to go up and then down to
+arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SE down does the
 tricks. SA starts a match and
 puts things back in the dojo. SB (calibration and logs) does nothing there.
 

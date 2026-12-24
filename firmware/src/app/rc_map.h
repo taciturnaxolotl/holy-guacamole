@@ -15,13 +15,13 @@
  *   idx 1  ch2  Elevator  Right stick Y  -> translation Y (fwd/back)
  *   idx 2  ch3  Throttle  Left stick Y   -> unused
  *   idx 3  ch4  Rudder    Left stick X   -> heading trim
- *   idx 4  ch5  SE        arm
- *   idx 5  ch6  SF        tricks, if the build has them on: with SF up, mode
+ *   idx 4  ch5  SF        arm (down)
+ *   idx 5  ch6  SE        tricks, if the build has them on: with SE down, mode
  *                                    SPIN is the coin and DRIFT the car
  *   idx 6  ch7  SB        low: fight log, middle: test log,
  *                                    high: calibration (in SPIN mode only, and
  *                                    only if it was so when arming)
- *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT). With tricks on and SF down, a quick
+ *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT). With tricks on and SE up, a quick
  *                                    flick from DRIFT to SPIN and back hops
  *   idx 9  ch10           attack button
  */
