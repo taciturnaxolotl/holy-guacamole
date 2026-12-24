@@ -25,3 +25,6 @@ void crsf_poll(crsf_state_t *state);
 
 /* Check if RC link is alive (received frame within timeout). */
 bool crsf_link_alive(const crsf_state_t *state, uint32_t timeout_ms);
+
+/* Send the pack voltage back to the radio through the receiver. Never blocks. */
+void crsf_send_battery(float volts);
