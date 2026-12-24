@@ -39,6 +39,7 @@
 #define RAD_TO_DEG 57.2958f
 #define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
+#define BATTERY_TELEMETRY_MS 200
 #define SENSOR_PERIOD_US 500    /* 2 kHz sensor cadence on core 0 */
 
 /* 1200-baud touch: a host that sets the CDC line coding to 1200 baud wants
@@ -396,6 +397,14 @@ static void core1_control_loop(void) {
                 .batt_mv = batt_mv, .calibrating = calibrating, .faults = faults,
                 .rc_age_us = rc_age_us, .est_age_us = est_age_us });
             fault_log_sample(&rec);
+        }
+
+        /* The only battery warning the driver gets while the LED is busy
+         * showing the heading. */
+        static uint32_t last_batt = 0;
+        if (now - last_batt >= BATTERY_TELEMETRY_MS) {
+            last_batt = now;
+            crsf_send_battery(battery_pack_voltage());
         }
 
         /* Dashboard snapshot, 50 Hz. */

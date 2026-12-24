@@ -55,6 +55,7 @@ add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 
 # Pure mapping layers: CRSF channels -> command, LED blink/strobe schedule.
 add_hg_test(test_rc_command ${SRC_DIR}/app/rc_command.c)
+add_hg_test(test_crsf_frame)
 add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 
 # Flight log: ring, rates and sessions, then saving to a simulated flash chip.
