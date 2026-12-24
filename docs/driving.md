@@ -13,7 +13,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 1. **Spin up before going in.** From rest it takes about 2.3 s to pass
    3,000 rpm with the stick centred.
-2. **Hold attack the whole time.** See the next section.
+2. **Don't bother holding attack.** 65% throttle does as well as 75% in whole
+   matches. See the next section.
 3. **Cross the arena at full stick, then ease to about 40% for the last half
    metre.** Full stick is twice as fast and costs about 10% of the spin. Against
    opponents that wait or stand still this was slightly quicker than one stick
@@ -31,8 +32,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 ## Does attack mode make sense?
 
-The speed does, the button doesn't. Nothing tried was better with attack
-released. Full stick, 16 fights per opponent and speed:
+Not clearly. In the flat sim 75% hits harder than 65%, but whole matches in the 3D sim
+don't show a gain. Flat sim, full stick, 16 fights per opponent and speed:
 
 | Spin throttle | Speed at full stick | Spin while moving | Hits over 20 J per minute, rammer / parked |
 |---|---|---|---|
@@ -48,8 +49,18 @@ takes about a second to spin up and the last half metre takes less. Lowering the
 throttle automatically with the stick was worse for the same reason. Going above
 75% hits harder and less often, and finished fights no sooner outside the noise.
 
-So make 75% the normal speed. The button could then select something slower for
-testing.
+Whole matches in the 3D sim, where hits also wear out our own parts: seven opponents,
+the same seeds for each speed, no spin cap, clockwise, full time step.
+
+| Throttle | Steady spin | Clumsy person | All-in-one driver |
+|---|---|---|---|
+| 55% | not measured | 40 of 56 | 36 of 55 |
+| **65% (normal)** | about 2,950 rpm | 42 of 56 | 39 of 55 |
+| 75% (attack) | about 3,400 rpm | 35 of 56 | 41 of 55 |
+
+None of these differences is clear of luck (65% against 75% for the person: p = 0.14).
+So 65% stays the normal speed, and holding attack is optional. In a match the spin
+averages only 2,100 to 2,300 rpm at those two, because hits keep taking it away.
 
 ## Attack patterns
 
