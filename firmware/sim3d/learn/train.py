@@ -506,7 +506,7 @@ def test(args):
     print(f"won {up} the rules lost, lost {down} the rules won: "
           f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
     if args.final:
-        how = [args.exact and "exact physics" or "fast physics (which flatters networks)", args.vary and "varied grip and strength", args.mirror and "mirrored"]
+        how = [args.exact and "exact physics" or "fast physics (which may flatter networks)", args.vary and "varied grip and strength", args.mirror and "mirrored"]
         (Path(path).parent / "final.json").write_text(json.dumps(
             {"pairs": len(good), "gained": int(up), "lost": int(down), "how": ", ".join(h for h in how if h)}))
     usual = not (args.foe or args.exact or args.mirror or args.vary) and args.mu == args.strength == 1.0
