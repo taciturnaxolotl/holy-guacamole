@@ -90,7 +90,7 @@ def main():
     a.add_argument("--batch", type=int, default=1024)
     a.add_argument("--width", type=int, default=256)
     args = a.parse_args()
-    n_obs, n_priv, rng, key = 38, 33, np.random.default_rng(1), jax.random.key(5)
+    n_obs, n_priv, rng, key = 38, 44, np.random.default_rng(1), jax.random.key(5)
     if args.state:
         state = pickle.loads(Path(args.state).read_bytes())[0]
         n_obs, args.width = state["actor"]["layers"][0][0].shape
@@ -101,13 +101,16 @@ def main():
     state = jax.device_get(state)
     normal = jax.random.normal
 
-    def exactly(state, b, on):
+    exact = []
+
+    def exactly(state, b, on, key):
         jax.config.update("jax_enable_x64", True)
         jax.random.normal = lambda k, shape: normal(k, shape, np.float32)     # the same numbers
         try:
             up = lambda t: jax.tree.map(lambda x: np.asarray(x, np.float64) if np.asarray(x).dtype == np.float32
                                         else np.asarray(x), t)
-            return jax.device_get(train.learner(n_obs, n_priv, args.width, 3e-4, 0.01, args.judge)[1](up(state), up(b), key, on))[0]
+            exact or exact.append(train.learner(n_obs, n_priv, args.width, 3e-4, 0.01, args.judge)[1])
+            return jax.device_get(exact[0](up(state), up(b), key, on))[0]
         finally:
             jax.random.normal = normal
             jax.config.update("jax_enable_x64", False)
@@ -166,22 +169,27 @@ def main():
     print(f"{'':33s}{'MLX off by':>12s}{'JAX off by':>12s}   as a part of the distance moved")
     for case, start, n, on in (("", state, 1, 1.0), ("", state, 10, 0.0), ("", state, 10, 1.0), ("", state, 50, 1.0),
                                ("high", hard["high"], 1, 1.0), ("low", hard["low"], 1, 1.0), ("low", hard["low"], 1, 0.0)):
-        b = {k: v[:n] for k, v in (big if case else rows).items()}
-        noise = np.stack([[normal(k, (args.batch, train.ACTIONS)) for k in jax.random.split(k2)]
-                          for k2 in jax.random.split(key, n)], 1)
-        s1, log1 = jax.device_get(many(start, b, key, on))
-        s2, log2 = fast.updates(fast.load(start), b, mx.array(noise), on)
-        s2, true = fast.save(s2), exactly(start, b, on)
-        assert all(p[1][0].count == q[1][0].count for p, q in zip(s1["opt"], s2["opt"]))
-        off = [[apart(true[k], s[k], start[k]) for k in NAMES]
-               + [apart(*([getattr(o[1][0], v) for o in t["opt"]] for t in (true, s, start))) for v in ("mu", "nu")]
-               for s in (s2, s1)]
+        # Now and then rounding puts one of a batch on the other side of a bend, in either
+        # learner, and the gradient jumps. So the hard cases go by the middle one of five.
+        tries, offs, logs = 5 if case else 1, [], []
+        for t in range(tries):
+            b, k1 = {k: v[t * n:t * n + n] for k, v in (big if case else rows).items()}, jax.random.fold_in(key, t)
+            noise = np.stack([[normal(k, (args.batch, train.ACTIONS)) for k in jax.random.split(k2)]
+                              for k2 in jax.random.split(k1, n)], 1)
+            s1, log1 = jax.device_get(many(start, b, k1, on))
+            s2, log2 = fast.updates(fast.load(start), b, mx.array(noise), on)
+            s2, true = fast.save(s2), exactly(start, b, on, k1)
+            assert all(p[1][0].count == q[1][0].count for p, q in zip(s1["opt"], s2["opt"]))
+            offs.append([[apart(true[k], s[k], start[k]) for k in NAMES]
+                         + [apart(*([getattr(o[1][0], v) for o in t["opt"]] for t in (true, s, start))) for v in ("mu", "nu")]
+                         for s in (s2, s1)])
+            logs.append(max(abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1))
+        off, logs = np.median(offs, 0), max(logs)
         label = f"{case:4s} {n:3d} updates{'' if on else '*':1s}"
         for name, m, j in zip(NAMES + ("Adam's mean", "Adam's square"), *off):
             wrong = not (np.isfinite(m) and m <= max(5 * j, ROOM[n]))
             bad |= wrong
             print(f"{label} {name:14s}  {m:12.1e}{j:12.1e}{'   <- WRONG' if wrong else ''}")
-        logs = max(abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1)
         bad |= not logs <= 1e-2
         print(f"{label} losses         {logs:12.1e} from JAX")
     print("* while the actor is held still\n" + ("NOT the same" if bad else "They match."))

@@ -156,7 +156,7 @@ function chart(title, note, data, series, o = {}) {
   if (!data.length) return;
   const sec = card(title, note, o.wide);
   if (series.length > 1) { const k = html(sec, "div", null, "key"); for (const s of series) { const d = html(k, "span"); html(d, "i").style.background = s.c; d.append(s.n); } }
-  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), R = 10, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
+  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), R = 16, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
   const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title});
   const all = data.flatMap(r => series.flatMap(s => { const e = s.e ? r[s.e] || 0 : 0; return [r[s.k] - e, r[s.k] + e]; })).filter(Number.isFinite);
   if (o.zero != null) all.push(o.zero);
@@ -164,7 +164,7 @@ function chart(title, note, data, series, o = {}) {
   const L = Math.max(44, ...ticks(lo, hi).map(v => 7 * f(v).length + 10));
   const x1 = Math.max(...data.map(r => r.moments)), x0 = Math.min(...data.map(r => r.moments)), sx = v => L + (W - L - R) * (x1 > x0 ? (v - x0) / (x1 - x0) : .5), sy = v => T + (H - T - B) * (hi - v) / (hi - lo);
   for (const v of ticks(lo, hi)) { el(svg, "line", {x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "var(--line)"}); el(svg, "text", {x: L - 8, y: sy(v) + 4, "text-anchor": "end"}, f(v)); }
-  if (x1 > x0) for (const v of ticks(x0, x1)) el(svg, "text", {x: sx(v), y: H - 18, "text-anchor": "middle"}, ms(v));
+  if (x1 > x0) for (const v of ticks(x0, x1)) el(svg, "text", {x: sx(v), y: H - 18, "text-anchor": "middle"}, v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : ms(v));
   el(svg, "text", {x: W - R, y: H - 2, "text-anchor": "end"}, "moments of match played");
   if (o.zero != null) el(svg, "line", {x1: L, x2: W - R, y1: sy(o.zero), y2: sy(o.zero), stroke: "var(--soft)"});
   for (const s of series) {
@@ -203,7 +203,7 @@ heading("How it drives");
 plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
 if (many) plot("Damage per practice match, J", "Dealt less taken.", r => r.rows.map(d => ({moments: d.moments, net: d.dealt - d.taken})), {k: "net"}, {zero: 0});
 else chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
-plot("Practice matches won", "Last 300, with random moves added and harder opponents picked more often, so expect less than in real matches.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
+plot("Practice matches won", "Last 300, not the real score: random moves are added, close opponents are picked more often, and ones it can't beat may be made weaker.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
 runs.forEach((r, i) => { if (r.study) { const own = many ? colors[i] : undefined; learned(r.study, of(r), own); arena(r.study, of(r), own); } });
 heading("Training health");
 plot("Prediction error", "Critic loss. Should fall, then hold." + apart, r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1, smooth: 1});

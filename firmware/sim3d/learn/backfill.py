@@ -75,8 +75,11 @@ def main():
     book = open(folder / "pairs-before.csv", "a", buffering=1)
     if book.tell() == 0:
         book.write("moments,foe,rules,network\n")
+    robot = (args.rock, args.flat) + train.play.__defaults__[4][2:]       # older ones have no spin
+    if args.spin:
+        robot = robot[:2] + (args.spin,)
     with mp.get_context("spawn").Pool(args.players, setup, (args.code,)) as pool:
-        work = [(args.build, str(p), foes[f], (args.rock, args.flat) + ((args.spin,) if args.spin else ()), int(rng.integers(2 ** 62))) for _, f, p in jobs]
+        work = [(args.build, str(p), foes[f], robot, int(rng.integers(2 ** 62))) for _, f, p in jobs]
         for k, ((at, foe, _), (rules, network)) in enumerate(zip(jobs, pool.imap(pair, work)), 1):
             book.write(f"{at},{foe},{rules},{network}\n")
             if k % 24 == 0:

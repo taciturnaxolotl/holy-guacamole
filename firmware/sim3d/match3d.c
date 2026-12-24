@@ -104,7 +104,11 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
         push[0] *= c->foe_ease;
         push[1] *= c->foe_ease;
     }
-    w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
+    if (w->arm_u >= 0) {
+        w->m->actuator_forcerange[2 * w->arm_u] *= c->foe_ease;
+        w->m->actuator_forcerange[2 * w->arm_u + 1] *= c->foe_ease;
+    }
+    w->weapon_torque = c->foe_ease * (r ? robots[r].torque : foes[kind].torque);
     w->weapon_brake = w->weapon_torque;      /* the same motor stops it */
     w->accel_gain = (float)(1.0 + 2.0 * (c->seed % 2 ? -1.0 : 1.0) * c->speed_cal_error);
 
@@ -239,15 +243,16 @@ static double luck(unsigned seed, int what) {
 /* No two parts are equally strong: 0.75 to 1.25 times as given. */
 static double strength_of(const match3d_t *m, int part) {
     bool foe = part == PART_FOE_L || part == PART_FOE_R || part == PART_WEAPON ||
-               part == PART_FOE_FRAME || part == PART_FOE_BOARD;
+               part == PART_FOE_FRAME;
     return m->cfg.strength * (foe ? m->cfg.foe_ease : 1.0) * (0.75 + 0.5 * luck(m->cfg.seed, part));
 }
 
-/* Wear from shaking goes as the strength to the power 6.4, like the life itself. */
-static void tire(match3d_t *m, int part, double *used) {
+/* Wear from shaking goes as the strength to the power 6.4, like the life itself. Ease
+ * stays out of that power, or a tap would finish an opponent at 0.3. */
+static void tire(match3d_t *m, int part, double ease, double *used) {
     double strength = strength_of(m, part);
     if (*used > 0.0 && strength > 0.0)
-        m->wear[part] = fmin(1.0, m->wear[part] + *used * pow(strength, -FATIGUE));
+        m->wear[part] = fmin(1.0, m->wear[part] + *used * pow(strength, -FATIGUE) / ease);
     *used = 0.0;
 }
 
@@ -279,10 +284,10 @@ static void wear_parts(match3d_t *m) {
     }
     bool arena = w->tired_melty_arena > 0.5 * w->tired_melty;
     double before = m->wear[PART_BOARD];
-    tire(m, PART_BOARD, &w->tired_melty);
+    tire(m, PART_BOARD, 1.0, &w->tired_melty);
     if (arena) m->board_arena += m->wear[PART_BOARD] - before;
     w->tired_melty_arena = 0.0;
-    tire(m, PART_FOE_BOARD, &w->tired_foe);
+    tire(m, PART_FOE_BOARD, m->cfg.foe_ease, &w->tired_foe);
     for (int k = PART_MOTOR_A; k <= PART_WEAPON; k++) *hurt[k] = 0.0;
     w->hurt_shell = 0.0;
     for (int k = 0; k < 2; k++) {

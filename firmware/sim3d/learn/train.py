@@ -127,7 +127,7 @@ def mirrored(act):
 
 def player(k, build, foes, robot, focus, ease, weights, out, stop):
     """Play matches for ever. Early ones are the rules, plain or with slow noise.
-    With `ease`, an opponent it can't beat gets weaker until it wins one in three."""
+    With `ease`, an opponent that keeps beating it gets weaker until that stops."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     lib, rng = library(build), np.random.default_rng([k, time.time_ns()])
     w, lost = None, np.full(len(foes), 0.5)         # how often each has beaten us lately
@@ -148,7 +148,10 @@ def player(k, build, foes, robot, focus, ease, weights, out, stop):
             continue
         # Practise more on the close ones, where it matters what it does. The pairs above
         # stay even and at full strength, to judge by.
-        odds = 1 - focus + focus * (0.1 + 4 * lost * (1 - lost))
+        close = 4 * lost * (1 - lost)
+        if ease:
+            close[(lost > 0.7) & (level > 0.3)] = 1       # soon close, once it's weaker
+        odds = 1 - focus + focus * (0.1 + close)
         which = int(rng.choice(len(foes), p=odds / odds.sum()))
         foe = int(foes[which])
         drift = np.zeros(ACTIONS)
@@ -168,9 +171,10 @@ def player(k, build, foes, robot, focus, ease, weights, out, stop):
         ep, info = play(lib, act, foe, seed, **luck, ease=now)
         info["who"] = "warm" if w is None else "practice"
         if info["ok"]:
-            lost[which] += 0.1 * (1 - info["won"] - lost[which])
-            if ease and w is not None:
-                level[which] = np.clip(level[which] + (0.04 if info["won"] else -0.02), 0.3, 1.0)
+            if w is not None:
+                lost[which] += 0.1 * (1 - info["won"] - lost[which])
+                if ease:        # at full strength it stays, unless guac loses over 70%
+                    level[which] = np.clip(level[which] + 0.02 * ((lost[which] < 0.55) - (lost[which] > 0.7)), 0.3, 1.0)
             out.put((ep, info))
 
 
