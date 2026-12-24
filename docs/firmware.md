@@ -406,6 +406,9 @@ chain.
   `app_wobble_step()`. Off everywhere by default; `wobble=0.03` turns it on.
 - **Rock damping** (`rock_damp`) opposes the same rocking with the wheels, in
   `app_control_tick()`. Off everywhere by default; `rock=0.005 flat=3000` turns it on.
+- **Shaking loose** (`shake`) rocks and shoves the robot free when something holds it
+  still, in `app_jam_step()`. On in 3D matches, off in the firmware's defaults;
+  `shake=0` turns it off in `fights3d`. See [driving.md](driving.md), "Pinned".
 - **Constant asymmetric throttle produces no translation**, as before.
 - **The push arrives late.** ESC, wheel inertia and tyre slip delay it more
   than the firmware's lead assumes, by a nearly constant 40° extra at cruise

@@ -20,6 +20,10 @@ motors round and back up in a straight line. That takes about 0.6 s, plus the ti
 up speed again. In the simulator it went where the stick pointed, within 4 degrees, on all
 96 legs of 24 back-and-forth runs: upright, upside down, with low grip and with soft tread.
 
+When something blocks its wheels it shoves with 75% throttle, two seconds at a time. That
+got it out of 68 of 120 pins against a wall or in a corner, up from 38: see "Pinned" in
+[driving.md](driving.md). After a coin spin it waits until it lies flat before it stops.
+
 The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
 ## Trying them in the simulator
