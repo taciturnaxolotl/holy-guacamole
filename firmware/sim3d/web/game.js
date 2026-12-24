@@ -841,12 +841,12 @@ function shout(x, y, z, text, color) {
 // An EdgeTX radio, such as the Zorro, as a USB joystick: channels 1 to 8 are axes and
 // the rest buttons. Its switches go through the robot's own code (radio() in web3d.c).
 const RADIO = /1209.*4f54|zorro|edgetx|opentx|radiomaster/i, MODES = ["Stopped", "SPIN", "DRIFT"];
-const radio = { on: false, ch: [], state: 0, start: false, stick: -1 };
+const radio = { on: false, ch: [], state: 0, start: false };
 function tune() {
   let pad;
   try { pad = [...navigator.getGamepads()].find(p => p?.connected && RADIO.test(p.id)); } catch { }
   if (!!pad !== radio.on) {
-    radio.on = !!pad; radio.stick = -1; radio.start = true;
+    radio.on = !!pad; radio.start = true;
     if (!pad && !auto && phase === "fight") pause(true);     // the robot would stop too
     if (pad && trick) ask(0);
     $("rc-on").hidden = !pad; $("tricks").hidden = auto || radio.on;
@@ -855,8 +855,7 @@ function tune() {
   const ch = radio.ch = Array.from({ length: 10 }, (_, i) => i < 8 ? pad.axes[i] ?? NaN : pad.buttons[i - 8]?.pressed ? 1 : -1);
   // Some browsers pass on only six axes, which leaves out SB and SC.
   const seen = [...ch], short = Number.isNaN(ch[7]); if (short) seen[7] = 1;
-  if (opt.order === "1") [seen[0], seen[3]] = [seen[3], seen[0]];
-  radio.drive = { x: seen[3], y: seen[1], trim: 0 };
+  radio.drive = { x: seen[0], y: seen[1], trim: 0 };
   const was = radio.state & 3; radio.state = sim ? sim.radio(1, seen) : 0;
   const arm = radio.state & 3, mode = radio.state >> 2 & 3;
   if (arm === 2 && was !== 2 && auto && phase === "fight") driver(false);
@@ -868,19 +867,13 @@ function tune() {
   if ($("settings").open) meters(short);
   return true;
 }
-// Settings shows every channel, to check the radio against what the robot expects.
+// Settings shows every channel, to check the radio against the robot.
 function meters(short) {
   for (const e of $("rc-bars").children) {
     const v = radio.ch[e.dataset.ch - 1], b = e.querySelector("i"); e.classList.toggle("none", Number.isNaN(v));
     b.style.left = 50 + 50 * Math.min(v || 0, 0) + "%"; b.style.width = 50 * Math.abs(v || 0) + "%";
   }
-  const far = [0, 1, 2, 3].filter(i => Math.abs(radio.ch[i]) > .6 && (i !== 2 || radio.ch[2] > .6));
-  if (far.length === 1) radio.stick = far[0];
-  for (const e of $("rc-bars").children) e.classList.toggle("last", e.dataset.ch - 1 === radio.stick);
   $("rc-how").textContent = short ? "Connected, but this browser can’t read SB or SC, so the robot stays in DRIFT. Chrome can." : "Connected.";
-  const n = radio.stick + 1;
-  $("rc-tell").textContent = n === 1 ? "CH1 moved. If that was the right stick going sideways, pick CH1 below. The robot expects CH4, so it needs the same change before you drive it."
-    : n === 4 ? "CH4 moved. If that was the right stick going sideways, the robot is set up for it. Leave this on CH4." : "Push the right stick sideways and see which channel lights up.";
 }
 
 function sticks() {

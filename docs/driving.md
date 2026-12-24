@@ -918,9 +918,8 @@ puts things back in the dojo. SB (calibration and logs) does nothing there.
 
 ![The Zorro's channels in Settings](zorro-on-the-page.png)
 
-Settings shows the channels live. Push the right stick sideways: the firmware expects
-CH4 to move. If CH1 does, pick CH1 there, and swap `RC_CH_STICK_X` and `RC_CH_TRIM` in
-`rc_map.h` before driving the robot.
+Settings shows the channels live. The right stick is CH1 sideways and CH2 up and down,
+and the left is CH4 sideways and CH3 up and down, as checked on the real one.
 
 Safari and Firefox on a Mac read only six axes from it, going by their source code, so
 SC isn't seen and the robot stays in DRIFT. Tested with a pretend Zorro only.
