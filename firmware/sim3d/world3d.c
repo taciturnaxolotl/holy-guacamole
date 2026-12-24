@@ -205,6 +205,8 @@ void world3d_contacts(world3d_t *w, double time_s, double damping) {
     }
 }
 
+#define RING_KG 0.126
+
 const build3d_t build3d_default = { .wheel_inertia = 1, .wheel_r = 1, .wheel_out = 1, .kv = 1,
                                     .motor_size = 1, .rim = 1, .tilt = 1, .size = 1,
                                     .tooth = 1, .tread = 1 };
@@ -249,7 +251,13 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
         m->geom_pos[3 * g + 1] = (k ? -0.5 : 0.5) * (tip + root);
         m->geom_size[3 * g + 1] = 0.5 * (tip - root);
         m->geom_rbound[g] = mju_norm3(m->geom_size + 3 * g);
+        m->geom_pos[3 * g + 2] = b->ring_z;
     }
+    /* A ring off the middle moves the balance point with it, and makes tipping slower. */
+    m->geom_pos[3 * ring + 2] = b->ring_z;
+    m->body_ipos[3 * w->melty_body + 2] += RING_KG / m->body_mass[w->melty_body] * b->ring_z;
+    for (int k = 0; k < 2; k++)
+        I[k] += RING_KG * (1.0 - RING_KG / m->body_mass[w->melty_body]) * b->ring_z * b->ring_z;
     for (int k = 0; k < 2; k++) {
         int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
         m->geom_pos[3 * g + 1] *= b->size;
