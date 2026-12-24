@@ -320,7 +320,8 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
-        app_state_step(&app_state, &app_cfg, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
+        app_state_step(&app_state, &app_cfg, &now_est,
+                       calibrating ? 0.0f : rc_trim_curve(trim_stick), c1_dt);
 
         bool wheels_known = now - esc1.last_tele_ms < 20 && now - esc2.last_tele_ms < 20;
         app_wheels_step(&app_state, &app_cfg, &now_est,

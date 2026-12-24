@@ -42,6 +42,11 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok);
 /* Next calibration throttle. Resets to CAL_THROTTLE_START unless running. */
 float cal_throttle_step(float base, bool running, float stick, float max, float dt);
 
+/* Shapes the trim stick for turning the heading: starts from nothing at the edge
+ * of the deadband, fine at first and full at full stick. Calibration has its own
+ * curve in spin_cal_trim(), so it takes the plain stick. */
+float rc_trim_curve(float stick);
+
 /* Heading-trim stick deflection in [-1, 1], zero inside the deadband or
  * when the link is down. */
 float rc_trim_stick(const crsf_state_t *rc, bool link_ok);

@@ -129,6 +129,20 @@ static void test_trim_deadband_and_link(void) {
     ASSERT_TRUE(rc_trim_stick(&rc, true) < -0.99f);
 }
 
+static void test_trim_starts_gently(void) {
+    ASSERT_NEAR(rc_trim_curve(0.0f), 0.0f, 1e-6f);
+    ASSERT_NEAR(rc_trim_curve(RC_TRIM_DEADBAND + 0.001f), 0.0f, 0.001f);
+    ASSERT_NEAR(rc_trim_curve(1.0f), 1.0f, 1e-6f);
+    ASSERT_NEAR(rc_trim_curve(-1.2f), -1.0f, 1e-6f);
+    float last = 0.0f;
+    for (float v = RC_TRIM_DEADBAND; v <= 1.0f; v += 0.01f) {
+        float out = rc_trim_curve(v);
+        ASSERT_TRUE(out >= last && out <= v);
+        ASSERT_NEAR(rc_trim_curve(-v), -out, 1e-6f);
+        last = out;
+    }
+}
+
 int main(void) {
     RUN_TEST(test_arm_switch_needs_link);
     RUN_TEST(test_mode_and_speed_button);
@@ -137,5 +151,6 @@ int main(void) {
     RUN_TEST(test_calibration_mode);
     RUN_TEST(test_trick_switch_and_mode);
     RUN_TEST(test_trim_deadband_and_link);
+    RUN_TEST(test_trim_starts_gently);
     return test_report();
 }

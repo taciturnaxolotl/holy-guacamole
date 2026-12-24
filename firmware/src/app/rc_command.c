@@ -64,3 +64,10 @@ float rc_trim_stick(const crsf_state_t *rc, bool link_ok) {
     float v = stick_norm(rc->channels[RC_CH_TRIM]);
     return fabsf(v) > RC_TRIM_DEADBAND ? v : 0.0f;
 }
+
+float rc_trim_curve(float stick) {
+    float past = (fabsf(stick) - RC_TRIM_DEADBAND) / (1.0f - RC_TRIM_DEADBAND);
+    if (past <= 0.0f) return 0.0f;
+    if (past > 1.0f) past = 1.0f;
+    return copysignf(0.3f * past + 0.7f * past * past * past, stick);
+}
