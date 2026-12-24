@@ -76,7 +76,7 @@ static spin_lock_t *est_lock;
 /* The way cad/parts/ring is drawn: its teeth bite clockwise, seen from above. If you
  * fit the ring the other way up, make this SPIN_CCW and reverse both motors. */
 #define ROBOT_SPIN SPIN_CW
-/* Coin spin and car mode on the SF switch. Read docs/tricks.md before turning it on:
+/* Coin spin and car mode on the SF switch, and a hop on the mode switch. Read docs/tricks.md before turning it on:
  * they need a closed box and some checks first. */
 #define ROBOT_TRICKS false
 static app_config_t app_cfg;
@@ -322,6 +322,7 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
+        if (calibrating) app_creep_clear(&app_state);
         app_state_step(&app_state, &app_cfg, &now_est,
                        calibrating ? 0.0f : rc_trim_curve(trim_stick), c1_dt);
 
