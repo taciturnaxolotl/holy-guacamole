@@ -873,6 +873,11 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y,
                           .trick = w->trick };
+    if (w->radio) {
+        cmd.armed = cmd.armed && w->radio->armed;
+        cmd.mode = w->radio->mode;
+        cmd.attack = w->radio->attack;
+    }
     if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->cfg, &w->est, trim, (float)TICK_S);

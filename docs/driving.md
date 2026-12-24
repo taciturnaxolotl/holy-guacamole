@@ -13,7 +13,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 1. **Spin up before going in.** From rest it takes about 2.3 s to pass
    3,000 rpm with the stick centred.
-2. **Hold attack the whole time.** See the next section.
+2. **Don't bother holding attack.** 65% throttle does as well as 75% in whole
+   matches. See the next section.
 3. **Cross the arena at full stick, then ease to about 40% for the last half
    metre.** Full stick is twice as fast and costs about 10% of the spin. Against
    opponents that wait or stand still this was slightly quicker than one stick
@@ -31,8 +32,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 ## Does attack mode make sense?
 
-The speed does, the button doesn't. Nothing tried was better with attack
-released. Full stick, 16 fights per opponent and speed:
+Not clearly. In the flat sim 75% hits harder than 65%, but whole matches in the 3D sim
+don't show a gain. Flat sim, full stick, 16 fights per opponent and speed:
 
 | Spin throttle | Speed at full stick | Spin while moving | Hits over 20 J per minute, rammer / parked |
 |---|---|---|---|
@@ -48,8 +49,18 @@ takes about a second to spin up and the last half metre takes less. Lowering the
 throttle automatically with the stick was worse for the same reason. Going above
 75% hits harder and less often, and finished fights no sooner outside the noise.
 
-So make 75% the normal speed. The button could then select something slower for
-testing.
+Whole matches in the 3D sim, where hits also wear out our own parts: seven opponents,
+the same seeds for each speed, no spin cap, clockwise, full time step.
+
+| Throttle | Steady spin | Clumsy person | All-in-one driver |
+|---|---|---|---|
+| 55% | not measured | 40 of 56 | 36 of 55 |
+| **65% (normal)** | about 2,950 rpm | 42 of 56 | 39 of 55 |
+| 75% (attack) | about 3,400 rpm | 35 of 56 | 41 of 55 |
+
+None of these differences is clear of luck (65% against 75% for the person: p = 0.14).
+So 65% stays the normal speed, and holding attack is optional. In a match the spin
+averages only 2,100 to 2,300 rpm at those two, because hits keep taking it away.
 
 ## Attack patterns
 
@@ -895,6 +906,24 @@ sensors. A longer training run on the fixed sim could still do better.
 Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
+
+### Driving the page with the Zorro
+
+Plug the Zorro in by USB, pick USB Joystick (HID) on its screen, open the page in Chrome
+and press SA. The page then reads it as the robot does: the switches go through the
+firmware's own `rc_to_command()` and arming check, so SE has to go down and then up to
+arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SF up does the
+tricks. The left stick turns the heading, and nobody else does. SA starts a match and
+puts things back in the dojo. SB (calibration and logs) does nothing there.
+
+![The Zorro's channels in Settings](zorro-on-the-page.png)
+
+Settings shows the channels live. Push the right stick sideways: the firmware expects
+CH4 to move. If CH1 does, pick CH1 there, and swap `RC_CH_STICK_X` and `RC_CH_TRIM` in
+`rc_map.h` before driving the robot.
+
+Safari and Firefox on a Mac read only six axes from it, going by their source code, so
+SC isn't seen and the robot stays in DRIFT. Tested with a pretend Zorro only.
 
 ### The dojo, and what the referee does about pins
 

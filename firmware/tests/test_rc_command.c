@@ -10,6 +10,11 @@ static crsf_state_t neutral(void) {
     return rc;
 }
 
+static bool cal_seen(const crsf_state_t *rc, bool was_armed, bool *allowed) {
+    crsf_state_t seen = rc_lock_cal(rc, true, was_armed, allowed);
+    return rc_to_command(&seen, true).cal;
+}
+
 static void test_arm_switch_needs_link(void) {
     crsf_state_t rc = neutral();
     rc.channels[RC_CH_ARM] = CRSF_CH_MAX;
@@ -99,6 +104,26 @@ static void test_calibration_mode(void) {
     ASSERT_NEAR(cal_throttle_step(0.16f, true, -1.0f, 0.75f, 1.0f), CAL_THROTTLE_MIN, 1e-6f);
 }
 
+static void test_calibration_is_chosen_before_arming(void) {
+    crsf_state_t rc = neutral();             /* mode SPIN */
+    bool allowed = false;
+    rc.channels[RC_CH_CAL] = CRSF_CH_MIN;
+    ASSERT_TRUE(!cal_seen(&rc, false, &allowed));
+    ASSERT_TRUE(!cal_seen(&rc, true, &allowed));
+    rc.channels[RC_CH_CAL] = CRSF_CH_MAX;    /* knocked while armed */
+    ASSERT_TRUE(!cal_seen(&rc, true, &allowed));
+    crsf_state_t seen = rc_lock_cal(&rc, true, true, &allowed);
+    ASSERT_TRUE(rc_to_command(&seen, true).cmd.speed == SPEED_HIGH);
+
+    ASSERT_TRUE(cal_seen(&rc, false, &allowed));     /* disarmed: now it counts */
+    ASSERT_TRUE(cal_seen(&rc, true, &allowed));
+    ASSERT_TRUE(cal_seen(&rc, true, &allowed));
+    rc.channels[RC_CH_MODE] = CRSF_CH_MAX;           /* drove off, then back to SPIN */
+    ASSERT_TRUE(!cal_seen(&rc, true, &allowed));
+    rc.channels[RC_CH_MODE] = CRSF_CH_MID;
+    ASSERT_TRUE(!cal_seen(&rc, true, &allowed));
+}
+
 static void test_trick_switch_and_mode(void) {
     crsf_state_t rc = neutral();
     ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_NONE);
@@ -128,13 +153,29 @@ static void test_trim_deadband_and_link(void) {
     ASSERT_TRUE(rc_trim_stick(&rc, true) < -0.99f);
 }
 
+static void test_trim_starts_gently(void) {
+    ASSERT_NEAR(rc_trim_curve(0.0f), 0.0f, 1e-6f);
+    ASSERT_NEAR(rc_trim_curve(RC_TRIM_DEADBAND + 0.001f), 0.0f, 0.001f);
+    ASSERT_NEAR(rc_trim_curve(1.0f), 1.0f, 1e-6f);
+    ASSERT_NEAR(rc_trim_curve(-1.2f), -1.0f, 1e-6f);
+    float last = 0.0f;
+    for (float v = RC_TRIM_DEADBAND; v <= 1.0f; v += 0.01f) {
+        float out = rc_trim_curve(v);
+        ASSERT_TRUE(out >= last && out <= v);
+        ASSERT_NEAR(rc_trim_curve(-v), -out, 1e-6f);
+        last = out;
+    }
+}
+
 int main(void) {
     RUN_TEST(test_arm_switch_needs_link);
     RUN_TEST(test_mode_and_attack);
     RUN_TEST(test_sticks_and_speed);
     RUN_TEST(test_log_rate_switch);
     RUN_TEST(test_calibration_mode);
+    RUN_TEST(test_calibration_is_chosen_before_arming);
     RUN_TEST(test_trick_switch_and_mode);
     RUN_TEST(test_trim_deadband_and_link);
+    RUN_TEST(test_trim_starts_gently);
     return test_report();
 }

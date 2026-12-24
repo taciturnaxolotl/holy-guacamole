@@ -39,6 +39,7 @@
 #define RAD_TO_DEG 57.2958f
 #define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
+#define BATTERY_TELEMETRY_MS 200
 #define SENSOR_PERIOD_US 500    /* 2 kHz sensor cadence on core 0 */
 
 /* 1200-baud touch: a host that sets the CDC line coding to 1200 baud wants
@@ -249,7 +250,7 @@ static void core1_control_loop(void) {
 
     uint32_t c1_last_us = time_us_32();
     float cal_base = CAL_THROTTLE_START;
-    bool cal_save_prev = false;
+    bool cal_save_prev = false, cal_allowed = false;
     uint32_t cal_saved_seen = 0, cal_rejected_seen = 0;
 
     while (1) {
@@ -296,7 +297,8 @@ static void core1_control_loop(void) {
             now_est.heading = wrap_0_2pi(est.heading + est.omega * age_s);
         }
 
-        rc_command_t rc_cmd = rc_to_command(&rc, link_ok);
+        crsf_state_t rc_seen = rc_lock_cal(&rc, link_ok, armed_now, &cal_allowed);
+        rc_command_t rc_cmd = rc_to_command(&rc_seen, link_ok);
         battery_update(now, rc_cmd.arm_low);
 
         bool healthy = sensor_ok && est_ok && link_ok && battery_ok()
@@ -320,7 +322,8 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
-        app_state_step(&app_state, &app_cfg, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
+        app_state_step(&app_state, &app_cfg, &now_est,
+                       calibrating ? 0.0f : rc_trim_curve(trim_stick), c1_dt);
 
         bool wheels_known = now - esc1.last_tele_ms < 20 && now - esc2.last_tele_ms < 20;
         app_wheels_step(&app_state, &app_cfg, &now_est,
@@ -395,6 +398,14 @@ static void core1_control_loop(void) {
                 .batt_mv = batt_mv, .calibrating = calibrating, .faults = faults,
                 .rc_age_us = rc_age_us, .est_age_us = est_age_us });
             fault_log_sample(&rec);
+        }
+
+        /* The only battery warning the driver gets while the LED is busy
+         * showing the heading. */
+        static uint32_t last_batt = 0;
+        if (now - last_batt >= BATTERY_TELEMETRY_MS) {
+            last_batt = now;
+            crsf_send_battery(battery_pack_voltage());
         }
 
         /* Dashboard snapshot, 50 Hz. */

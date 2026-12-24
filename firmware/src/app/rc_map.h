@@ -20,7 +20,8 @@
  *   idx 5  ch6  SF        tricks, if the build has them on: with SF up, mode
  *                                    SPIN is the coin and DRIFT the car
  *   idx 6  ch7  SB        low: fight log, middle: test log,
- *                                    high: calibration (in SPIN mode only)
+ *                                    high: calibration (in SPIN mode only, and
+ *                                    only if it was so when arming)
  *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT)
  *   idx 9  ch10           attack button
  */

@@ -34,6 +34,12 @@ typedef struct {
  * app_control_tick() gates the motors on cmd.armed. */
 rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok);
 
+/* Calibration has to be chosen before arming, or a knocked SB would drop the robot
+ * to 25% throttle mid-match. Call once a tick with whether it was armed on the last
+ * one. Returns the radio state to act on: with SB read as low unless calibration was
+ * already selected when it armed, and has been ever since. */
+crsf_state_t rc_lock_cal(const crsf_state_t *rc, bool link_ok, bool was_armed, bool *allowed);
+
 /* Calibration throttle: start low, move with the stick, stay under max. */
 #define CAL_THROTTLE_START 0.25f
 #define CAL_THROTTLE_MIN   0.15f
@@ -41,6 +47,11 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok);
 
 /* Next calibration throttle. Resets to CAL_THROTTLE_START unless running. */
 float cal_throttle_step(float base, bool running, float stick, float max, float dt);
+
+/* Shapes the trim stick for turning the heading: starts from nothing at the edge
+ * of the deadband, fine at first and full at full stick. Calibration has its own
+ * curve in spin_cal_trim(), so it takes the plain stick. */
+float rc_trim_curve(float stick);
 
 /* Heading-trim stick deflection in [-1, 1], zero inside the deadband or
  * when the link is down. */

@@ -1,4 +1,5 @@
 #include "crsf.h"
+#include "crsf_frame.h"
 #include "hw_pins.h"
 
 #include "hardware/uart.h"
@@ -6,9 +7,6 @@
 
 /* CRSF frame type */
 #define CRSF_TYPE_RC_CHANNELS   0x16
-
-/* CRSF sync byte */
-#define CRSF_SYNC               0xC8
 
 /* Frame buffer */
 #define CRSF_MAX_FRAME_LEN      64
@@ -22,21 +20,6 @@ void crsf_init(void) {
     gpio_set_function(PIN_CRSF_RX, GPIO_FUNC_UART);
     uart_set_hw_flow(CRSF_UART, false, false);
     uart_set_format(CRSF_UART, 8, 1, UART_PARITY_NONE);
-}
-
-/* CRSF CRC8 (poly 0xD5) */
-static uint8_t crsf_crc8(const uint8_t *data, uint8_t len) {
-    uint8_t crc = 0;
-    for (uint8_t i = 0; i < len; i++) {
-        crc ^= data[i];
-        for (int j = 0; j < 8; j++) {
-            if (crc & 0x80)
-                crc = (crc << 1) ^ 0xD5;
-            else
-                crc <<= 1;
-        }
-    }
-    return crc;
 }
 
 static void parse_rc_channels(const uint8_t *payload, uint8_t payload_len, crsf_state_t *state) {
@@ -121,4 +104,14 @@ bool crsf_link_alive(const crsf_state_t *state, uint32_t timeout_ms) {
     if (!state->valid) return false;
     uint32_t now = to_ms_since_boot(get_absolute_time());
     return (now - state->last_frame_ms) < timeout_ms;
+}
+
+void crsf_send_battery(float volts) {
+    uint8_t frame[CRSF_BATTERY_BYTES];
+    crsf_battery_frame(frame, volts);
+    /* Shorter than the UART's 32-byte FIFO, which is empty again long before the
+     * next one, so this never waits. */
+    for (unsigned i = 0; i < CRSF_BATTERY_BYTES && uart_is_writable(CRSF_UART); i++) {
+        uart_get_hw(CRSF_UART)->dr = frame[i];
+    }
 }

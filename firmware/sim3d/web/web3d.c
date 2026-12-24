@@ -6,6 +6,9 @@
  */
 
 #include "match3d.h"
+#include "app/rc_command.h"
+#include "app/rc_map.h"
+#include "safety/arming.h"
 #include <string.h>
 
 #define EXPORT(name) __attribute__((export_name(#name))) name
@@ -228,18 +231,43 @@ const float *EXPORT(props)(void) {
 /* The dojo's things in `what` (LAY_*) at home, the others out of sight. */
 void EXPORT(lay)(int what) { world3d_lay(&m.w, what); }
 
+/* A real radio, read by the robot's own code. Channels run -1 to 1. Calibration
+ * and the logs aren't simulated, so SB (ch7) is left out. Returns the arming state,
+ * then the mode << 2, attack << 4 and the trick << 5. */
+static arming_t arming;
+static app_command_t told;
+static float told_trim;
+int EXPORT(radio)(int link, float c1, float c2, float c4, float c5, float c6, float c8, float c10) {
+    const float at[CRSF_NUM_CHANNELS] = { c1, c2, 0.0f, c4, c5, c6, -1.0f, c8, -1.0f, c10 };
+    crsf_state_t rc = { .valid = link };
+    for (int i = 0; i < CRSF_NUM_CHANNELS; i++)
+        rc.channels[i] = (uint16_t)(CRSF_CH_MID + at[i] * (CRSF_CH_MAX - CRSF_CH_MID) + 0.5f);
+    rc_command_t in = rc_to_command(&rc, link);
+    told = in.cmd;
+    told.armed = arming_update(&arming, link, in.arm_low, in.arm_high);
+    told_trim = rc_trim_curve(rc_trim_stick(&rc, link));
+    return (int)arming.state | (int)told.mode << 2 | told.attack << 4 | (int)told.trick << 5;
+}
+
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
- * driver on the trim stick. `trick`: trick_t, from a person only. */
+ * driver on the trim stick, 3 a person on the radio above. `trick`: trick_t, from a
+ * person without a radio only. */
 const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
     if (m.w.waiting) world3d_lay_step(&m.w);
     trick_phase_t p = m.w.tricks.phase;
     /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
     bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
-    m.w.trick = manual ? (trick_t)trick : TRICK_NONE;
+    m.w.radio = manual == 3 ? &told : NULL;
+    m.w.trick = manual == 3 ? told.trick : manual ? (trick_t)trick : TRICK_NONE;
+    if (manual == 3) {
+        x = told.stick_x;
+        y = told.stick_y;
+        trim = told_trim;
+    }
     if (manual == 2 && (p == CAR_STOP || p == CAR_DRIVE)) world3d_line_up(&m.w);
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
-                             .trim = manual == 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
+                             .trim = manual & 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
         match3d_step(&m, manual ? &hand : NULL);
     }
     return look();

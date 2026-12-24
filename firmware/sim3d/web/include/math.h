@@ -6,6 +6,7 @@ float sinf(float); float cosf(float); float atanf(float); float atan2f(float, fl
 float fmodf(float, float); float logf(float); double fmod(double, double);
 #define sqrtf __builtin_sqrtf
 #define fabsf __builtin_fabsf
+#define copysignf __builtin_copysignf
 #define fabs __builtin_fabs
 #define floorf __builtin_floorf
 #define isfinite(x) __builtin_isfinite(x)

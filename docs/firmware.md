@@ -213,6 +213,23 @@ an idle linked board shows the low-battery code.
 
 ---
 
+### 3.2 Battery voltage on the radio
+
+While the robot spins, the LED only shows heading. So the firmware also sends the
+pack voltage to the radio five times a second, as CRSF battery telemetry. To have
+an EdgeTX radio such as the Zorro call it out:
+
+1. In the ExpressLRS menu, check that the telemetry ratio is not Off.
+2. With the robot on, Telemetry page: discover sensors. `RxBt` should appear. `Curr`,
+   `Capa` and `Bat%` read 0, because the robot doesn't measure them.
+3. Logical switches: `a<x`, `RxBt`, 11.2 V.
+4. Special functions: on that switch, play a low-battery track, repeated.
+
+11.2 V is where the robot's own low-battery warning starts (3.75 V a cell). It stops
+the motors after 1.5 s under 10.8 V.
+
+---
+
 ## 4. Estimation: as-built vs aspirational
 
 **As-built (code today):** a reduced EKF with state `x = [theta, omega, alpha]`
