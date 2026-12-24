@@ -26,6 +26,7 @@ import train
 # Differences grow with every update, by luck: over six new networks both MLX and JAX came
 # out anywhere from 3e-5 to 2e-2 off after 50. One update is the strict test.
 ROOM = {1: 1e-4, 10: 1e-3, 50: 2e-2}
+JUMP = 0.05
 NAMES = ("actor", "critic", "target", "log_alpha")
 
 
@@ -90,7 +91,7 @@ def main():
     a.add_argument("--batch", type=int, default=1024)
     a.add_argument("--width", type=int, default=256)
     args = a.parse_args()
-    n_obs, n_priv, rng, key = 38, 44, np.random.default_rng(1), jax.random.key(5)
+    n_obs, n_priv, rng, key = 38, 47, np.random.default_rng(1), jax.random.key(5)
     if args.state:
         state = pickle.loads(Path(args.state).read_bytes())[0]
         n_obs, args.width = state["actor"]["layers"][0][0].shape
@@ -166,11 +167,12 @@ def main():
         assert (0.02 < edge < 0.98 and min(size["critic"], size["actor"]) > 10
                 and (name == "high" or size["alpha"] > 10)), "this no longer tests what it should"
 
-    print(f"{'':33s}{'MLX off by':>12s}{'JAX off by':>12s}   as a part of the distance moved")
+    print(f"{'':33s}{'MLX off by':>12s}{'JAX off by':>12s}   as a part of the distance moved, at worst")
     for case, start, n, on in (("", state, 1, 1.0), ("", state, 10, 0.0), ("", state, 10, 1.0), ("", state, 50, 1.0),
                                ("high", hard["high"], 1, 1.0), ("low", hard["low"], 1, 1.0), ("low", hard["low"], 1, 0.0)):
         # Now and then rounding puts one of a batch on the other side of a bend, in either
-        # learner, and the gradient jumps. So the hard cases go by the middle one of five.
+        # learner, and the gradient jumps. So the hard cases need four batches of five to
+        # match, and the other to be a small jump at most.
         tries, offs, logs = 5 if case else 1, [], []
         for t in range(tries):
             b, k1 = {k: v[t * n:t * n + n] for k, v in (big if case else rows).items()}, jax.random.fold_in(key, t)
@@ -183,13 +185,14 @@ def main():
             offs.append([[apart(true[k], s[k], start[k]) for k in NAMES]
                          + [apart(*([getattr(o[1][0], v) for o in t["opt"]] for t in (true, s, start))) for v in ("mu", "nu")]
                          for s in (s2, s1)])
-            logs.append(max(abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1))
-        off, logs = np.median(offs, 0), max(logs)
+            logs.append(np.max([abs(log1[k] - log2[k]) / (abs(log1[k]) + 1e-6) for k in log1]))
+        offs, logs = np.array(offs), np.max(logs)        # numpy's max keeps a NaN
         label = f"{case:4s} {n:3d} updates{'' if on else '*':1s}"
-        for name, m, j in zip(NAMES + ("Adam's mean", "Adam's square"), *off):
-            wrong = not (np.isfinite(m) and m <= max(5 * j, ROOM[n]))
+        for name, m, j in zip(NAMES + ("Adam's mean", "Adam's square"), *offs.transpose(1, 2, 0)):
+            fine = m <= np.maximum(5 * j, ROOM[n])
+            wrong = not (np.isfinite(m).all() and fine.sum() >= tries - (tries > 1) and m[~fine].max(initial=0) < JUMP)
             bad |= wrong
-            print(f"{label} {name:14s}  {m:12.1e}{j:12.1e}{'   <- WRONG' if wrong else ''}")
+            print(f"{label} {name:14s}  {m.max():12.1e}{j.max():12.1e}{'' if fine.all() or wrong else '   one jumped'}{'   <- WRONG' if wrong else ''}")
         bad |= not logs <= 1e-2
         print(f"{label} losses         {logs:12.1e} from JAX")
     print("* while the actor is held still\n" + ("NOT the same" if bad else "They match."))

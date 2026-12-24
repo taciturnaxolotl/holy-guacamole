@@ -173,7 +173,7 @@ def player(k, build, foes, robot, focus, ease, weights, out, stop):
         if info["ok"]:
             if w is not None:
                 lost[which] += 0.1 * (1 - info["won"] - lost[which])
-                if ease:        # at full strength it stays, unless guac loses over 70%
+                if ease:        # at full strength it stays, unless guac loses about two in three
                     level[which] = np.clip(level[which] + 0.02 * ((lost[which] < 0.55) - (lost[which] > 0.7)), 0.3, 1.0)
             out.put((ep, info))
 

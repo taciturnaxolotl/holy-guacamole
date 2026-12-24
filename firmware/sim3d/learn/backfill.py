@@ -12,6 +12,7 @@ copy that it ran from. Stopped early, it carries on where it was.
 
 import argparse
 import csv
+import inspect
 import multiprocessing as mp
 import os
 import pickle
@@ -75,7 +76,7 @@ def main():
     book = open(folder / "pairs-before.csv", "a", buffering=1)
     if book.tell() == 0:
         book.write("moments,foe,rules,network\n")
-    robot = (args.rock, args.flat) + train.play.__defaults__[4][2:]       # older ones have no spin
+    robot = (args.rock, args.flat) + inspect.signature(train.play).parameters["robot"].default[2:]       # older ones have no spin
     if args.spin:
         robot = robot[:2] + (args.spin,)
     with mp.get_context("spawn").Pool(args.players, setup, (args.code,)) as pool:

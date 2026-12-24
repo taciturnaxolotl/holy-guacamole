@@ -69,7 +69,7 @@ A core plays about 10 s of match a second, which is slow for learning. So:
   give it, late and noisy. The critics, used only in training, also see true positions
   and damage.
 - **Practise what is close.** With `--focus 1`, most practice goes to opponents it beats
-  about half the time, where its choices matter. One it loses over 70% to gets weaker parts,
+  about half the time, where its choices matter. One it loses about two in three to gets weaker parts,
   less push and a slower weapon, down to 0.3 of normal, and stronger again as it starts to
   win (`--no-ease` turns that off). Against the made-up wedge the rules win 9 of 10 at 0.3,
   4 at 0.45 and none at 0.6. Matches that count are always at full strength.
