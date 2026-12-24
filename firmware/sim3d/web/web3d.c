@@ -225,16 +225,13 @@ const float *EXPORT(props)(void) {
         for (int k = 0; k < 7; k++) at[n++] = (float)w->d->qpos[w->prop_q[i] + k];
     return at;
 }
-/* Everything back in its place, the block that stands in for a robot too. */
-void EXPORT(stand)(void) {
-    const mjtNum *q = m.w.d->qpos + m.w.melty_q;
-    world3d_stand_props(&m.w);
-    if (hypot(q[0] - 0.9, q[1]) > 0.17) world3d_place_foe(&m.w, 0.9, 0.0, 3.14159265, 0.0, 0.0);
-}
+/* The dojo's things in `what` (LAY_*) at home, the others out of sight. */
+void EXPORT(lay)(int what) { world3d_lay(&m.w, what); }
 
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
  * driver on the trim stick. `trick`: trick_t, from a person only. */
 const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
+    if (m.w.waiting) world3d_lay_step(&m.w);
     trick_phase_t p = m.w.tricks.phase;
     /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
     bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
