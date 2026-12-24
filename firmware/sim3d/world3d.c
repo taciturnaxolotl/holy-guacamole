@@ -768,6 +768,9 @@ static void shake_boards(world3d_t *w) {
     }
 }
 
+/* Where the dojo keeps what a drill does not use: on the floor, outside the walls. */
+#define AWAY_M 5.0
+
 /* Steps can be longer while nothing hard is near enough to touch. */
 static bool all_clear(const world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
@@ -776,20 +779,69 @@ static bool all_clear(const world3d_t *w) {
         const mjtNum *p = w->d->qpos + w->prop_q[i];
         if (hypot(q[0] - p[0], q[1] - p[1]) < FAR_M) return false;
     }
-    return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
-           fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < room &&
+    /* The dojo's block can be out of the way, past the walls. */
+    bool gone = w->props && f[0] > 0.9 * AWAY_M;
+    return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M && fmax(fabs(q[0]), fabs(q[1])) < 1.10 &&
+           (gone || fmax(fabs(f[0]), fabs(f[1])) < room) &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
            q[2] < w->wheel_r + 0.009;
 }
 
-void world3d_stand_props(world3d_t *w) {
+/* Which of LAY_* a loose thing is: six pins, then the ball. */
+static int prop_kind(int i) { return i < 6 ? LAY_PINS : LAY_BALL; }
+
+static void put_prop(world3d_t *w, int i, double x, double y) {
+    mjtNum *q = w->d->qpos + w->prop_q[i];
+    mju_copy(q, w->m->qpos0 + w->prop_q[i], 7);
+    q[0] = x;
+    q[1] = y;
+    mju_zero(w->d->qvel + w->prop_v[i], 6);
+}
+
+static void solid(world3d_t *w, int g, bool on) {
+    w->m->geom_contype[g] = on;
+    w->m->geom_conaffinity[g] = on ? 13 : 0;        /* as in arena.xml */
+}
+
+void world3d_lay_step(world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q;
     for (int i = 0; i < w->props; i++) {
         const mjtNum *home = w->m->qpos0 + w->prop_q[i];
-        if (hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
-        mju_copy(w->d->qpos + w->prop_q[i], home, 7);
-        mju_zero(w->d->qvel + w->prop_v[i], 6);
+        if (!(w->waiting >> i & 1) || hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
+        put_prop(w, i, home[0], home[1]);
+        w->waiting &= ~(1 << i);
     }
+    const mjtNum *block = w->m->qpos0 + w->foe_q;
+    if (w->waiting >> MAX_PROPS & 1 && hypot(q[0] - block[0], q[1] - block[1]) > 0.17) {
+        world3d_place_foe(w, block[0], block[1], 3.14159265, 0.0, 0.0);
+        w->waiting &= ~(1 << MAX_PROPS);
+    }
+    for (int k = 0; k < 3; k++) {
+        char name[] = { 'p', 'o', 's', 't', '_', (char)('0' + k), 0 };
+        int bit = 1 << (MAX_PROPS + 1 + k), g = w->waiting & bit ? mj_name2id(w->m, mjOBJ_GEOM, name) : -1;
+        if (g < 0 || hypot(q[0] - w->m->geom_pos[3 * g], q[1] - w->m->geom_pos[3 * g + 1]) < 0.13) continue;
+        solid(w, g, true);
+        w->waiting &= ~bit;
+    }
+}
+
+void world3d_lay(world3d_t *w, int what) {
+    w->laid = what;
+    w->waiting = 0;
+    for (int i = 0; i < w->props; i++) {
+        if (what & prop_kind(i)) w->waiting |= 1 << i;
+        else put_prop(w, i, AWAY_M, 0.2 * i);
+    }
+    if (what & LAY_BLOCK) w->waiting |= 1 << MAX_PROPS;
+    else world3d_place_foe(w, AWAY_M, -0.5, 0.0, 0.0, 0.0);
+    for (int k = 0; k < 3; k++) {
+        char name[] = { 'p', 'o', 's', 't', '_', (char)('0' + k), 0 };
+        int g = mj_name2id(w->m, mjOBJ_GEOM, name);
+        if (g < 0) continue;
+        if (!(what & LAY_POSTS)) solid(w, g, false);
+        else if (!w->m->geom_contype[g]) w->waiting |= 1 << (MAX_PROPS + 1 + k);
+    }
+    world3d_lay_step(w);
 }
 
 float world3d_trim(const world3d_t *w) {

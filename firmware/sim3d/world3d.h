@@ -118,7 +118,7 @@ typedef struct {
     double tired_melty, tired_foe, tired_melty_arena;
     double since_foe;         /* s since the robots touched */
     /* Loose things that are neither robot, in the dojo. */
-    int    props, prop_q[MAX_PROPS], prop_v[MAX_PROPS];
+    int    props, prop_q[MAX_PROPS], prop_v[MAX_PROPS], laid, waiting;
     /* Energy lost in all our contacts with those and the opponent, J, and where the
      * last one was, m. Never set back. */
     double knocked, knocked_at[3];
@@ -133,7 +133,11 @@ void world3d_free(world3d_t *w);
 /* Everything back to its start and switched on. */
 void world3d_reset(world3d_t *w);
 /* Stand the loose things back up where they began, but for any that we are on. */
-void world3d_stand_props(world3d_t *w);
+/* Asks for the things in `what` (LAY_*) at home and the rest out of the way. */
+enum { LAY_PINS = 1, LAY_BALL = 2, LAY_BLOCK = 4, LAY_POSTS = 8, LAY_ALL = 15 };
+void world3d_lay(world3d_t *w, int what);
+/* Puts down what was asked for once the melty is not in its place. */
+void world3d_lay_step(world3d_t *w);
 /* No walls and no opponent, until the next reset. */
 void world3d_open_floor(world3d_t *w);
 
