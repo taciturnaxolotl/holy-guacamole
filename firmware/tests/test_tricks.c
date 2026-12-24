@@ -362,6 +362,48 @@ static void test_coin_rocks_from_its_speed_then_stops_rocking(void) {
     ASSERT_TRUE(r.t.phase == TRICKS_IDLE);
 }
 
+/* A quick flick of the mode switch from DRIFT to SPIN and back hops; a slow one doesn't. */
+static void test_flick_hops(void) {
+    rig_t r = rig(true);
+    run(&r, 2.0f);
+    r.cmd.mode = DRIVE_MODE_DRIFT;
+    r.est.omega = 300.0f;
+    step(&r);
+    r.cmd.mode = DRIVE_MODE_SPIN;
+    for (int i = 0; i < 1200; i++) { r.est.omega = 300.0f; step(&r); }     /* 0.6 s */
+    r.cmd.mode = DRIVE_MODE_DRIFT;
+    step(&r);
+    ASSERT_TRUE(r.t.phase == TRICKS_IDLE);
+    r.cmd.mode = DRIVE_MODE_SPIN;
+    for (int i = 0; i < 300; i++) { r.est.omega = 300.0f; step(&r); }
+    r.cmd.mode = DRIVE_MODE_DRIFT;
+    r.est.omega = 300.0f;
+    step(&r);
+    ASSERT_TRUE(r.t.phase == HOP_KICK);
+    ASSERT_TRUE(reach(&r, HOP_LAND, 0.5f));
+    ASSERT_TRUE(reach(&r, TRICKS_IDLE, 0.6f));
+}
+
+/* Too slow to come down flat, or stopped by the switch: it stays on the floor. */
+static void test_no_hop_when_slow_or_off(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.est.omega = 150.0f;
+    r.cmd.trick = TRICK_HOP;
+    step(&r);
+    ASSERT_TRUE(r.t.phase == TRICKS_DONE);
+    r.cmd.trick = TRICK_NONE;
+    step(&r);
+    r.est.omega = 300.0f;
+    r.cmd.trick = TRICK_HOP;
+    step(&r);
+    ASSERT_TRUE(r.t.phase == HOP_KICK);
+    r.cmd.armed = false;
+    step(&r);
+    step(&r);
+    ASSERT_TRUE(r.out.motors.throttle_a == 0.0f && r.out.motors.throttle_b == 0.0f);
+}
+
 int main(void) {
     RUN_TEST(test_off_by_default);
     RUN_TEST(test_switch_left_on_does_nothing_until_moved);
@@ -377,6 +419,8 @@ int main(void) {
     RUN_TEST(test_motor_that_will_not_go_back);
     RUN_TEST(test_no_telemetry_no_car);
     RUN_TEST(test_leaving_the_car_while_pinned);
+    RUN_TEST(test_flick_hops);
+    RUN_TEST(test_no_hop_when_slow_or_off);
     RUN_TEST(test_coin_gets_up_again);
     RUN_TEST(test_coin_rocks_from_its_speed_then_stops_rocking);
     return test_report();

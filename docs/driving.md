@@ -913,7 +913,7 @@ Plug the Zorro in by USB, pick USB Joystick (HID) on its screen, open the page i
 and press SA. The page then reads it as the robot does: the switches go through the
 firmware's own `rc_to_command()` and arming check, so SE has to go down and then up to
 arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SF up does the
-tricks. The left stick turns the heading, and nobody else does. SA starts a match and
+tricks. SA starts a match and
 puts things back in the dojo. SB (calibration and logs) does nothing there.
 
 ![The Zorro's channels in Settings](zorro-on-the-page.png)
@@ -922,7 +922,33 @@ Settings shows the channels live. The right stick is CH1 sideways and CH2 up and
 and the left is CH4 sideways and CH3 up and down, as checked on the real one.
 
 Safari and Firefox on a Mac read only six axes from it, going by their source code, so
-SC isn't seen and the robot stays in DRIFT. Tested with a pretend Zorro only.
+SC isn't seen and the robot stays in DRIFT.
+
+**Keep the arc on top**, on by default, does the trimming whenever the left stick is
+centred, and lines the heading up in car mode. The robot can't do that: it doesn't know
+where the driver stands. Without it the heading starts anywhere, and with a pretend Zorro
+the robot went up to 119 degrees off the stick; with it, 17 at most.
+
+### Heading creep, and learning it from the trimming
+
+A speed reading that is 0.1% out turns the heading by about 16 degrees a second at
+2,700 rpm. The sim has that error on purpose, because the real calibration will have one.
+
+Each time the driver trims the light back, that says how far it had crept. The firmware
+divides that by how far the robot turned and cancels the creep from then on
+(`learn_creep` in `control_loop.h`). A knock that throws the heading round counts for
+little, and calibrating forgets it all. Simulated, with a driver who sees the light
+0.25 s late and trims once it is 20 degrees out:
+
+| | Time spent trimming, before | With learning | Heading error, before | With learning |
+|---|---|---|---|---|
+| Dojo, after the first 7 s | 32% | 4% | 11° | 6° |
+| Matches against the vertical spinner | 26% | 14% | 12° | 10° |
+| Matches against the drum, on its back 30% of the time | 27% | 15% | 11° | 8° |
+
+Four to six runs a row, so take the match rows as a direction, not a size. It is on in the
+firmware and on the page. `fights3d` leaves it off unless given `learn_creep=1`, so older
+win counts still compare.
 
 ### The dojo, and what the referee does about pins
 

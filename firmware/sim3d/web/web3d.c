@@ -210,6 +210,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     if (!steer_cut) c.steer_slip_max = 0.0;
     if (hold) c.hold_below = 0.45;
     if (calm) c.wobble_max = 0.03;
+    c.learn_creep = true;
     ready = match3d_init(&m, &c, "");
     m.w.cfg.tricks = true;
     return ready;
@@ -250,24 +251,26 @@ int EXPORT(radio)(int link, float c1, float c2, float c4, float c5, float c6, fl
 }
 
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
- * driver on the trim stick, 3 a person on the radio above. `trick`: trick_t, from a
+ * driver on the trim stick, 3 a person on the radio above, 4 the same with the
+ * simulated driver trimming whenever the radio's trim stick is centred. `trick`: trick_t, from a
  * person without a radio only. */
 const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
     if (m.w.waiting) world3d_lay_step(&m.w);
     trick_phase_t p = m.w.tricks.phase;
     /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
     bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
-    m.w.radio = manual == 3 ? &told : NULL;
-    m.w.trick = manual == 3 ? told.trick : manual ? (trick_t)trick : TRICK_NONE;
-    if (manual == 3) {
+    bool radio = manual >= 3, helped = manual == 2 || (manual == 4 && told_trim == 0.0f);
+    m.w.radio = radio ? &told : NULL;
+    m.w.trick = radio ? told.trick : manual ? (trick_t)trick : TRICK_NONE;
+    if (radio) {
         x = told.stick_x;
         y = told.stick_y;
         trim = told_trim;
     }
-    if (manual == 2 && (p == CAR_STOP || p == CAR_DRIVE)) world3d_line_up(&m.w);
+    if (helped && (p == CAR_STOP || p == CAR_DRIVE)) world3d_line_up(&m.w);
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
-                             .trim = manual & 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
+                             .trim = !helped ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
         match3d_step(&m, manual ? &hand : NULL);
     }
     return look();

@@ -8,6 +8,9 @@
  *          on the ring's rim and spins there like a coin.
  *   Car    stop, reverse one motor so that both wheels roll the same way, and drive
  *          to where the stick points. The weapon is still meanwhile.
+ *   Hop    while it spins, rock it just enough for the ring to kick off the floor, then
+ *          stop the rocking so that it lands flat. A quick flick of the mode switch, from
+ *          DRIFT to SPIN and back, does it.
  *
  * Pure logic, shared by the firmware and the 3D simulator.
  */
@@ -38,6 +41,9 @@ typedef enum {
     CAR_CHECK,          /* spinning up: is it really turning? */
     TRICKS_DONE,        /* over; drives as usual until the switch goes back */
     TRICKS_FAULT,       /* motors off until disarmed */
+    HOP_KICK,           /* steering, to start it rocking */
+    HOP_ROCK,           /* and feeding that */
+    HOP_LAND,           /* opposing it, until it lies flat again */
 } trick_phase_t;
 
 typedef struct {
@@ -59,6 +65,9 @@ typedef struct {
     float shove_s, shoved_s, rest_s;    /* s left of shoving, spent on it, left of resting */
     float on_rim_s;         /* s for which it may still be up on its rim */
     float rest_z, learned_s;/* m/s^2, accel_z lying the right way up, and s spent learning it */
+    float flick_s;          /* s since the mode went from DRIFT to SPIN; below 0 = it did not */
+    drive_mode_t was;       /* the mode a tick ago */
+    float hop_x, hop_y;     /* the way it kicks */
     float lift, other_way_s;    /* m/s^2, accel_z less that, smoothed; s it has disagreed */
 } tricks_t;
 

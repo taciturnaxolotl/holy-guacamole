@@ -699,7 +699,7 @@ function driver(a) {
   auto = a; $("tricks").hidden = a || radio.on; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
 }
-// The tricks switch: 0 off, 1 the coin spin, 2 car mode. Asking for the same one again ends it.
+// The tricks switch: 0 off, 1 the coin spin, 2 car mode, 3 a hop. Asking for the same one again ends it.
 function ask(t) {
   trick = t === trick ? 0 : t;
   for (const b of $("tricks").children) b.setAttribute("aria-pressed", +b.dataset.v === trick);
@@ -922,7 +922,7 @@ function run(dt) {
     debt -= STEP; asked++;
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
-    read(sim.run(STEP, auto ? 0 : radio.on ? 3 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
+    read(sim.run(STEP, auto ? 0 : radio.on ? (opt.line ? 4 : 3) : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
     if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
@@ -1185,7 +1185,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
   if (k === "t" && playing && !dojo) driver(!auto);
-  if ((k === "c" || k === "v") && phase === "fight" && !radio.on && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
+  if ((k === "c" || k === "v" || k === " ") && phase === "fight" && !radio.on && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : k === "v" ? 2 : 3); }
   if (k === "x" && !e.repeat) quit();
   if (k === "r" && !e.repeat) tidy();
   if (dojo && playing && /^[1-5]$/.test(k)) pick(Object.keys(DRILLS)[k - 1]);
