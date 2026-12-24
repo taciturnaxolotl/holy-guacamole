@@ -8,6 +8,7 @@
 #define LYING_RPM 480.0       /* slower than this for COUNT_OUT_S is counted out */
 #define PIN_RPM 1200.0
 #define PIN_M 0.20
+#define LET_GO_M_S 0.8f
 #define UP_RPM 2800.0         /* our weapon is back up to speed */
 #define CONTROL_S 2.0         /* what happens this long after a touch is its doing */
 #define ARM_UP 1.5            /* rad, a lifting arm */
@@ -47,6 +48,7 @@ static const struct {
     [ROBOT_FORKED_VERT] = { "forked_vert", OPP_VERT,  2210.0, 0.08, 3.7f, .reverses = true },
     [ROBOT_VIPER_LIFTER] = { "viper_lifter", OPP_WEDGE,  0.0, 0.0, 1.57f, .lifter = true },
     [ROBOT_HELIX]       = { "helix",       OPP_BAR,    584.0, 0.12, 2.0f, .all_round = true },
+    [ROBOT_DOJO]        = { "dojo",        OPP_RAMMER,  0.0, 0.0, 1.0f, .stuck_over = false },
 };
 
 const char *match3d_robot_name(robot_t r) { return robots[r].name; }
@@ -67,7 +69,7 @@ void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0, .foe_ease = 1.0,
                              .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 4000.0,
-                             .hold_until = 0.62, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
+                             .hold_until = 0.62, .shake = true, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
 }
 
@@ -76,6 +78,7 @@ double match3d_time(const match3d_t *m) { return (double)m->tick * TICK_S; }
 bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) {
     *m = (match3d_t){ .cfg = *c };
     const robot_t r = c->robot;
+    if (r == ROBOT_DOJO) m->cfg.practice = true;
     opponent_kind_t kind = r ? robots[r].kind : c->opponent;
     if (!foes[kind].name) {
         fprintf(stderr, "that opponent has no 3D body\n");
@@ -98,6 +101,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.rock_damp = (float)c->rock_damp;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
+    w->cfg.shake = c->shake;
     w->weapon_full = c->foe_ease * (r ? robots[r].full : foes[kind].full);
     for (int k = 0; k < 2; k++) {
         mjtNum *push = w->m->actuator_forcerange + 2 * w->foe_wheel_u[k];
@@ -190,6 +194,10 @@ static void drivers(match3d_t *m) {
     w->weapon_target = off ? 0.0 : backwards ? -w->weapon_full : w->weapon_full;
     bool lift = opponent_lift(o, late->x, late->y, down, PILOT_PERIOD_S);
     w->arm_target = lift ? ARM_UP : 0.0;
+    if (m->cfg.practice) {
+        o->cmd_speed = o->cmd_turn = 0.0f;
+        w->weapon_target = w->arm_target = 0.0;
+    }
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
@@ -200,6 +208,12 @@ static void drivers(match3d_t *m) {
         o->cmd_speed = o->cmd_turn = 0.0f;
         if (m->dead == 2 || m->end) w->weapon_target = 0.0;
         w->arm_target = 0.0;
+    }
+    if (match3d_time(m) < m->let_go_until) {
+        const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q, *R = w->d->xmat + 9 * w->foe_body;
+        bool ahead = R[0] * (q[0] - f[0]) + R[3] * (q[1] - f[1]) > 0.0;
+        o->cmd_speed = ahead ? -LET_GO_M_S : LET_GO_M_S;
+        o->cmd_turn = 0.0f;
     }
     if (match3d_time(m) < m->stunned_until) o->cmd_speed = o->cmd_turn = 0.0f;
     world3d_drive_foe(w, (double)o->cmd_speed, (double)o->cmd_turn);
@@ -332,7 +346,7 @@ static void part(match3d_t *m) {
     if (world3d_foe_up(w) > 0.0) world3d_place_foe(w, x, 0.0, x > 0 ? 3.14159265 : 0.0, 0.0, 0.0);
     w->weapon_target = w->weapon_full;
     world3d_place(w, -x, 0.0, 0.0, 0.0, world3d_up(w) < 0.0);
-    m->pins++;
+    m->parted++;
     m->pinned_s = 0.0;
     m->foe_mark_t = match3d_time(m);
     m->melty_mark_t = match3d_time(m);
@@ -376,8 +390,10 @@ static void referee(match3d_t *m) {
     world3d_t *w = &m->w;
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
     double t = match3d_time(m), rpm = fabs(world3d_rpm(w));
+    const mjtNum *v = w->d->qvel + w->melty_v;
+    bool driving = w->tricks.phase == CAR_DRIVE && hypot(v[0], v[1]) > 0.2;
 
-    m->melty_slow_s = rpm < LYING_RPM ? m->melty_slow_s + TICK_S : 0.0;
+    m->melty_slow_s = rpm < LYING_RPM && !driving ? m->melty_slow_s + TICK_S : 0.0;
     /* Spinning on the spot is not moving: it has to travel when told to. */
     if (hypot((double)m->stick_x, (double)m->stick_y) > 0.2) m->melty_wants_s += TICK_S;
     if (hypot(q[0] - m->melty_mark_x, q[1] - m->melty_mark_y) > 0.1) {
@@ -393,10 +409,19 @@ static void referee(match3d_t *m) {
         m->foe_mark_t = t;
         m->foe_wants_s = 0.0;
     }
-    bool pinned = rpm < PIN_RPM && hypot(q[0] - f[0], q[1] - f[1]) < PIN_M &&
+    /* Shoving each other about is not a pin: a pinned robot goes nowhere. */
+    bool pinned = rpm < PIN_RPM && hypot(v[0], v[1]) < 0.3 && hypot(q[0] - f[0], q[1] - f[1]) < PIN_M &&
                   world3d_foe_up(w) > 0.0;
     m->pinned_s = pinned ? m->pinned_s + TICK_S : 0.0;
-    if (m->pinned_s > PIN3D_S) part(m);
+    if (pinned || t < m->let_go_until) {     /* nobody is counted out while held */
+        m->melty_mark_t = m->foe_mark_t = t;
+        m->melty_wants_s = m->foe_wants_s = m->melty_slow_s = 0.0;
+    }
+    if (m->pinned_s > PIN3D_S && m->pinned_s <= PIN3D_S + TICK_S) {
+        m->pins++;
+        m->let_go_until = t + 2.0;
+    }
+    if (m->pinned_s > UNSTICK_S) part(m);
 
     /* Broken frame, dead electronics, or left with nothing to drive with. */
     bool we_broke = m->wear[PART_FRAME] >= 1.0 || m->wear[PART_BOARD] >= 1.0 ||
@@ -511,7 +536,7 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));
     m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - w->wheel_r);
-    if (m->end) return;
+    if (m->end || m->cfg.practice) return;
     count_flips(m);
     score_hits(m);
     watch(m);

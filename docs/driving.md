@@ -721,6 +721,36 @@ from 42% to 32% of the time, but won 62 of 108 against 68, as guac can't get awa
 while it calms down. It is off in the firmware, and a switch on the match page.
 Weaker versions that kept steering did not calm it. "Reaction wheels" below does.
 
+### Pinned
+
+Held against a wall by a wedge, guac used to go still and stay there. Grip control
+allows only about 18% throttle at a standstill and `steer_flat_rpm` takes the steering
+away, so it had almost nothing left to push with.
+
+With `shake` in `app_config_t`, below 240 rpm for a quarter of a second counts as
+jammed. Then it runs the wheels in turn, 0.06 s each, for 0.4 s, pushes with both for
+0.4 s, all at 75% throttle, and repeats until it turns faster than 380 rpm. Spinning up
+from rest passes 240 rpm too soon to set it off.
+
+Car mode ([tricks.md](tricks.md)) shoves with 75% throttle when a wheel turns at less
+than 60% of the speed asked for, and rests the motors for half a second after every two.
+
+Placed against a wall or in a corner with the opponent pushing, and counted as free once
+it had moved 0.4 m within 5 s:
+
+| Opponent, tries | Spinning, before | after | Car mode, before | after |
+|---|---|---|---|---|
+| Wedge, 48 | 28 | 38 | 12 | 26 |
+| Viper wedge, 48 | 34 | 34 | 13 | 24 |
+| Rammer, 24 | 24 | 24 | 13 | 18 |
+
+A corner is still the worst place to be: against either wedge it gets out of one in
+about half of the tries spinning and a third in car mode. The driver in these tries held the stick towards the
+middle and knew the heading exactly, which a person does not.
+
+**Before turning it on:** a motor pushing against something that will not move gets hot
+fast, and the simulator does not model that. Try it on the bench with short pushes.
+
 ### Reaction wheels
 
 **Steering tips the robot with its wheels, not with its push.** To push once a turn,
@@ -818,6 +848,19 @@ sensors. A longer training run on the fixed sim could still do better.
 Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
+
+### The dojo, and what the referee does about pins
+
+![Guac in the dojo, about to hit the pins](dojo.png)
+
+`sim3d/foes/dojo.xml` has no opponent: a 454 g block to hit, six 35 g pins, a ball and
+three fixed posts. Nothing breaks and there is no clock. The page adds up the energy
+guac loses in each hit. How much the things weigh, grip and bounce is a guess.
+
+After 5 s of holding guac still, the opponent has to back off for 2 s, and neither
+robot is counted out while held. If they are still stuck after 8 s, both go back to
+their squares. Before this they went back after 5 s without a word, which looked like
+the match had started again.
 
 ## Not in the model
 

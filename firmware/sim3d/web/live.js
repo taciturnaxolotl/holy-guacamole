@@ -5,7 +5,7 @@
 const FOES = @@FOES@@;
 const unpack = async b64 => new Uint8Array(await new Response(
   new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-const FIELDS = 57, BLOCK = 1 << 20;
+const FIELDS = 60, BLOCK = 1 << 20;
 
 window.loadLive = async () => {
   const [big, small] = await Promise.all([unpack("@@MUJOCO_WASM@@"), unpack("@@MATCH_WASM@@")]);
@@ -34,11 +34,13 @@ window.loadLive = async () => {
   if (block > s.lowest() || block + BLOCK < s.highest()) throw new Error("the two programs overlap in memory");
   const look = ptr => new Float32Array(c.memory.buffer, ptr, FIELDS);
   return {
-    start(foe, kind, robot, tactic, mu, steerCut, hold, calm, seed, quick) {
+    start(foe, kind, robot, tactic, mu, steerCut, hold, calm, seed, quick, practice) {
       xml = FOES[foe];
-      if (!s.start(kind, robot, tactic, mu, steerCut, hold, calm, seed, quick)) throw new Error("the match would not start");
+      if (!s.start(kind, robot, tactic, mu, steerCut, hold, calm, seed, quick, practice)) throw new Error("the match would not start");
     },
-    run: (ticks, manual, x, y, trim) => look(s.run(ticks, manual, x, y, trim)),
+    props: () => new Float32Array(c.memory.buffer, s.props(), 61),
+    stand: () => s.stand(),
+    run: (ticks, manual, x, y, trim, trick = 0) => look(s.run(ticks, manual, x, y, trim, trick)),
   };
 };
 }

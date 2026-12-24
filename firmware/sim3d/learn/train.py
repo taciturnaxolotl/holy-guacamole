@@ -480,7 +480,15 @@ def test(args):
     if not Path(path).exists():
         sys.exit(f"no {path}")
     seeds = [TEST_SEED + args.first + i for i in range(args.fights)]
-    jobs = [(args.build, p, k, s, args.exact, args.mu, args.strength, (args.rock, args.flat, args.spin), args.mirror)
+
+    def grip_and_strength(foe, seed):
+        """The same for the rules and the network in the same match."""
+        if not args.vary:
+            return args.mu, args.strength
+        rng = np.random.default_rng([seed, foe])
+        return float(rng.uniform(0.8, 1.2)), float(rng.uniform(0.7, 1.4))
+
+    jobs = [(args.build, p, k, s, args.exact, *grip_and_strength(k, s), (args.rock, args.flat, args.spin), args.mirror)
             for s in seeds for k in foes.values() for p in (None, path)]
     with mp.get_context("spawn").Pool(args.players) as pool:
         got = pool.map(_one, jobs, chunksize=1)
@@ -497,7 +505,7 @@ def test(args):
     se = np.sqrt(up + down) / len(good)
     print(f"won {up} the rules lost, lost {down} the rules won: "
           f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
-    usual = not (args.foe or args.exact or args.mirror) and args.mu == args.strength == 1.0
+    usual = not (args.foe or args.exact or args.mirror or args.vary) and args.mu == args.strength == 1.0
     if usual and (name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name)):
         book = Path(path).parent / "tests.csv"
         new = not book.exists()
@@ -595,6 +603,7 @@ def main():
     t.add_argument("--first", type=int, default=0)
     t.add_argument("--foe", help="only these, with commas between")
     t.add_argument("--exact", action="store_true", help="the slow physics results are quoted from")
+    t.add_argument("--vary", action="store_true", help="grip 0.8 to 1.2 and part strength 0.7 to 1.4, as in training")
     t.add_argument("--mirror", action="store_true", help="for a network that learned with the other --spin")
     t.add_argument("--mu", type=float, default=1.0)
     t.add_argument("--strength", type=float, default=1.0)

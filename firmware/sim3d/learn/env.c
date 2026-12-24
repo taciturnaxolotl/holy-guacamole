@@ -44,6 +44,7 @@ int env_priv(void) { return PRIV; }
 /* Name of opponent `k`, NULL for one without a body, "" past the end. */
 const char *env_foe(int k) {
     if (k < 0 || k >= FOES) return "";
+    if (k == OPP_KIND_COUNT + ROBOT_DOJO) return NULL;      /* nobody to beat there */
     return k < OPP_KIND_COUNT ? match3d_foe_name((opponent_kind_t)k)
                               : match3d_robot_name((robot_t)(k - OPP_KIND_COUNT));
 }

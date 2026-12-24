@@ -99,6 +99,20 @@ static void test_calibration_mode(void) {
     ASSERT_NEAR(cal_throttle_step(0.16f, true, -1.0f, 0.75f, 1.0f), CAL_THROTTLE_MIN, 1e-6f);
 }
 
+static void test_trick_switch_and_mode(void) {
+    crsf_state_t rc = neutral();
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_NONE);
+    rc.channels[RC_CH_TRICK] = CRSF_CH_MAX;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_COIN);   /* mode SPIN */
+    ASSERT_TRUE(rc_to_command(&rc, false).cmd.trick == TRICK_NONE);
+    rc.channels[RC_CH_CAL] = CRSF_CH_MAX;                            /* calibrating */
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_NONE);
+    rc.channels[RC_CH_MODE] = CRSF_CH_MAX;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_CAR);
+    rc.channels[RC_CH_MODE] = CRSF_CH_MIN;
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.trick == TRICK_NONE);
+}
+
 static void test_trim_deadband_and_link(void) {
     crsf_state_t rc = neutral();
     ASSERT_NEAR(rc_trim_stick(&rc, true), 0.0f, 1e-6f);
@@ -120,6 +134,7 @@ int main(void) {
     RUN_TEST(test_sticks_and_speed);
     RUN_TEST(test_log_rate_switch);
     RUN_TEST(test_calibration_mode);
+    RUN_TEST(test_trick_switch_and_mode);
     RUN_TEST(test_trim_deadband_and_link);
     return test_report();
 }
