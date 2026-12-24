@@ -66,6 +66,21 @@ static void test_sticks_and_speed(void) {
                 (float)(CRSF_CH_MAX - CRSF_CH_MID), 1e-4f);
 }
 
+/* As seen on the real Zorro: ch1 is the right stick sideways, ch4 the left. */
+static void test_sticks_match_the_radio(void) {
+    crsf_state_t rc = neutral();
+    rc.channels[0] = CRSF_CH_MAX;
+    ASSERT_NEAR(rc_to_command(&rc, true).cmd.stick_x, 1.0f, 1e-4f);
+    ASSERT_NEAR(rc_trim_stick(&rc, true), 0.0f, 1e-6f);
+    rc = neutral();
+    rc.channels[1] = CRSF_CH_MAX;
+    ASSERT_NEAR(rc_to_command(&rc, true).cmd.stick_y, 1.0f, 1e-4f);
+    rc = neutral();
+    rc.channels[3] = CRSF_CH_MAX;
+    ASSERT_NEAR(rc_to_command(&rc, true).cmd.stick_x, 0.0f, 1e-4f);
+    ASSERT_NEAR(rc_trim_stick(&rc, true), 1.0f, 1e-4f);
+}
+
 static void test_log_rate_switch(void) {
     crsf_state_t rc = neutral();
     rc.channels[RC_CH_CAL] = CRSF_CH_MIN;
@@ -171,6 +186,7 @@ int main(void) {
     RUN_TEST(test_arm_switch_needs_link);
     RUN_TEST(test_mode_and_attack);
     RUN_TEST(test_sticks_and_speed);
+    RUN_TEST(test_sticks_match_the_radio);
     RUN_TEST(test_log_rate_switch);
     RUN_TEST(test_calibration_mode);
     RUN_TEST(test_calibration_is_chosen_before_arming);
