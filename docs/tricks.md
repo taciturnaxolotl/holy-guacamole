@@ -22,7 +22,16 @@ up speed again. In the simulator it went where the stick pointed, within 4 degre
 
 When something blocks its wheels it shoves with 75% throttle, two seconds at a time. That
 got it out of 68 of 120 pins against a wall or in a corner, up from 38: see "Pinned" in
-[driving.md](driving.md). After a coin spin it waits until it lies flat before it stops.
+[driving.md](driving.md).
+
+It can go straight from the coin spin to car mode. Up on the rim the wheels turn about the
+same upright axle as the robot, so speeding one up and braking the other pushes back on the
+spin and then rocks it off its edge. In 24 simulated switches it was driving after 1.1 s on
+average and 3.6 s at worst, without spinning up in between. Before, it spun up to 1,500 rpm
+first, or was still on its edge when it tried to drive.
+
+Not spinning, it tells which way up it is from gravity: the up-and-down accelerometer reads
+2 g less on its back than it did at power-up.
 
 The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
@@ -74,9 +83,11 @@ Use a closed test box. The coin spin threw the robot up to 0.42 m high in the si
 2. **Telemetry.** Both motors have to report their speed. A stopped one reads about
    131 rpm. Car mode won't start without it, because AM32 only takes the reversing command
    while the motor is stopped.
-3. **Car mode first**, weapon ring off, with small stick movements. If it spins on the
+3. **Power up the right way up**, lying still for a second before arming. That is when it
+   learns what the right way up reads like. The check only runs in car mode.
+4. **Car mode first**, weapon ring off, with small stick movements. If it spins on the
    spot, the motor did not reverse: the firmware should cut the motors within 0.1 s.
-4. **Coin spin** after that.
+5. **Coin spin** after that, and then switching from it to car mode.
 
 Grip matters most for the coin. With every surface at 0.7 of the grip it was up 43% of the
 time. At half the grip it stood up in only 1 of 12 tries.

@@ -276,7 +276,8 @@ void world3d_reset(world3d_t *w) {
     memset(gone, 0, sizeof gone);
     set_walls(w->m, 1);
     w->state = (app_state_t){0};
-    w->tricks = (tricks_t){0};
+    w->tricks = (tricks_t){ .rest_z = 9.81f, .learned_s = SIDE_LEARN_S };
+    w->accel_z = 9.81f;
     w->trick = TRICK_NONE;
     w->told[0] = w->told[1] = 0;
     w->way[0] = w->way[1] = 1.0f;
@@ -787,9 +788,13 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     if (tricks_busy(&w->tricks)) w->state.jammed_s = 0.0f;
     trick_sense_t sense = {
         .gyro_z = clampf((float)gyro[2], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .gyro_x = clampf((float)gyro[0], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .gyro_y = clampf((float)gyro[1], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .accel_z = w->accel_z,
         .rpm_a = (float)fabs(d->qvel[w->wheel_v[0]]) * RAD_S_TO_RPM,
         .rpm_b = (float)fabs(d->qvel[w->wheel_v[1]]) * RAD_S_TO_RPM,
     };
+    if (!w->never_flips) tricks_side_step(&w->tricks, &w->cfg, &w->state, true, &sense, (float)TICK_S);
     trick_out_t out = tricks_tick(&w->tricks, &w->cfg, &cmd, &w->est, &w->state, &sense, (float)TICK_S);
     app_motors_t u = out.motors;
     hear(w, 0, out.esc_a);
@@ -824,6 +829,7 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     m->opt.timestep = fine;
     m->opt.integrator = near;
 
+    w->accel_z = (float)acc[0][2];
     mat_t z;
     measure(acc, d->sensordata[w->gyro_s + 2], w->accel_gain, &z);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);

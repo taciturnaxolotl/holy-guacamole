@@ -626,7 +626,7 @@ const read = view => {
   s.spin = turnRate(was, s.weapon); return s;
 };
 // Of trick_phase_t in tricks.h.
-const CAR_DRIVE = 7, CAR_BRAKE = 8, DONE = 12;
+const CAR_DRIVE = 8, CAR_BRAKE = 9, DONE = 13;
 const turnRate = (a, b, t = STEP / TICKS) => wrap(b - a) / t;
 
 // Matches you drove any of come first, then the auto driver's own.
