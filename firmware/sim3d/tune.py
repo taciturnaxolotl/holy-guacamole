@@ -28,7 +28,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 FIGHTS = 5                      # in one run of fights3d
-BEFORE = "top_rpm=0"            # the driver as it was without the spin limit
+BEFORE = "bar_slow_rpm=2400 top_rpm=0"     # the driver before the spin limit
 RANGES = {"swing": (0.0, 1.5), "swing_room": (0.8, 1.8), "top_rpm": (2300.0, 3200.0)}
 FRESH = 5_000_000               # seeds from here up are only for the last comparison
 
@@ -120,7 +120,7 @@ def search(pool, book, args, foe, base):
     n = args.check
     a, b = new / n, now / n
     give = 1.96 * math.sqrt((a * (1 - a) + b * (1 - b)) / n)
-    line = (f"{foe}: tuned {new}/{n}, default {now}/{n}, without the spin limit {old}/{n}; "
+    line = (f"{foe}: tuned {new}/{n}, default {now}/{n}, before the spin limit {old}/{n}; "
             f"tuned leads the default by {a - b:+.1%} give or take {give:.1%}: {best}")
     print(line, flush=True)
     return line
