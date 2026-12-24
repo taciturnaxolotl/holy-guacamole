@@ -131,7 +131,8 @@ int main(void) {
             float trimmed = est.heading - state.heading_trim;
             trimmed = wrap_0_2pi(trimmed);
             if (prev_trimmed - trimmed > (float)M_PI) {
-                strobe_true = plant_true_heading(plant);
+                /* Shown where stick up drives, as on the robot. */
+                strobe_true = plant_true_heading(plant) + 0.5f * (float)M_PI;
                 strobe_flash = 1.0f;
             }
             prev_trimmed = trimmed;

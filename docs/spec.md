@@ -372,7 +372,7 @@ Build the pigtail to this table and check it against the receiver's silkscreen b
 
 Two orange TinySLED modules run in parallel, one visible from the top and one from the bottom. They connect to `J2` (JST-GH 2-pin: pin 1 VBUS, pin 2 `HEAD_SW`) through a Y-spliced harness. `Q1` AO3402 switches the return, driven from XIAO D1 through `R16` 100 Ω and held off by `R17` 100 kΩ.
 
-At 4000 rpm one revolution takes 15 ms and one degree about 41.7 µs. Start with 300–500 µs strobes, phase-locked to heading. The strobe must be a hardware-timed one-shot with a hard maximum on-time, so a firmware hang cannot leave the LEDs on. Firmware does this in PIO (see `firmware.md` §3.1).
+At 4000 rpm one revolution takes 15 ms and one degree about 41.7 µs. Start with 300–500 µs strobes, phase-locked to heading. The LEDs sit at 225° in the frame and the firmware times the strobe so the dot appears where stick up drives (`HEAD_LED_BODY_ANGLE` in `head_led_sched.h`). The strobe must be a hardware-timed one-shot with a hard maximum on-time, so a firmware hang cannot leave the LEDs on. Firmware does this in PIO (see `firmware.md` §3.1).
 
 When the robot is not spinning, the TinySLED also shows status:
 

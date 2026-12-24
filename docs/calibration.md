@@ -51,6 +51,12 @@ not: the trim stick moves the light the wrong way and the steering is mirrored.
 Over USB, `CAL` lists the points and shows `unsaved=0` once they are in flash.
 `CALCLEAR` forgets them. Recalibrate after replacing or moving the board.
 
+## Pointing the light forward
+
+The light shows where stick up drives. Trim it to the far side of the arena, spin, and
+nudge the stick up: the robot should go towards the light. A third of a turn or more
+off means that the LED angle, the motors or a stick channel is wrong, so don't trim it away.
+
 ## Drive timing
 
 The motors answer late, so the robot slides to one side of where it is told to
