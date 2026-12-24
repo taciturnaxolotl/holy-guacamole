@@ -250,7 +250,7 @@ static void core1_control_loop(void) {
 
     uint32_t c1_last_us = time_us_32();
     float cal_base = CAL_THROTTLE_START;
-    bool cal_save_prev = false;
+    bool cal_save_prev = false, cal_allowed = false;
     uint32_t cal_saved_seen = 0, cal_rejected_seen = 0;
 
     while (1) {
@@ -297,7 +297,8 @@ static void core1_control_loop(void) {
             now_est.heading = wrap_0_2pi(est.heading + est.omega * age_s);
         }
 
-        rc_command_t rc_cmd = rc_to_command(&rc, link_ok);
+        crsf_state_t rc_seen = rc_lock_cal(&rc, link_ok, armed_now, &cal_allowed);
+        rc_command_t rc_cmd = rc_to_command(&rc_seen, link_ok);
         battery_update(now, rc_cmd.arm_low);
 
         bool healthy = sensor_ok && est_ok && link_ok && battery_ok()

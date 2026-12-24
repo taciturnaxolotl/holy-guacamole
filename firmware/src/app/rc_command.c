@@ -48,6 +48,14 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     return out;
 }
 
+crsf_state_t rc_lock_cal(const crsf_state_t *rc, bool link_ok, bool was_armed, bool *allowed) {
+    bool asked = rc_to_command(rc, link_ok).cal;
+    *allowed = asked && (*allowed || !was_armed);
+    crsf_state_t out = *rc;
+    if (asked && !*allowed) out.channels[RC_CH_CAL] = CRSF_CH_MIN;
+    return out;
+}
+
 float cal_throttle_step(float base, bool running, float stick, float max, float dt) {
     if (!running) return CAL_THROTTLE_START;
     base += stick * CAL_THROTTLE_RATE * dt;
