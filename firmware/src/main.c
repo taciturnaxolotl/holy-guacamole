@@ -11,6 +11,7 @@
 #include "tusb.h"
 
 #include "hw_pins.h"
+#include "estimation/attitude.h"
 #include "estimation/ekf.h"
 #include "estimation/bias_cal.h"
 #include "estimation/heading_ekf.h"
@@ -80,6 +81,8 @@ static spin_lock_t *est_lock;
 #define ROBOT_TRICKS false
 static app_config_t app_cfg;
 static app_state_t app_state;
+static volatile bool on_its_back;       /* core 1's app_state.upside_down, for core 0 */
+static attitude_t s_attitude;
 static tricks_t tricks;      /* core 1 only */
 static ekf_t s_ekf;
 static bias_cal_t s_bias_cal;
@@ -363,6 +366,7 @@ static void core1_control_loop(void) {
             .rpm_b = now - esc2.last_tele_ms < 20 ? (float)esc2.telemetry.rpm : -1.0f,
         };
         tricks_side_step(&tricks, &app_cfg, &app_state, armed_now, &sense, c1_dt);
+        on_its_back = app_state.upside_down;
         trick_out_t drive = tricks_tick(&tricks, &app_cfg, &cmd, &now_est, &app_state, &sense, c1_dt);
         app_motors_t m = drive.motors;
 
@@ -452,6 +456,7 @@ int main(void) {
      * blink the IMU-fault code instead of the board going dark. */
     sensor_ok = imu_init();
     ekf_init(&s_ekf, 0.0f);
+    attitude_init(&s_attitude, false);
     bias_cal_init(&s_bias_cal);
     spin_cal_init(&s_spin_cal);
     spin_cal_table_t stored_cal;
@@ -525,6 +530,10 @@ int main(void) {
             }
             bias_cal_apply(&s_bias_cal, &z);
 
+            float gyro_x = 0.0f, gyro_y = 0.0f;
+            if (!zupt) imu_gyro_xy(samples, &gyro_x, &gyro_y);
+            if (app_cfg.follow_tilt) attitude_unrock(&z, gyro_x, gyro_y);
+
             heading_estimate_t est;
             if (zupt) {
                 ekf_zupt(&s_ekf);
@@ -534,6 +543,8 @@ int main(void) {
             } else {
                 est = heading_ekf_step(&s_ekf, &z, dt);
             }
+            if (app_cfg.follow_tilt)
+                est.heading = attitude_step(&s_attitude, gyro_x, gyro_y, est.heading, on_its_back, dt);
             spin_cal_service(&z, est.omega, dt, zupt);
             last_omega = est.omega;
 

@@ -28,6 +28,7 @@ add_executable(holy_guacamole
     src/estimation/cal_store.c
     src/estimation/bias_cal.c
     src/estimation/heading_ekf.c
+    src/estimation/attitude.c
     src/imu/latch.c
     src/imu/imu_spi.c
     src/control/drift.c

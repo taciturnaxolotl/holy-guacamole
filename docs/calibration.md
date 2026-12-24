@@ -87,7 +87,8 @@ over, so check the signs first:
    +x, with the switch end pointing away from you and the top up: A left, B right. Use
    `motortest`, weapon off.
 2. **Gyro.** Print `imu_gyro_xy()` and lift the switch end by hand. x must go positive.
-   Then lower the right-hand wheel. y must go positive.
+   Then lower the right-hand wheel. y must go positive. Do this one before the first
+   drive, whatever `rock_damp` is: the heading uses it too (`follow_tilt`).
 3. Spin up with `rock_damp` at 0.002, weapon off and behind a screen, and film it from the
    side while you nudge the stick. The rocking should die sooner than with it off. Then go
    to 0.005, and lower `steer_flat_rpm` from 4000 to 3000.

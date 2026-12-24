@@ -131,6 +131,7 @@ firmware/src/
   estimation/
     ekf.{c,h}            reduced 3-state EKF (theta, omega, alpha)
     heading_ekf.{c,h}    one estimator tick on an SI vector (firmware AND sim)
+    attitude.{c,h}       keeps the heading through tilting and flips, from the gyro's x and y
     meas_model.{c,h}     7-row measurement model + saturation flags
     imu_geom.{c,h}       sensor positions + shared physical constants
     imu_convert.{c,h}    raw counts -> SI

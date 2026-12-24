@@ -328,7 +328,7 @@ void tricks_side_step(tricks_t *t, const app_config_t *cfg, app_state_t *state, 
     bool other = car && turning < SIDE_CALM_RADS && (state->upside_down ? upright : on_its_back);
     t->other_way_s = other ? t->other_way_s + dt : 0.0f;
     if (t->other_way_s < SIDE_CONFIRM_S) return;
-    state->upside_down = !state->upside_down;
+    app_turned_over(state);
     t->other_way_s = 0.0f;
 }
 
