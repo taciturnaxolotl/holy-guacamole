@@ -141,7 +141,7 @@ const void *EXPORT(highest)(void) { return &__heap_base; }
 
 static match3d_t m;
 static bool ready;
-static float view[57];
+static float view[60];
 
 /* Must match FIELDS in game.js. */
 static const float *look(void) {
@@ -179,13 +179,16 @@ static const float *look(void) {
         view[n++] = (float)w->hit_most[i];
         w->hit_most[i] = 0.0;
     }
+    view[n++] = (float)w->tricks.phase;
+    view[n++] = (float)m.pinned_s;
+    view[n++] = (float)m.parted;
     return view;
 }
 
 /* The page has loaded this opponent's model for mj_loadXML() to return. `quick`: the
  * coarser steps that docs/driving.md counts wins with, for a slow device. */
 int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut, int hold,
-                  int calm, unsigned seed, int quick) {
+                  int calm, unsigned seed, int quick, int practice) {
     if (ready) match3d_free(&m);
     match3d_config_t c;
     match3d_config_default(&c);
@@ -194,6 +197,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     c.tactic = tactic;
     c.tyre_mu = mu;
     c.play_out = true;
+    c.practice = practice;
     c.seed = seed;
     c.spin_dir = SPIN_CW;       /* like the real robot, so its ring is as drawn */
     if (quick) {
@@ -204,15 +208,41 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     if (hold) c.hold_below = 0.45;
     if (calm) c.wobble_max = 0.03;
     ready = match3d_init(&m, &c, "");
+    m.w.cfg.tricks = true;
     return ready;
 }
 
+/* The dojo's loose things: how many, all we have lost hitting anything and where last,
+ * then where each one is, as in qpos. */
+const float *EXPORT(props)(void) {
+    static float at[5 + 7 * MAX_PROPS];
+    const world3d_t *w = &m.w;
+    int n = 0;
+    at[n++] = (float)w->props;
+    at[n++] = (float)w->knocked;
+    for (int k = 0; k < 3; k++) at[n++] = (float)w->knocked_at[k];
+    for (int i = 0; i < w->props; i++)
+        for (int k = 0; k < 7; k++) at[n++] = (float)w->d->qpos[w->prop_q[i] + k];
+    return at;
+}
+/* Everything back in its place, the block that stands in for a robot too. */
+void EXPORT(stand)(void) {
+    const mjtNum *q = m.w.d->qpos + m.w.melty_q;
+    world3d_stand_props(&m.w);
+    if (hypot(q[0] - 0.9, q[1]) > 0.17) world3d_place_foe(&m.w, 0.9, 0.0, 3.14159265, 0.0, 0.0);
+}
+
 /* `manual`: 0 the simulated driver, 1 a person, 2 a person with the simulated
- * driver on the trim stick. */
-const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim) {
+ * driver on the trim stick. `trick`: trick_t, from a person only. */
+const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, int trick) {
+    trick_phase_t p = m.w.tricks.phase;
+    /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
+    bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
+    m.w.trick = manual ? (trick_t)trick : TRICK_NONE;
+    if (manual == 2 && (p == CAR_STOP || p == CAR_DRIVE)) world3d_line_up(&m.w);
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
-                             .trim = manual == 1 ? trim : m.pilot.out.trim, .attack = true };
+                             .trim = manual == 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };
         match3d_step(&m, manual ? &hand : NULL);
     }
     return look();

@@ -40,6 +40,11 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
         out.cmd.attack = false;
         out.cmd.speed = SPEED_OFF;   /* use cmd.base, set by the caller */
     }
+    if (link_ok && !out.cal && rc_switch_high(rc->channels[RC_CH_TRICK])) {
+        out.cmd.trick = out.cmd.mode == DRIVE_MODE_SPIN    ? TRICK_COIN
+                        : out.cmd.mode == DRIVE_MODE_DRIFT ? TRICK_CAR
+                                                           : TRICK_NONE;
+    }
     return out;
 }
 

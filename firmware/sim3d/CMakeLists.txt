@@ -39,6 +39,7 @@ add_library(world3d STATIC
     ${SRC_DIR}/control/drift.c
     ${SRC_DIR}/control/pid.c
     ${SRC_DIR}/app/control_loop.c
+    ${SRC_DIR}/app/tricks.c
 )
 target_include_directories(world3d PUBLIC ${SRC_DIR})
 target_include_directories(world3d SYSTEM PUBLIC ${MUJOCO_DIR}/include)

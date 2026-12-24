@@ -26,6 +26,11 @@
  * positive seen from the component side), matching meas_predict(). */
 void imu_samples_to_meas(const imu_sample_t samples[IMU_COUNT], mat_t *z);
 
+/* Along the spin axis, up out of the component side, m/s^2. The chip's offset is still in it. */
+float imu_accel_z(const imu_sample_t samples[IMU_COUNT]);
+
 /* Turning about the two axes across the spin, rad/s, in the robot's frame:
  * x along the axle towards wheel B, y towards the switch end. */
 void imu_gyro_xy(const imu_sample_t samples[IMU_COUNT], float *x, float *y);
+/* And about the spin axis, counter-clockwise positive. It rails at 4,000 deg/s, 670 rpm. */
+float imu_gyro_z(const imu_sample_t samples[IMU_COUNT]);

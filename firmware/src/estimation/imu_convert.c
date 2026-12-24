@@ -86,14 +86,21 @@ void imu_gyro_xy(const imu_sample_t samples[IMU_COUNT], float *x, float *y) {
     *y = s * gx + c * gy;
 }
 
+float imu_accel_z(const imu_sample_t samples[IMU_COUNT]) {
+    return samples[IMU_A].accel_z * LSM6_HG_G_PER_LSB * G_TO_MS2;
+}
+
+float imu_gyro_z(const imu_sample_t samples[IMU_COUNT]) {
+    return samples[IMU_A].gyro_z * LSM6_GYRO_DPS_PER_LSB * DEG_TO_RAD;
+}
+
 void imu_samples_to_meas(const imu_sample_t samples[IMU_COUNT], mat_t *z) {
     mat_zero(z, MEAS_DIM, 1);
 
     /* IMU-A: LSM6DSV320X high-g channel, gyro Z = omega. */
     set_accel_rows(z, samples, IMU_A, LSM6_HG_G_PER_LSB,
                    MEAS_A_RADIAL, MEAS_A_TANGENTIAL);
-    mat_set(z, MEAS_A_GYRO, 0,
-            samples[IMU_A].gyro_z * LSM6_GYRO_DPS_PER_LSB * DEG_TO_RAD);
+    mat_set(z, MEAS_A_GYRO, 0, imu_gyro_z(samples));
 
     /* IMU-B, IMU-C: H3LIS331DL. */
     set_accel_rows(z, samples, IMU_B, H3LIS_G_PER_LSB,

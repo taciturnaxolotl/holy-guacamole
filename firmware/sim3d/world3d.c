@@ -13,6 +13,7 @@
 #define MOTOR_R 0.20f
 #define PHASE_LIMIT_A 20.0f
 #define BATTERY_LIMIT_A 5.0f
+#define ESC_STOPPED_RADS 14.7   /* a motor slower than this has stopped, to its ESC */
 #define LIMIT_AVERAGE_S 0.025f
 #define LIMIT_GAIN 2.0f                            /* duty per second, per amp over */
 #define ESC_TAU_S 0.001f
@@ -54,7 +55,8 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
 #define CUT_WIDE 88           /* cubes across a robot */
 #define CUT_HIGH 28           /* and up it */
 #define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
-#define MAX_JOINTS 32
+#define MAX_JOINTS 64
+#define SLOW_RPM 150.0
 #define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
@@ -131,6 +133,11 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->melty_v = m->jnt_dofadr[j];
     w->foe_q = m->jnt_qposadr[f];
     w->foe_v = m->jnt_dofadr[f];
+    for (int i = 0; i < m->njnt && w->props < MAX_PROPS; i++) {
+        if (i == j || i == f || m->jnt_type[i] != mjJNT_FREE) continue;
+        w->prop_q[w->props] = m->jnt_qposadr[i];
+        w->prop_v[w->props++] = m->jnt_dofadr[i];
+    }
     w->has_weapon = k >= 0;
     if (w->has_weapon) {
         w->weapon_q = m->jnt_qposadr[k];
@@ -198,6 +205,8 @@ void world3d_contacts(world3d_t *w, double time_s, double damping) {
     }
 }
 
+#define RING_KG 0.126
+
 const build3d_t build3d_default = { .wheel_inertia = 1, .wheel_r = 1, .wheel_out = 1, .kv = 1,
                                     .motor_size = 1, .rim = 1, .tilt = 1, .size = 1,
                                     .tooth = 1, .tread = 1 };
@@ -242,7 +251,13 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
         m->geom_pos[3 * g + 1] = (k ? -0.5 : 0.5) * (tip + root);
         m->geom_size[3 * g + 1] = 0.5 * (tip - root);
         m->geom_rbound[g] = mju_norm3(m->geom_size + 3 * g);
+        m->geom_pos[3 * g + 2] = b->ring_z;
     }
+    /* A ring off the middle moves the balance point with it, and makes tipping slower. */
+    m->geom_pos[3 * ring + 2] = b->ring_z;
+    m->body_ipos[3 * w->melty_body + 2] += RING_KG / m->body_mass[w->melty_body] * b->ring_z;
+    for (int k = 0; k < 2; k++)
+        I[k] += RING_KG * (1.0 - RING_KG / m->body_mass[w->melty_body]) * b->ring_z * b->ring_z;
     for (int k = 0; k < 2; k++) {
         int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
         m->geom_pos[3 * g + 1] *= b->size;
@@ -275,6 +290,11 @@ void world3d_reset(world3d_t *w) {
     memset(gone, 0, sizeof gone);
     set_walls(w->m, 1);
     w->state = (app_state_t){0};
+    w->tricks = (tricks_t){ .rest_z = 9.81f, .learned_s = SIDE_LEARN_S };
+    w->accel_z = 9.81f;
+    w->trick = TRICK_NONE;
+    w->told[0] = w->told[1] = 0;
+    w->way[0] = w->way[1] = 1.0f;
     w->est = (heading_estimate_t){0};
     for (int i = 0; i < 2; i++) {
         w->duty[i] = w->amps[i] = 0.0f;
@@ -286,6 +306,7 @@ void world3d_reset(world3d_t *w) {
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
     w->cut[0] = w->cut[1] = w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
     w->hit_most[0] = w->hit_most[1] = 0.0;
+    w->knocked = 0.0;
     w->since_foe = 1.0;
     w->weapon_dead = false;
     w->weapon_left = 1.0;
@@ -421,9 +442,18 @@ static void measure(const mjtNum acc[IMU_COUNT_GEOM][3], double gyro, float gain
             clampf((float)gyro, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS));
 }
 
+/* As AM32 does: a command counts once it has come 6 times in a row, and only while
+ * the motor is stopped. */
+static void hear(world3d_t *w, int i, uint8_t command) {
+    bool turning = fabs(w->d->qvel[w->wheel_v[i]]) > ESC_STOPPED_RADS;
+    if (!command || turning) w->told[i] = 0;
+    else if (++w->told[i] >= 6) w->way[i] = command == ESC_CMD_REVERSED ? -1.0f : 1.0f;
+}
+
 static void drive_motors(world3d_t *w, const app_motors_t *u, float dt) {
-    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f, dir = w->cfg.spin_dir;
+    float want[2] = { u->throttle_a, u->throttle_b }, total = 0.0f;
     for (int i = 0; i < 2; i++) {
+        float dir = w->cfg.spin_dir * w->way[i];
         float duty = want[i] < w->ceil[i] ? want[i] : w->ceil[i];
         w->duty[i] += (duty - w->duty[i]) * dt / (ESC_TAU_S + dt);
         float amps = 0.0f;
@@ -499,6 +529,8 @@ static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out)
 
 /* A hit between the robots took `lost` J at a point, `ours` of it from us. */
 static void tally(world3d_t *w, const mjtNum *point, double lost, double ours) {
+    w->knocked += lost;
+    mju_copy(w->knocked_at, point, 3);
     w->since_foe = 0.0;
     w->hurt_melty += ours * lost;
     w->hurt_foe += (1.0 - ours) * lost;
@@ -562,6 +594,11 @@ static void count_damage(world3d_t *w) {
             lost -= d->efc_force[row] * 0.5 * (d->efc_vel[row] + after[row]) * m->opt.timestep;
         }
         if (root[1 - us] != w->foe_body) {
+            if (root[1 - us] != 0) {             /* something loose */
+                w->knocked += lost;
+                mju_copy(w->knocked_at, c->pos, 3);
+                continue;
+            }
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
@@ -735,14 +772,37 @@ static void shake_boards(world3d_t *w) {
 static bool all_clear(const world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
     double room = fmin(1.10, 1.217 - w->foe_reach);
+    for (int i = 0; i < w->props; i++) {
+        const mjtNum *p = w->d->qpos + w->prop_q[i];
+        if (hypot(q[0] - p[0], q[1] - p[1]) < FAR_M) return false;
+    }
     return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
            fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < room &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
            q[2] < w->wheel_r + 0.009;
 }
 
+void world3d_stand_props(world3d_t *w) {
+    const mjtNum *q = w->d->qpos + w->melty_q;
+    for (int i = 0; i < w->props; i++) {
+        const mjtNum *home = w->m->qpos0 + w->prop_q[i];
+        if (hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
+        mju_copy(w->d->qpos + w->prop_q[i], home, 7);
+        mju_zero(w->d->qvel + w->prop_v[i], 6);
+    }
+}
+
 float world3d_trim(const world3d_t *w) {
     return fabsf(w->led_error) > 0.12f ? clampf(1.5f * w->led_error, -1.0f, 1.0f) : 0.0f;
+}
+
+void world3d_line_up(world3d_t *w) {
+    double up = w->d->xmat[9 * w->melty_body + 8];
+    if (fabs(world3d_rpm(w)) > SLOW_RPM || fabs(up) < 0.9) return;
+    w->state.upside_down = up < 0.0;
+    w->state.heading_trim -= up > 0.0 ? w->led_error : -w->led_error;
+    w->shown_prev = wrap_0_2pi(w->est.heading - w->state.heading_trim);
+    w->led_error = 0.0f;
 }
 
 void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
@@ -759,7 +819,8 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     }
     m->opt.timestep = TICK_S / substeps;
     app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
-                          .attack = true, .stick_x = stick_x, .stick_y = stick_y };
+                          .attack = true, .stick_x = stick_x, .stick_y = stick_y,
+                          .trick = w->trick };
     if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->cfg, &w->est, trim, (float)TICK_S);
@@ -768,7 +829,21 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     const mjtNum *gyro = d->sensordata + w->gyro_s;
     app_wobble_step(&w->state, &w->cfg, &w->est, (float)gyro[0], (float)gyro[1], (float)TICK_S);
     app_hold_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
-    app_motors_t u = app_control_tick(&w->cfg, &cmd, &w->est, &w->state, (float)TICK_S);
+    app_jam_step(&w->state, &w->cfg, &cmd, &w->est, (float)TICK_S);
+    if (tricks_busy(&w->tricks)) w->state.jammed_s = 0.0f;
+    trick_sense_t sense = {
+        .gyro_z = clampf((float)gyro[2], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .gyro_x = clampf((float)gyro[0], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .gyro_y = clampf((float)gyro[1], -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS),
+        .accel_z = w->accel_z,
+        .rpm_a = (float)fabs(d->qvel[w->wheel_v[0]]) * RAD_S_TO_RPM,
+        .rpm_b = (float)fabs(d->qvel[w->wheel_v[1]]) * RAD_S_TO_RPM,
+    };
+    if (!w->never_flips) tricks_side_step(&w->tricks, &w->cfg, &w->state, true, &sense, (float)TICK_S);
+    trick_out_t out = tricks_tick(&w->tricks, &w->cfg, &cmd, &w->est, &w->state, &sense, (float)TICK_S);
+    app_motors_t u = out.motors;
+    hear(w, 0, out.esc_a);
+    hear(w, 1, out.esc_b);
 
     if (w->has_weapon) {
         double short_by = (w->weapon_dead ? 0.0 : w->weapon_target * w->weapon_left) - d->qvel[w->weapon_v];
@@ -799,15 +874,18 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     m->opt.timestep = fine;
     m->opt.integrator = near;
 
+    w->accel_z = (float)acc[0][2];
     mat_t z;
     measure(acc, d->sensordata[w->gyro_s + 2], w->accel_gain, &z);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);
-    if (fabsf(shown - w->shown_prev) > 3.14159265f) {
-        const mjtNum *R = d->xmat + 9 * w->melty_body;
-        w->led_error = wrap_pi((float)atan2(R[4], R[1]) - 1.5707963f);
-    }
+    const mjtNum *R = d->xmat + 9 * w->melty_body;
+    float light = (float)atan2(R[4], R[1]) - 1.5707963f;
+    if (fabsf(shown - w->shown_prev) > 3.14159265f) w->led_error = wrap_pi(light);
+    /* Not turning, as in car mode: whoever drives sees it go the wrong way instead. */
+    else if (fabs(world3d_rpm(w)) < SLOW_RPM && fabs(R[8]) > 0.9)
+        w->led_error = wrap_pi(R[8] > 0.0 ? light - shown : light + shown);
     w->shown_prev = shown;
 }
