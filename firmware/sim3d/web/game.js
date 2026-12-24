@@ -687,8 +687,8 @@ function choose(f) {
   for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
 }
 function menu() {
-  mend(); gym.visible = false;
-  gym.visible = false; squares.visible = true; for (const o of hoops) o.visible = false;
+  mend();
+  $("drill").hidden = true; gym.visible = false; squares.visible = true; for (const o of hoops) o.visible = false;
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
   choose(foeInfo);
@@ -814,7 +814,7 @@ function train(dt) {
 // Another go, from wherever we are.
 function tidy() {
   if (!dojo || phase !== "fight") return;
-  go = null; armed = true; took = 0; sim.lay(DRILLS[drill].lay); wipe(); place();
+  go = null; took = 0; armed = Math.hypot(s.x - HOME[0], s.y - HOME[1]) > HOOP; sim.lay(DRILLS[drill].lay); wipe(); place();
 }
 function pick(d) {
   drill = d; try { localStorage.setItem("melty-drill", d); } catch { }

@@ -927,11 +927,23 @@ SC isn't seen and the robot stays in DRIFT. Tested with a pretend Zorro only.
 
 ### The dojo, and what the referee does about pins
 
-![Guac in the dojo, about to hit the pins](dojo.png)
+![Gates and Pins, two of the dojo's four drills](dojo.png)
 
-`sim3d/foes/dojo.xml` has no opponent: a 454 g block to hit, six 35 g pins, a ball and
-three fixed posts. Nothing breaks and there is no clock. The page adds up the energy
-guac loses in each hit. How much the things weigh, grip and bounce is a guess.
+The dojo has no opponent, nothing breaks, and it has four drills against the clock:
+
+| Drill | What to do |
+|---|---|
+| Gates | drive through the lit rings, in order, round the posts |
+| Follow | stay in a moving ring for 10 s in all |
+| Pins | knock down all six |
+| Block | hit it until the hits add up to 150 J |
+
+Drive into the white ring to start, and again for another go. R, Retry, B on a gamepad
+or SA on the Zorro starts over, and 1 to 5 pick a drill. The page keeps the best time for
+each. Free, the fifth button, has everything out and no clock. The things are in
+`sim3d/foes/dojo.xml`, and `world3d_lay()` puts away what a drill does not use. A test
+script steering straight at each goal took 14 s for Gates, 13 for Follow, 3 for Pins and 25
+for Block. How much the things weigh, grip and bounce is a guess.
 
 After 5 s of holding guac still, the opponent has to back off for 2 s, and neither
 robot is counted out while held. If they are still stuck after 8 s, both go back to
