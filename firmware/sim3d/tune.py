@@ -56,8 +56,7 @@ def change(base, rng, spread):
     # a flat bar it is ready 400 rpm above bar_slow_rpm.
     new["ready_rpm"] = min(new["ready_rpm"], new["top_rpm"] - 100)
     new["slow_rpm"] = min(new["slow_rpm"], new["ready_rpm"])
-    if new["bar_slow_rpm"] != base["bar_slow_rpm"]:
-        new["bar_slow_rpm"] = min(new["bar_slow_rpm"], new["top_rpm"] - 500)
+    new["bar_slow_rpm"] = min(new["bar_slow_rpm"], new["top_rpm"] - 500)
     return new
 
 
