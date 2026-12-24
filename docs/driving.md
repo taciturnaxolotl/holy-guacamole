@@ -874,6 +874,20 @@ Against flat bars the driver used to wait for 2,800 rpm before going back in, wh
 the cap puts out of reach. It now waits for 2,400 (`bar_slow_rpm` 2,000): 66 of 84
 against 60, which could be luck. The 132 matches above are from before that change.
 
+**The cap depends on how well the driver sees.** Against the Viper lifter, on the same
+fresh matches:
+
+| Viper lifter | Capped | No cap |
+|---|---|---|
+| Exact positions, as on the match page | 39 of 41 | 30 of 41 |
+| Through the simulated camera (`camera=1`) | 16 of 32 | 24 of 32 |
+
+A longer camera run agrees, 248 against 322 of 400, and also found the cap worse against
+the drum and the forked spinner by 5 or 6 points of 800 and 1,200, but better against
+the flat bars. The cap stays on for all of them, since the match page doesn't use the
+camera. A robot driven from a camera should have `top_rpm=0` against a lifter. Why the
+camera turns it round isn't known.
+
 Wheels a quarter closer in, or with half the inertia, won none of 16 against DDT and
 the made-up wedge, the same as today's.
 
