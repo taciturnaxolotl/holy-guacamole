@@ -34,6 +34,12 @@ typedef struct {
  * app_control_tick() gates the motors on cmd.armed. */
 rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok);
 
+/* Calibration has to be chosen before arming, or a knocked SB would drop the robot
+ * to 25% throttle mid-match. Call once a tick with whether it was armed on the last
+ * one. Returns the radio state to act on: with SB read as low unless calibration was
+ * already selected when it armed, and has been ever since. */
+crsf_state_t rc_lock_cal(const crsf_state_t *rc, bool link_ok, bool was_armed, bool *allowed);
+
 /* Calibration throttle: start low, move with the stick, stay under max. */
 #define CAL_THROTTLE_START 0.25f
 #define CAL_THROTTLE_MIN   0.15f

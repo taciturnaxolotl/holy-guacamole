@@ -17,7 +17,9 @@ Simulated only so far. Do the first run in a closed arena or test box.
 
 SB is assumed to be on channel 7, from the notes in `sim/zorro_detect.c`. Check
 with the `chanmon` image that SB up reads above 1360 there, and that it rests
-below that. The middle position only changes the [log rate](logging.md). If SB is up in SPIN during a match, the robot runs at 25% throttle.
+below that. The middle position only changes the [log rate](logging.md). Calibration has to be selected before arming:
+SB moved up while armed does nothing, and after leaving SPIN you have to disarm to
+calibrate again.
 
 ## Which way it spins
 
