@@ -466,7 +466,7 @@ After the v3.4g power move: KiCad DRC is clean against these rules with all nets
 11. **LED maximum on-time.** This spec asks for a hard cap but gives no number. Firmware caps a single pulse at about 655 ms (and duty at 25%). Set the real limit from the TinySLED's thermal behaviour.
 12. **Through-hole tails.** Only `J6` and `J7` are through-hole (4 pins). Trim their tails flush over the Ø4 bottom-plate reliefs (v3.4g moves `J7`'s to the SW).
 13. **Rev A bodge.** On existing Rev A boards, lift or cut R6/R7/R8 pin 2 from MOSI and jumper them to D9 before IMU bring-up.
-14. **Firmware plant parameters.** Update them for 3S, the Ø42 × 12 wheel at r 57.45, and the v3.4h geometry.
+14. **Firmware plant parameters.** Done: 3S, the Ø42 × 12 wheel at r 57.45 and the v3.4h geometry are in ([firmware.md](firmware.md) section 5).
 
 ### Later
 

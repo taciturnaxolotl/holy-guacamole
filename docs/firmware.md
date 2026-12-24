@@ -60,6 +60,7 @@ the ExpressLRS Configurator over USB.
 | Math (`linalg`) | implemented, unit-tested |
 | Estimation (`ekf`, `meas_model`, `imu_geom`, `imu_convert`) | implemented, tested; **reduced 3-state filter** (see §4) |
 | `accel_cal` | **wired** into the shared SI path (`heading_ekf_step` → `accel_cal_apply`, outer H3LIS channels); unit-tested + validated end-to-end. No-op until a table is loaded |
+| Calibration (`bias_cal`, `spin_cal`, `cal_store`) | implemented, tested; zero offsets while disarmed, spin speed from the heading LED, saved to flash ([calibration.md](calibration.md)) |
 | Control (`pid`, `drift`) | implemented; sinusoidal + square modulation |
 | Safety (`watchdog`, `rc_health`, `battery`) | implemented; dual-core spinlock watchdog |
 | App glue (`control_loop`) | implemented; shared by firmware and sim |
@@ -133,14 +134,19 @@ firmware/src/
     meas_model.{c,h}     7-row measurement model + saturation flags
     imu_geom.{c,h}       sensor positions + shared physical constants
     imu_convert.{c,h}    raw counts -> SI
-    accel_cal.{c,h}      accel calibration
+    accel_cal.{c,h}      accel correction tables, one per chip
+    bias_cal.{c,h}       zero offsets, measured while disarmed and still
+    spin_cal.{c,h}       spin-speed calibration from the heading LED (calibration.md)
+    cal_store.{c,h}      keeps that calibration in flash; cal_image.h is its format
   control/
     drift.{c,h}          sinusoidal/square thrust modulation (drift_mod_t)
     pid.{c,h}            RPM PID
   safety/
     watchdog.{c,h}       dual-core spinlock watchdog
     rc_health.{c,h}      link-alive tracking
-    battery.{c,h}        VBAT EMA + warn/halt thresholds
+    battery.{c,h}        VBAT EMA; battery_monitor.h has the warn/halt decisions
+    arming.h             arm switch interlock
+    motor_fault.h        latch for dropped ESC commands
     log_record.h         one flight-log sample and its units
     fault_log.{c,h}      RAM flight recorder: samples, events, sessions
     log_store.{c,h}      saves finished sessions to flash (see logging.md)
@@ -151,6 +157,8 @@ firmware/src/
   crsf/   crsf               ELRS RC input
   led/    head_led + PIO     TinySLED heading strobe + status codes
           head_led_sched     pure blink/strobe schedule
+  usb/    USB descriptors and TinyUSB config (passthrough shares the config)
+  math/   linalg, angle.h, crc32.h
 
 firmware/sim/
   plant.{c,h}            physics plant (rigid disc, arena)
@@ -158,6 +166,10 @@ firmware/sim/
   logfit.c, log_fit.{c,h}  tunes the plant from flight logs (see logging.md)
   log_sim.{c,h}          simulated logging session; log_file.{c,h} reads files
   robot_sim.{c,h}        headless pure-angular kinematic sim
+  match.{c,h}            a whole fight: plant, opponent and simulated driver
+  opponent.{c,h}         the opponent's body, weapon and tactics
+  pilot.{c,h}            the simulated driver
+  camera.{c,h}           what an overhead camera would see
   drive.c                interactive raylib test-drive harness
   zorro_input.{c,h}      RadioMaster Zorro stick input for drive (raw HID on macOS)
   pad_test.c             gamepad test harness (raw axes and buttons)
@@ -167,9 +179,16 @@ firmware/sim/
 firmware/brain/
   brain.{c,h}            all-in-one fighting driver (plain C, no dependencies)
 
-firmware/tests/
-  test_scenarios.c       closed-loop assert-based scenarios (wired to CTest;
-                         there is no sim/scenario.c; it lives here)
+firmware/sim3d/          MuJoCo simulator, needs `pip install mujoco` (section 7.1)
+  world3d.{c,h}          the robot and arena in 3D, on the firmware's control code
+  run3d.c                single experiments: hits, flips, driving upside down
+  match3d.{c,h}          whole matches; fights3d.c runs them from the command line
+  foes/                  opponent models (opponents.md)
+  web/                   the match page; build.sh makes it
+
+firmware/tests/          one test_*.c per module
+  test_scenarios.c       closed-loop scenarios (section 7.6)
+  fake_pico/, fake_usb/  stand-ins for the Pico SDK and TinyUSB
 
 firmware/chanmon/ motortest/ passthrough/   bench tools (section 2.1)
 ```
@@ -303,7 +322,7 @@ play**: saturation only bites on impact spikes or overspin.
 
 ---
 
-## 6. Twin findings (why the sim is being rebuilt)
+## 6. Twin findings (why the sim was rebuilt)
 
 1. **The gyro is pinned to its rail during every combat spin.** Spin is
    272–419 rad/s; the LSM6 gyro saturates at 69.8 rad/s (±4000 dps). Above
@@ -414,21 +433,22 @@ chain.
 
 ### 7.5 Sensor realism (`imu_synth`, datasheet-anchored)
 
-- **Gyro saturation at ±4000 dps** (new shared `GYRO_FULL_SCALE`). The EKF
-  finally faces a railed gyro during spin.
+- **Gyro saturation at ±4000 dps** (shared `GYRO_FULL_SCALE`), so the EKF
+  faces a railed gyro during spin.
 - **Gyro bias + in-run random walk**: the heading killer; stresses the filter.
 - **Per-sensor accel noise + quantization** (outer ≈2.5 m/s² + 1.91 LSB, inner
   ≈0.3 m/s² + 0.096 LSB) instead of one flat σ.
-- **Accel scale-factor / misalignment / zero-g offset** + mounting radius/angle
-  perturbation vs nominal, so `accel_cal` has something real to solve.
+- **H3LIS nonlinearity and accel gain error**, so `accel_cal` has something real
+  to solve.
 - **Spin-synchronous vibration** (once-per-rev + harmonics) on top of white noise.
-- **Per-sensor ODR sample-and-hold** (H3LIS 1 kHz + LPF, LSM6 fast) + optional
-  dropped-sample for the pollable, FIFO-less outer chips.
 - Everything behind flags with a seeded PRNG so tests stay deterministic.
 
+Not modelled yet: misalignment, zero-g offsets, mounting errors, and the outer
+chips' 1 kHz sample-and-hold and dropped samples.
+
 The interactive `drive` tool uses a **calibrated** sensor (nonlinearity off),
-because the real robot removes it with `accel_cal` and the SITL SI path doesn't
-run that correction. Left on, the uncorrected bias walks heading and noticeably
+because the real robot removes it with `accel_cal` and `drive` loads no
+correction table. Left on, the uncorrected bias walks heading and noticeably
 worse while translating (the drift modulation ripples omega, so the
 amplitude-dependent bias no longer trims out).
 
@@ -455,17 +475,16 @@ controller, runs headless, and asserts on emergent behaviour. Wired into CTest
 8. **Tooth hits opponent**: momentum is conserved and the reported energy is
    what the motion lost.
 
-Deferred: per-sensor ODR sample-and-hold / dropped samples (H3LIS 1 kHz, no
-FIFO) and `accel_cal` correction inside the SI estimation path.
-
 ### 7.7 Decisions in effect
 
-- **Gyro-rail: expose-first.** The sim will model the real ±4000 dps rail even
-  though it may stress/break the current EKF. That is the sim doing its job;
+- **Gyro-rail: expose-first.** The sim models the real ±4000 dps rail even
+  though it stresses the current EKF. That is the sim doing its job;
   any EKF changes are tracked as follow-up, not bundled into the sim work.
 - **Starting tuning guesses:** `e_wall=0.35`; the old floor friction guesses were
   replaced by the tyre model (section 7.4). All one-line tunable in `plant_params_t`.
-- **Build sequence:** plant → walls → motor → sensors → harness, testing each.
+- **Drift modulation mode is a build-time flag.** Change `DRIFT_DEFAULT_MODE` in
+  `control_loop.h` or pass `-DDRIFT_DEFAULT_MODE=DRIFT_MOD_SQUARE`. No runtime
+  toggle, by request.
 
 ---
 
@@ -473,25 +492,19 @@ FIFO) and `accel_cal` correction inside the SI estimation path.
 
 - [ ] EKF is 3-state as-built vs 7-state in braindump §11.3. Reconcile or
       re-scope the braindump when the augmented filter lands.
-- [x] Plant constants match v3.4h (section 5).
-- [x] Drift modulation mode is a **build-time flag** (`DRIFT_DEFAULT_MODE` in
-      `control_loop.h`): flip the line or pass `-DDRIFT_DEFAULT_MODE=DRIFT_MOD_SQUARE`.
-      No runtime toggle, by request.
-- [x] `accel_cal` wired into the SI estimation path and validated end-to-end
-      (loading the inverse curve recovers heading with nonlinearity on).
-      Remaining: per-sensor curves (B and C share one today) and a bench
-      routine to fill the table from a spin-up sweep.
-- [x] Core 1 PID now uses the **measured** loop period, not the constant
-      `CONTROL_DT` (that core also runs CRSF/DSHOT/telemetry, so the true
-      period is longer). Matters when RPM PID is bench-tuned.
+- [ ] Fill the accelerometer tables on the real robot, with the LED procedure in
+      [calibration.md](calibration.md).
+- [ ] Core 0 reads the IMUs with blocking SPI in a `busy_wait`-paced 2 kHz loop.
+      The DMA bursts in braindump §11.2 are not built.
+- [ ] ESC eRPM is decoded, logged and used by the steering cut (section 7.4), but the
+      EKF has no eRPM measurement row.
 - [ ] Sim ODR fidelity: per-sensor sample-and-hold + dropped samples for the
       1 kHz, FIFO-less H3LIS outer accels (deferred from §7.5).
-- [x] Box2D removed from `sim/CMakeLists.txt` and `flake.nix` (hand-rolled
-      plant landed).
 
 ### Idea: traction control via eRPM slip detection
 
-If we get bidirectional DShot eRPM working, we can implement traction control:
+The steering cut (section 7.4) already compares wheel speed with spin and drops the
+steering when they disagree. This goes further, and cuts the slipping motor's own throttle:
 
 1. Calculate expected wheel RPM from bot angular velocity (omega) and known geometry (wheel radius, track width).
 2. Compare expected wheel RPM to actual eRPM from each motor.
@@ -501,29 +514,11 @@ This would improve drift consistency on low-grip surfaces and prevent spin-out d
 
 eRPM also gives per-motor ground truth that could complement the existing accelerometer+gyro EKF.
 
-### Dead / unused code (flagged during code review)
-
-These are compiled or defined but do nothing today. Each is either
-scaffolding for a planned feature or leftover that should be pruned. Left
-as-is they cost build size, reader confusion, and (for the `-Werror` host
-build) latent warnings. Decide per item: **wire it or delete it.**
-
-- **`hardware_dma` + `hardware_irq` are linked but unused.** There is no DMA
-  or IRQ code anywhere; core 0 captures IMUs with **blocking** SPI in a
-  `busy_wait`-paced 1 kHz loop. Braindump §11.2's "DMA-driven burst reads →
-  interrupt → process batch" is aspirational, not as-built. Drop the link
-  deps until DMA lands, and note in the braindump that capture is currently
-  polled.
-- **eRPM telemetry is decoded but not fused.** `dshot_read_telemetry` runs and
-  `rpm` is printed in the status line, but the EKF has no eRPM measurement row
-  (consistent with the 3-state filter). This is expected today; listed so the
-  gap is explicit when the 7-state / eRPM-fusion work starts.
-
 ---
 
 ## 9. Rev 2 hardware deltas
 
-Checked against `spec.md` Rev B 2.1 and the routed board.
+Checked against `spec.md` Rev B 2.2 and the routed board.
 
 | Item | Code today | Rev 2 / v3.4g | Change |
 |---|---|---|---|

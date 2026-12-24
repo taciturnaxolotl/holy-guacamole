@@ -73,6 +73,8 @@ nix develop --command bash -c 'cmake -B build-sim -S sim && cmake --build build-
 
  There is also a USB testing dashboard in [`tools/dashboard/index.html`](tools/dashboard) which hopefully should be useful for quick checks of systems between matches and theoretically logs.
 
+Everything else, from the board spec to what the simulators say about driving, is indexed in [`docs/`](docs).
+
 <p align="center">
     <img src="https://raw.githubusercontent.com/taciturnaxolotl/carriage/main/.github/images/line-break.svg" />
 </p>
