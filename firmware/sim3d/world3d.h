@@ -65,6 +65,7 @@ typedef struct {
     bool power;            /* false = every motor off */
     bool motors;           /* false = only ours off */
     bool brake;            /* throttle down for now: see brain.h */
+    const app_command_t *radio;   /* a real radio's switches: arm, mode, attack. NULL = armed, DRIFT, attack held */
     bool never_flips;      /* steer as if always upright, as the firmware once did */
 
     float duty[2], amps[2], ceil[2], volts;

@@ -28,6 +28,7 @@ clang --target=wasm32 -O3 -nostdlib -ffreestanding -fno-math-errno -Wall -Wextra
     sim/pilot.c sim/opponent.c sim/camera.c brain/brain.c src/math/linalg.c \
     src/estimation/imu_geom.c src/estimation/meas_model.c src/estimation/ekf.c \
     src/estimation/accel_cal.c src/estimation/heading_ekf.c \
-    src/control/drift.c src/control/pid.c src/app/control_loop.c src/app/tricks.c
+    src/control/drift.c src/control/pid.c src/app/control_loop.c src/app/tricks.c \
+    src/app/rc_command.c
 python3 sim3d/web/robot.py "$out/robot.json"
 python3 sim3d/web/pack.py "$out" "$page"

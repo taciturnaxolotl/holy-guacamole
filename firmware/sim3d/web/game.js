@@ -691,7 +691,7 @@ function menu() {
 }
 function driver(a) {
   if (!a && phase !== "menu" && best) best.own = true;
-  auto = a; $("tricks").hidden = a; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
+  auto = a; $("tricks").hidden = a || radio.on; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
 }
 // The tricks switch: 0 off, 1 the coin spin, 2 car mode. Asking for the same one again ends it.
@@ -758,7 +758,53 @@ function shout(x, y, z, text, color) {
   e.animate([{ transform: `translate(${px}px,${py}px) scale(1.4)`, opacity: 1 }, { transform: `translate(${px}px,${py - 26}px)`, opacity: 1, offset: .25 }, { transform: `translate(${px}px,${py - 60}px)`, opacity: 0 }], { duration: 1100, easing: "ease-out" }).onfinish = () => e.remove();
 }
 
+// An EdgeTX radio, such as the Zorro, as a USB joystick: channels 1 to 8 are axes and
+// the rest buttons. Its switches go through the robot's own code (radio() in web3d.c).
+const RADIO = /1209.*4f54|zorro|edgetx|opentx|radiomaster/i, MODES = ["Stopped", "SPIN", "DRIFT"];
+const radio = { on: false, ch: [], state: 0, start: false, stick: -1 };
+function tune() {
+  let pad;
+  try { pad = [...navigator.getGamepads()].find(p => p?.connected && RADIO.test(p.id)); } catch { }
+  if (!!pad !== radio.on) {
+    radio.on = !!pad; radio.stick = -1; radio.start = true;
+    if (!pad && !auto && phase === "fight") pause(true);     // the robot would stop too
+    if (pad && trick) ask(0);
+    $("rc-on").hidden = !pad; $("tricks").hidden = auto || radio.on;
+  }
+  if (!pad) { if (radio.state) sim?.radio(0, Array(10).fill(0)); radio.state = 0; $("rc").textContent = $("rc-menu").textContent = ""; $("rc-how").textContent = "Not connected. Plug it in by USB, choose USB Joystick (HID) on its screen, then press SA."; return false; }
+  const ch = radio.ch = Array.from({ length: 10 }, (_, i) => i < 8 ? pad.axes[i] ?? NaN : pad.buttons[i - 8]?.pressed ? 1 : -1);
+  // Some browsers pass on only six axes, which leaves out SB and SC.
+  const seen = [...ch], short = Number.isNaN(ch[7]); if (short) seen[7] = 1;
+  if (opt.order === "1") [seen[0], seen[3]] = [seen[3], seen[0]];
+  radio.drive = { x: seen[3], y: seen[1], trim: 0 };
+  const was = radio.state & 3; radio.state = sim ? sim.radio(1, seen) : 0;
+  const arm = radio.state & 3, mode = radio.state >> 2 & 3;
+  if (arm === 2 && was !== 2 && auto && phase === "fight") driver(false);
+  if (ch[8] > 0 && !radio.start && !$("settings").open) { if (phase === "menu" || phase === "result") begin(); else tidy(); }
+  radio.start = ch[8] > 0;
+  $("rc").textContent = auto ? "" : arm === 0 ? "Flip SE down, then up to arm" : arm === 1 ? "Flip SE up to arm"
+    : mode ? `${MODES[mode]} at ${radio.state & 16 ? 75 : 65}%` : "Stopped. Move SC to spin";
+  $("rc-menu").textContent = "Zorro connected. SA starts, SE arms.";
+  if ($("settings").open) meters(short);
+  return true;
+}
+// Settings shows every channel, to check the radio against what the robot expects.
+function meters(short) {
+  for (const e of $("rc-bars").children) {
+    const v = radio.ch[e.dataset.ch - 1], b = e.querySelector("i"); e.classList.toggle("none", Number.isNaN(v));
+    b.style.left = 50 + 50 * Math.min(v || 0, 0) + "%"; b.style.width = 50 * Math.abs(v || 0) + "%";
+  }
+  const far = [0, 1, 2, 3].filter(i => Math.abs(radio.ch[i]) > .6 && (i !== 2 || radio.ch[2] > .6));
+  if (far.length === 1) radio.stick = far[0];
+  for (const e of $("rc-bars").children) e.classList.toggle("last", e.dataset.ch - 1 === radio.stick);
+  $("rc-how").textContent = short ? "Connected, but this browser can’t read SB or SC, so the robot stays in DRIFT. Chrome can." : "Connected.";
+  const n = radio.stick + 1;
+  $("rc-tell").textContent = n === 1 ? "CH1 moved. If that was the right stick going sideways, pick CH1 below. The robot expects CH4, so it needs the same change before you drive it."
+    : n === 4 ? "CH4 moved. If that was the right stick going sideways, the robot is set up for it. Leave this on CH4." : "Push the right stick sideways and see which channel lights up.";
+}
+
 function sticks() {
+  if (tune()) return radio.drive;
   const k = (...n) => n.some(q => keys.has(q)) ? 1 : 0;
   let x = k("d", "arrowright") - k("a", "arrowleft"), y = k("w", "arrowup") - k("s", "arrowdown"), trim = .6 * (k("e") - k("q"));
   const n = Math.hypot(x, y) || 1, gain = keys.has("shift") ? .4 : 1;
@@ -803,7 +849,7 @@ function run(dt) {
     debt -= STEP; asked++;
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
-    read(sim.run(STEP, auto ? 0 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
+    read(sim.run(STEP, auto ? 0 : radio.on ? 3 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
     if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
@@ -1065,7 +1111,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
   if (k === "t" && playing && !dojo) driver(!auto);
-  if ((k === "c" || k === "v") && phase === "fight" && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
+  if ((k === "c" || k === "v") && phase === "fight" && !radio.on && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
   if (k === "x" && !e.repeat) quit();
   if (k === "r" && !e.repeat) tidy();
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
