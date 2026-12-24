@@ -34,8 +34,9 @@ const brain_tuning_t brain_tuning_default = {
     .cross_stick = 0.94f, .strike_range = 0.46f, .strike_stick = 0.37f,
     .open_angle = 2.23f, .step_range = 0.64f, .step_stick = 0.72f, .step_in = -0.17f,
     .patience_s = 2.34f, .centre_stick = 0.05f, .circle = 0.72f,
-    .press_stick = 0.4f, .bar_slow_rpm = 2400.0f, .wall_room = 0.6f, .brake_s = 0.5f,
-    /* On matches it had not seen, top_rpm won more and swing on top of it did not. */
+    .press_stick = 0.4f, .bar_slow_rpm = 2000.0f, .wall_room = 0.6f, .brake_s = 0.5f,
+    /* A bar's slow_rpm + 400 must stay below top_rpm, or it never goes in again.
+     * On matches it had not seen, top_rpm won more and swing on top of it did not. */
     .swing = 0.0f, .swing_room = 1.3f, .top_rpm = 2600.0f,
 };
 
