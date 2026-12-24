@@ -29,12 +29,10 @@ struct plant {
     double vx, vy;      /* velocity (m/s) */
     double heading;     /* integral of omega (rad) */
     double omega;       /* rad/s */
-    float  alpha;       /* rad/s^2, over the last plant_step */
     float  duty_a, duty_b;      /* throttle after the ESC lag */
     float  wheel_a, wheel_b;    /* rad/s */
     float  amps_a, amps_b;      /* battery current as the ESC averages it */
     float  ceil_a, ceil_b;      /* duty ceiling from the current limit */
-    float  slip;                /* worst wheel, m/s */
     float  volts, used_mah;
 
     /* Velocity changes since the last IMU read, body frame. */
@@ -105,12 +103,10 @@ void plant_reset(plant_t *p) {
     p->vx = p->vy = 0.0;
     p->heading = 0.0;
     p->omega = p->omega_at_read = 0.0;
-    p->alpha = 0.0f;
     p->duty_a = p->duty_b = 0.0f;
     p->wheel_a = p->wheel_b = 0.0f;
     p->amps_a = p->amps_b = 0.0f;
     p->ceil_a = p->ceil_b = 1.0f;
-    p->slip = 0.0f;
     p->lifted = 0.0f;
     p->volts = p->prm.batt_v;
     p->used_mah = 0.0f;
@@ -162,10 +158,9 @@ typedef struct { float along, across; } tyre_force_t;
  * the ground speed of the contact patch along and across the rolling
  * direction. Force opposes the slip vector and saturates at mu*N. */
 static tyre_force_t tyre_force(const plant_params_t *m, float grip, float rim,
-                               float along, float across, float *slip) {
+                               float along, float across) {
     float sx = rim - along, sy = -across;
     float s = sqrtf(sx * sx + sy * sy);
-    if (s > *slip) *slip = s;
     float roll = fabsf(rim) > fabsf(along) ? fabsf(rim) : fabsf(along);
     if (roll < SLIP_SPEED_FLOOR) roll = SLIP_SPEED_FLOOR;
     float q = m->tyre_stiffness / roll;         /* per m/s of slip */
@@ -208,11 +203,10 @@ static void drive_substep(plant_t *p, float ta, float tb, float dt) {
 
     /* Wheel A at body -x rolls towards -y, wheel B at +x towards +y; with dir -1
      * both roll the other way. */
-    p->slip = 0.0f;
     float grip = p->lifted > 0.0f ? WEDGE_TYRE_LOAD : 1.0f;
     p->lifted -= dt;
-    tyre_force_t fa = tyre_force(m, grip, p->wheel_a * rw, dir * (rim_v - vby), -vbx, &p->slip);
-    tyre_force_t fb = tyre_force(m, grip, p->wheel_b * rw, dir * (rim_v + vby), vbx, &p->slip);
+    tyre_force_t fa = tyre_force(m, grip, p->wheel_a * rw, dir * (rim_v - vby), -vbx);
+    tyre_force_t fb = tyre_force(m, grip, p->wheel_b * rw, dir * (rim_v + vby), vbx);
     p->wheel_a = wheel_step(p, p->wheel_a, qa, fa.along, dt);
     p->wheel_b = wheel_step(p, p->wheel_b, qb, fb.along, dt);
 
@@ -454,7 +448,6 @@ void plant_step(plant_t *p, float throttle_a, float throttle_b, float dt) {
     int n = (int)(dt / PLANT_SUBSTEP_S + 0.5f);
     if (n < 1) n = 1;
     float h = dt / (float)n;
-    double omega_start = p->omega;
 
     for (int i = 0; i < n; i++) {
         double omega_before = p->omega;
@@ -469,7 +462,6 @@ void plant_step(plant_t *p, float throttle_a, float throttle_b, float dt) {
         }
         collide_walls(p);
     }
-    p->alpha = (float)(p->omega - omega_start) / dt;
 }
 
 void plant_kick_omega(plant_t *p, float domega) {
@@ -510,7 +502,6 @@ float plant_true_heading(const plant_t *p) {
     return wrap_0_2pi((float)fmod(p->heading, 6.283185307179586));
 }
 float plant_true_omega(const plant_t *p) { return (float)p->omega; }
-float plant_true_alpha(const plant_t *p) { return p->alpha; }
 
 void plant_position(const plant_t *p, float *x, float *y) {
     *x = (float)p->x;
@@ -524,9 +515,7 @@ void plant_wheel_rpm(const plant_t *p, float *a, float *b) {
     *a = p->wheel_a * (60.0f / TWO_PI);
     *b = p->wheel_b * (60.0f / TWO_PI);
 }
-float plant_wheel_slip(const plant_t *p)    { return p->slip; }
 float plant_battery_volts(const plant_t *p) { return p->volts; }
-float plant_battery_mah(const plant_t *p)   { return p->used_mah; }
 float plant_arena_size(const plant_t *p)    { return p->prm.arena_half_m; }
 float plant_body_radius(const plant_t *p)   { return p->prm.body_radius_m; }
 float plant_tip_radius(const plant_t *p)    { return p->prm.tip_radius_m; }

@@ -2,8 +2,8 @@
 
 #include "estimation/accel_cal.h"
 
-/* dt guard: if timestep is outside this band, fall back to the nominal
- * 1 kHz sensor cadence. */
+/* dt guard: if timestep is outside this band, fall back to
+ * 1 ms (the sensor loop itself runs at 2 kHz). */
 #define DT_MIN 0.0f
 #define DT_MAX 0.1f
 #define NOMINAL_DT 0.001f

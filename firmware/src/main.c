@@ -37,7 +37,6 @@
 #include "led/head_led.h"
 
 #define RAD_TO_DEG 57.2958f
-#define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
 #define BATTERY_TELEMETRY_MS 200
 #define SENSOR_PERIOD_US 500    /* 2 kHz sensor cadence on core 0 */
@@ -54,9 +53,9 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding)
     }
 }
 
-/* Core 1 holds the last estimate between core 0's 1 kHz publishes. If none
+/* Core 1 holds the last estimate between core 0's 2 kHz publishes. If none
  * has arrived for this long the estimate is treated as a sensor fault.
- * 20 ms is 20 missed publishes, far outside scheduling jitter, so a healthy
+ * 20 ms is 40 missed publishes, far outside scheduling jitter, so a healthy
  * robot never trips it. At 4000 rpm it is about 1.3 revolutions on a frozen
  * heading: translation is wrong for that long, but the motors are cut 100x
  * sooner than the 2 s watchdog would cut them if core 0 hung. */
@@ -237,7 +236,7 @@ static void core1_control_loop(void) {
     arming_t arming;
     arming_init(&arming);
 
-    /* Core 0 publishes at 1 kHz and this loop runs at about 2 kHz, so most
+    /* Core 0 publishes at 2 kHz and this loop runs on its own clock, so some
      * iterations see no new estimate. Hold the last one across iterations
      * and track its age instead of running those ticks on zeros. */
     heading_estimate_t est = {0};
@@ -288,9 +287,9 @@ static void core1_control_loop(void) {
         }
         bool est_ok = est_seen && (time_us_64() - est_us) < EST_STALE_TIMEOUT_US;
 
-        /* Advance the estimate to "now": core 0 publishes at 1 kHz and this
-         * loop runs faster, so without this the drift modulation acts on a
-         * heading up to a full sensor period old (~24 deg at 4000 rpm). */
+        /* Advance the estimate to "now": core 0 publishes at 2 kHz on
+         * its own clock, so without this the drift modulation acts on a
+         * heading up to a full sensor period old (12 deg at 4000 rpm). */
         heading_estimate_t now_est = est;
         if (est_ok) {
             float age_s = (float)(time_us_64() - est_us) * 1e-6f;

@@ -19,7 +19,6 @@
 #include "hw_pins.h"
 
 /* CRSF stick/switch range. */
-#define CH_MIN   172
 #define CH_MID   992
 #define CH_MAX   1811
 

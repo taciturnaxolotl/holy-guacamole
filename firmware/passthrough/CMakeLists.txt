@@ -20,7 +20,7 @@ add_executable(elrs_passthrough
 )
 
 target_include_directories(elrs_passthrough PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}                 # tusb_config.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/usb      # tusb_config.h, shared with the flight firmware
     ${CMAKE_CURRENT_SOURCE_DIR}/../include      # hw_pins.h
 )
 

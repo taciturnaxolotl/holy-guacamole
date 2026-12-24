@@ -74,8 +74,6 @@ target_link_libraries(holy_guacamole PRIVATE
     hardware_spi
     hardware_adc
     hardware_uart
-    hardware_dma
-    hardware_irq
     tinyusb_device
 )
 
