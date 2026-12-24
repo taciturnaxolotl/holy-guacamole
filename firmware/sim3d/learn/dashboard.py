@@ -141,6 +141,40 @@ class Study:
                 "reach": self.REACH, "steer": [self.steer[0].round(1).tolist()] + (self.steer[1:] / n).round(3).tolist()}
 
 
+class Tuning:
+    """What tune.py has written so far: wins for each opponent, and how far along it is.
+    Only reads, since the search may still be running."""
+    FRESH = 5_000_000       # as in tune.py: matches from this seed up are the final check
+    BEFORE = "bar_slow_rpm=2400 top_rpm=0"
+    EACH, CHECK = 4200, 1200    # matches an opponent at tune.py's own settings, and how many are the check
+
+    def __init__(self, folder, foes):
+        self.file, self.foes, self.pace = folder / "matches.csv", foes, []
+
+    def sum(self):
+        if not self.file.exists():
+            return None
+        got = {f: {"name": f, "played": 0, "old": [0, 0], "new": [0, 0], "tuned": [0, 0]} for f in self.foes}
+        for line in self.file.read_text().splitlines()[1:]:
+            r = line.split(",")
+            if len(r) != 5 or r[0] not in got or not r[4]:      # or it's still being written
+                continue
+            foe, won, fights = got[r[0]], int(r[3]), int(r[4])
+            foe["played"] += fights
+            if int(r[1]) >= self.FRESH:
+                side = foe[{"": "new", self.BEFORE: "old"}.get(r[2], "tuned")]
+                side[0] += won
+                side[1] += fights
+        played, total = sum(f["played"] for f in got.values()), self.EACH * len(got)
+        wrote, now = self.file.stat().st_mtime, time.time()
+        if not self.pace or now - self.pace[-1][0] > 15:
+            self.pace = [p for p in self.pace if now - p[0] < 1200] + [(now, played)]
+        (t0, n0), (t1, n1) = self.pace[0], self.pace[-1]
+        left = (total - played) * (t1 - t0) / (n1 - n0) / 60 if n1 > n0 and t1 - t0 > 120 else None
+        return {"foes": list(got.values()), "played": played, "total": total, "each": self.EACH, "check": self.CHECK,
+                "live": played < total and now - wrote < 300, "minutes": left}
+
+
 def performer(build, actor, robot, want, stage, always):
     """Play the matches the page asks for and, if `always`, others for the graphs."""
     os.nice(15)
@@ -188,6 +222,8 @@ def main():
     a.add_argument("run", help="the folder train.py is writing")
     a.add_argument("--beside", metavar="RUN", nargs="+", default=[],
                    help="one or two older runs' folders, to draw on the same graphs")
+    a.add_argument("--tune", metavar="RUN", help="a folder tune.py is writing, to show at the top")
+    a.add_argument("--tune-foes", default="viper_bar,helix,forked_vert,viper_drum,vertical", help="as given to tune.py --foe")
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--players", type=int, default=1, help="cores to play on")
     a.add_argument("--port", type=int, default=8008)
@@ -205,12 +241,14 @@ def main():
         ctx.Process(target=performer, daemon=True, args=(args.build, folder / "actor.pkl", (args.rock, args.flat, args.spin),
                                                          want, stage, k == 0)).start()
     ready, asked, lock, study = {}, set(), threading.Lock(), Study(folder, names)
+    tuning = args.tune and Tuning(Path(args.tune), args.tune_foes.split(","))
     beside = [Study(Path(b), names) for b in args.beside]
 
     def data():
         others = [train.numbers(b.folder) | {"name": b.folder.name} for b in beside]
         page = max((train.HERE / n).stat().st_mtime for n in ("graphs.html", "matches.html"))
-        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others, "page": page}
+        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others, "page": page,
+                                       "tune": tuning.sum() if tuning else None}
 
     def keep_up():
         while True:             # train.py adds to pairs.csv all the time

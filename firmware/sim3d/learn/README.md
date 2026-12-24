@@ -102,6 +102,9 @@ match to make it bigger. White
 arrows are where the rules steer, orange with the network's correction. These are
 extra matches, without the noise that practice ones have, and don't change the run.
 
+`--tune runs/tune1` also shows a search by `tune.py` at the top: how far along it is, and
+the wins for each opponent in its final check. It only reads that folder.
+
 They also fill three graphs: the latest wins by opponent, what the network
 adds to the steering from each place around the opponent, and where the damage is
 done. Wins come from the matches train.py plays both ways to compare, in `pairs.csv`.
