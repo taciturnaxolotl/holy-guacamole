@@ -23,8 +23,7 @@
  *                                    high: calibration (in SPIN mode only, and
  *                                    only if it was so when arming)
  *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT)
- *   idx 9  ch10           SD, hold for the slower speed; saves a
- *                                    point while calibrating
+ *   idx 9  ch10           attack button
  */
 
 #include <stdint.h>
@@ -40,7 +39,7 @@
 #define RC_CH_TRICK      5   /* ch6:  2-pos, high = do the trick that the mode picks */
 #define RC_CH_CAL        6   /* ch7:  3-pos, middle = test log, high = calibrate (SPIN only) */
 #define RC_CH_MODE       7   /* ch8:  3-pos mode (STOP / SPIN / DRIFT)      */
-#define RC_CH_BUTTON     9   /* ch10: momentary SD, hold for the slower speed */
+#define RC_CH_ATTACK     9   /* ch10: momentary attack button              */
 
 /* Position thresholds on the CRSF 172..1811 scale (center 992). */
 #define RC_SW_LOW    640

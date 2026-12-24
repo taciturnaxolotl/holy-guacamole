@@ -20,10 +20,10 @@ typedef struct {
     bool arm_low;        /* arm switch at the low stop (disarm gesture) */
     bool arm_high;       /* arm switch at the high stop */
     /* Calibration (docs/calibration.md): cal switch high AND mode SPIN, so it
-     * cannot be entered while driving. The SD button then saves a point
-     * instead of slowing down, and the right stick Y sets the throttle. */
+     * cannot be entered while driving. The attack button then saves a point
+     * instead of speeding up, and the right stick Y sets the throttle. */
     bool cal;
-    bool cal_save;       /* SD button level; act on its rising edge */
+    bool cal_save;       /* attack button level; act on its rising edge */
     float cal_throttle_stick;   /* [-1, 1] outside the deadband, else 0 */
     bool test_log;       /* cal switch in the middle: log at the 1 kHz test rate */
     app_command_t cmd;   /* armed is left false for the arming interlock */

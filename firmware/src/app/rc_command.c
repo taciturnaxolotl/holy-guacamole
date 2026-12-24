@@ -23,10 +23,7 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     out.arm_high = link_ok && rc_switch_high(arm_ch);
 
     out.cmd.mode = rc_mode(rc->channels[RC_CH_MODE]);
-    /* 75% throttle is the normal speed (docs/driving.md). Holding the button
-     * drops to the slower one. */
-    bool button = rc_switch_high(rc->channels[RC_CH_BUTTON]);
-    out.cmd.attack = !button;
+    out.cmd.attack = rc_switch_high(rc->channels[RC_CH_ATTACK]);
     out.cmd.speed = SPEED_HIGH;   /* no throttle stick: preset spin power */
     /* Translation is the right stick (X=left/right, Y=fwd/back). */
     out.cmd.stick_x = stick_norm(rc->channels[RC_CH_STICK_X]);
@@ -37,7 +34,7 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     out.cal = link_ok && out.cmd.mode == DRIVE_MODE_SPIN &&
               rc_switch_high(cal_ch);
     if (out.cal) {
-        out.cal_save = button;
+        out.cal_save = out.cmd.attack;
         out.cal_throttle_stick =
             fabsf(out.cmd.stick_y) > RC_TRIM_DEADBAND ? out.cmd.stick_y : 0.0f;
         out.cmd.attack = false;

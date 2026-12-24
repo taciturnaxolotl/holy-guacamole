@@ -331,7 +331,7 @@ static void core1_control_loop(void) {
                                      : 0.0f, c1_dt);
 
         /* Calibrating: the same stick trims measured speed instead, and the
-         * SD button saves a point. */
+         * attack button saves a point. */
         cal_trim_stick = trim_stick;
         cal_active = calibrating;
         bool cal_save = calibrating && rc_cmd.cal_save;

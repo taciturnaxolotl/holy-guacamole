@@ -36,7 +36,7 @@ static void test_arm_switch_needs_link(void) {
     ASSERT_TRUE(!mid.arm_low && !mid.arm_high);
 }
 
-static void test_mode_and_speed_button(void) {
+static void test_mode_and_attack(void) {
     crsf_state_t rc = neutral();
     rc.channels[RC_CH_MODE] = CRSF_CH_MIN;
     ASSERT_TRUE(rc_to_command(&rc, true).cmd.mode == DRIVE_MODE_STOP);
@@ -47,11 +47,10 @@ static void test_mode_and_speed_button(void) {
     rc.channels[RC_CH_MODE] = CRSF_CH_MAX;
     ASSERT_TRUE(rc_to_command(&rc, true).cmd.mode == DRIVE_MODE_DRIFT);
 
-    /* Fast unless the button is held. */
-    rc.channels[RC_CH_BUTTON] = CRSF_CH_MAX;
-    ASSERT_TRUE(!rc_to_command(&rc, true).cmd.attack);
-    rc.channels[RC_CH_BUTTON] = CRSF_CH_MIN;
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MAX;
     ASSERT_TRUE(rc_to_command(&rc, true).cmd.attack);
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MID;
+    ASSERT_TRUE(!rc_to_command(&rc, true).cmd.attack);
 }
 
 static void test_sticks_and_speed(void) {
@@ -82,18 +81,18 @@ static void test_log_rate_switch(void) {
 static void test_calibration_mode(void) {
     crsf_state_t rc = neutral();
     rc.channels[RC_CH_CAL] = CRSF_CH_MAX;
-    rc.channels[RC_CH_BUTTON] = CRSF_CH_MAX;
+    rc.channels[RC_CH_ATTACK] = CRSF_CH_MAX;
 
     /* Never while driving or stopped, and never without a link. */
     rc.channels[RC_CH_MODE] = CRSF_CH_MAX;
     ASSERT_TRUE(!rc_to_command(&rc, true).cal);
-    ASSERT_TRUE(!rc_to_command(&rc, true).cmd.attack);
+    ASSERT_TRUE(rc_to_command(&rc, true).cmd.attack);
     rc.channels[RC_CH_MODE] = CRSF_CH_MIN;
     ASSERT_TRUE(!rc_to_command(&rc, true).cal);
     rc.channels[RC_CH_MODE] = CRSF_CH_MID;
     ASSERT_TRUE(!rc_to_command(&rc, false).cal);
 
-    /* In SPIN the button saves instead of slowing down. */
+    /* In SPIN the attack button saves instead of speeding up. */
     rc_command_t c = rc_to_command(&rc, true);
     ASSERT_TRUE(c.cal && c.cal_save);
     ASSERT_TRUE(!c.cmd.attack);
@@ -170,7 +169,7 @@ static void test_trim_starts_gently(void) {
 
 int main(void) {
     RUN_TEST(test_arm_switch_needs_link);
-    RUN_TEST(test_mode_and_speed_button);
+    RUN_TEST(test_mode_and_attack);
     RUN_TEST(test_sticks_and_speed);
     RUN_TEST(test_log_rate_switch);
     RUN_TEST(test_calibration_mode);

@@ -13,7 +13,7 @@ Simulated only so far. Do the first run in a closed arena or test box.
 |---|---|---|
 | Left stick X | turns the heading reference | trims measured speed |
 | Right stick Y | drive | raises or lowers throttle, 15–75%, starts at 25% |
-| SD button, held | drops from 75% throttle to 65% | saves a point |
+| Attack button | attack speed | saves a point |
 
 SB is assumed to be on channel 7, from the notes in `sim/zorro_detect.c`. Check
 with the `chanmon` image that SB up reads above 1360 there, and that it rests
@@ -40,7 +40,7 @@ not: the trim stick moves the light the wrong way and the steering is mirrored.
 2. Let the speed settle, then trim until the dot stops moving. If the dot
    creeps the same way the robot spins, push left stick X right. If it creeps
    against the spin, push left. Small pushes are very fine adjustments.
-3. Let go of the stick and press SD. The robot averages for half a second.
+3. Let go of the stick and press attack. The robot averages for half a second.
    One long gap in the dot means saved. Two short gaps mean rejected: too
    slow (under about 760 rpm), speed still changing, a sensor reading that is
    more than 30–40% off, or sensor offsets not locked. For the last one, disarm
