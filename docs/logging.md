@@ -64,8 +64,8 @@ without touching anything, and wait for the five blinks.
 | Log | Run (keep it under 9 s) | What it gives |
 |---|---|---|
 | 1 | 4 s with the sticks centred | Grip, motor strength, wheel weight, battery sag, drag |
-| 2 | 3 s to spin up, then a short full push right, up, left and down | Motor delay and slide angle |
-| 3 | As log 2, with attack held from the start | The same at high speed |
+| 2 | SD held from the start: 3 s to spin up, then a short full push right, up, left and down | Motor delay and slide angle |
+| 3 | As log 2, without SD | The same at normal speed |
 
 Look at log 1 on the dashboard before going on. The spin, both motor speeds and
 the "towards the middle" acceleration should rise together. If that acceleration

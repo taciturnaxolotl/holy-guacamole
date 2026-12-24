@@ -13,7 +13,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 1. **Spin up before going in.** From rest it takes about 2.3 s to pass
    3,000 rpm with the stick centred.
-2. **Hold attack the whole time.** See the next section.
+2. **Leave SD alone.** The robot runs at the attack speed, 75% throttle, unless you
+   hold SD, which drops it to 65%. See the next section.
 3. **Cross the arena at full stick, then ease to about 40% for the last half
    metre.** Full stick is twice as fast and costs about 10% of the spin. Against
    opponents that wait or stand still this was slightly quicker than one stick
@@ -48,8 +49,8 @@ takes about a second to spin up and the last half metre takes less. Lowering the
 throttle automatically with the stick was worse for the same reason. Going above
 75% hits harder and less often, and finished fights no sooner outside the noise.
 
-So make 75% the normal speed. The button could then select something slower for
-testing.
+So 75% is the normal speed on the robot. Holding SD selects the slower 65%, for
+testing. "Attack held" in the tables below means 75%.
 
 ## Attack patterns
 

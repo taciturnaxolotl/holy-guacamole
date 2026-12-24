@@ -90,10 +90,10 @@ int main(void) {
             mode = DRIVE_MODE_SPIN;
         }
 
-        /* SA button (left top): hold for attack RPM.
+        /* SA button (left top): hold for the slower speed. The robot uses SD.
          * TODO: confirm physical button mapping with Zorro monitor app.
          * Byte 0 bit 0 = SA per EdgeTX channel order (CH8). */
-        bool attack = z.sa_pressed;
+        bool attack = !z.sa_pressed;
 
         /* Left stick X: heading trim. */
         float trim_stick = fabsf(z.lstick_x) > 0.15f ? z.lstick_x : 0.0f;
@@ -229,7 +229,7 @@ int main(void) {
                             (double)(cfg.drift_phase * 57.2958f)),
                  20, 72, 20,
                  ctl_err < 0.17f ? (Color){120, 240, 140, 255} : RAYWHITE);
-        DrawText("Zorro: SE=arm  SC=mode(-1=off/0=spin/1=drift)  SA=attack(hold)  R-stick=drive",
+        DrawText("Zorro: SE=arm  SC=mode(-1=off/0=spin/1=drift)  SA=slower(hold)  R-stick=drive",
                  20, SCREEN - 74, 13, (Color){120, 120, 140, 255});
         DrawText("ESC to quit",
                  20, SCREEN - 58, 13, (Color){140, 140, 160, 255});

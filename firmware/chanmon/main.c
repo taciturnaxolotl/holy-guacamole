@@ -34,7 +34,7 @@ static const char *role_of(int ch) {
         case 3: return "translate X";       /* ch4:  right stick X */
         case 4: return "arm";               /* ch5  */
         case 7: return "mode";              /* ch8:  STOP/SPIN/DRIFT */
-        case 9: return "attack";            /* ch10 */
+        case 9: return "slower / save";     /* ch10: SD */
         default: return "";
     }
 }
