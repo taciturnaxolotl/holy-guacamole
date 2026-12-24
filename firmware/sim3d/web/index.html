@@ -115,6 +115,15 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:0;align-items
 dt{white-space:nowrap}dd{margin:0}
 kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barlow,sans-serif;background:#1d150d17;border-radius:4px;padding:1px 7px}
 #light{margin:0}
+#rc{font-size:20px;font-weight:600}
+#rc-menu{font-size:19px;font-weight:600;margin:4px 0 0}
+@media(max-width:560px){#about:has(~#rc-menu:not(:empty)){display:none}}
+#rc-how,#rc-tell,#rc-help{margin:0 0 12px}#rc-tell{min-height:4.4em}#rc-help{margin:0}
+#rc-bars{margin:0 0 12px;font-variant-numeric:tabular-nums}
+#rc-bars>div{display:grid;grid-template-columns:46px 1fr 38%;gap:8px;align-items:center;padding:3px 8px;border-radius:4px}
+#rc-bars>.last{background:var(--us)}#rc-bars>.none{opacity:.4}
+#rc-bars>div>div{position:relative;height:10px;border-radius:5px;background:#1d150d2b;overflow:hidden}
+#rc-bars i{position:absolute;top:0;bottom:0;background:var(--ink)}
 #drill{position:fixed;top:max(16px,env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:20px;font-weight:600;pointer-events:none}
 #thumb{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:3px solid #fff8;pointer-events:none}
 #thumb i{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:#fffc}
@@ -169,7 +178,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
 <div id="thumb" hidden><i></i></div>
 
 <div id="foot" hidden>
-  <div id="spin"><span class="big" id="rpm">0</span> <span id="unit">rpm</span></div>
+  <div id="spin"><div id="rc" role="status"></div><span class="big" id="rpm">0</span> <span id="unit">rpm</span></div>
   <div id="tricks" role="group" aria-label="Tricks">
     <button type="button" data-v="1" aria-pressed="false">Coin spin</button>
     <button type="button" data-v="2" aria-pressed="false">Car mode</button>
@@ -190,6 +199,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
       <h2 id="who-name"></h2>
       <p id="about"></p>
       <p id="tally"></p>
+      <p id="rc-menu"></p>
     </div>
     <button type="button" class="set">Settings</button>
   </div>
@@ -224,6 +234,26 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
         <label class="sw"><b>Sound</b><input type="checkbox" role="switch" id="sound" checked></label>
       </section>
       <section>
+        <h3>Zorro</h3>
+        <p id="rc-how"></p>
+        <div id="rc-on" hidden>
+          <div id="rc-bars">
+            <div data-ch="1"><b>CH1</b><span>Turn the heading</span><div><i></i></div></div>
+            <div data-ch="2"><b>CH2</b><span>Drive up and down</span><div><i></i></div></div>
+            <div data-ch="3"><b>CH3</b><span>Not used</span><div><i></i></div></div>
+            <div data-ch="4"><b>CH4</b><span>Drive sideways</span><div><i></i></div></div>
+            <div data-ch="5"><b>CH5</b><span>SE: arm</span><div><i></i></div></div>
+            <div data-ch="6"><b>CH6</b><span>SF: tricks</span><div><i></i></div></div>
+            <div data-ch="7"><b>CH7</b><span>SB: logs, not used here</span><div><i></i></div></div>
+            <div data-ch="8"><b>CH8</b><span>SC: stop, spin, drift</span><div><i></i></div></div>
+            <div data-ch="10"><b>CH10</b><span>SD: hold for 75%</span><div><i></i></div></div>
+          </div>
+          <p id="rc-tell" role="status"></p>
+          <fieldset><legend>Right stick sideways is</legend><div class="seg"><label><input type="radio" name="order" value="4" checked>CH4, as the robot has it</label><label><input type="radio" name="order" value="1">CH1</label></div></fieldset>
+          <p id="rc-help">The sticks and switches work as on the robot. Turn the glowing arc to the top of the screen with the left stick: nobody does it for you here. SA starts a match, and puts things back in the dojo.</p>
+        </div>
+      </section>
+      <section>
         <h3>Controls</h3>
         <dl>
           <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Drive, or use the arrows</dd>
@@ -255,7 +285,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
       </section>
       <section>
         <h3>The glowing arc</h3>
-        <p id="light">It shows which way the robot thinks is up the screen. Big hits knock it off, and it gets turned back for you unless you use <kbd>Q</kbd> <kbd>E</kbd>.</p>
+        <p id="light">It shows which way the robot thinks is up the screen. Big hits knock it off, and it gets turned back for you unless you use <kbd>Q</kbd> <kbd>E</kbd> or a Zorro.</p>
       </section>
     </div>
   </form>

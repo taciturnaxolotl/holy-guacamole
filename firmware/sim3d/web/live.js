@@ -40,6 +40,7 @@ window.loadLive = async () => {
     },
     props: () => new Float32Array(c.memory.buffer, s.props(), 61),
     stand: () => s.stand(),
+    radio: (link, c) => s.radio(link, c[0], c[1], c[3], c[4], c[5], c[7], c[9]),
     run: (ticks, manual, x, y, trim, trick = 0) => look(s.run(ticks, manual, x, y, trim, trick)),
   };
 };

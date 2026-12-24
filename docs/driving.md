@@ -860,6 +860,24 @@ Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
 
+### Driving the page with the Zorro
+
+Plug the Zorro in by USB, pick USB Joystick (HID) on its screen, open the page in Chrome
+and press SA. The page then reads it as the robot does: the switches go through the
+firmware's own `rc_to_command()` and arming check, so SE has to go down and then up to
+arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SF up does the
+tricks. The left stick turns the heading, and nobody else does. SA starts a match and
+puts things back in the dojo. SB (calibration and logs) does nothing there.
+
+![The Zorro's channels in Settings](zorro-on-the-page.png)
+
+Settings shows the channels live. Push the right stick sideways: the firmware expects
+CH4 to move. If CH1 does, pick CH1 there, and swap `RC_CH_STICK_X` and `RC_CH_TRIM` in
+`rc_map.h` before driving the robot.
+
+Safari and Firefox on a Mac read only six axes from it, going by their source code, so
+SC isn't seen and the robot stays in DRIFT. Tested with a pretend Zorro only.
+
 ### The dojo, and what the referee does about pins
 
 ![Guac in the dojo, about to hit the pins](dojo.png)
