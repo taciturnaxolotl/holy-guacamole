@@ -133,8 +133,8 @@ static void test_car_picks_the_nearer_end(void) {
          * from above, so on its back the other way in its own frame. */
         float turn = r.state.upside_down ? -r.cfg.spin_dir : r.cfg.spin_dir;
         float forwards = r.t.reversed == 1 ? turn : -turn;     /* along y */
-        float stick = r.state.upside_down ? -r.cmd.stick_y : r.cmd.stick_y;
-        ASSERT_TRUE(forwards * cosf(r.est.heading) * stick > 0.0f);
+        /* The light, on +y, is on the far side at heading 0, whichever way up it is. */
+        ASSERT_TRUE(forwards * cosf(r.est.heading) * r.cmd.stick_y > 0.0f);
     }
 }
 
@@ -270,6 +270,34 @@ static void test_no_telemetry_no_car(void) {
     ASSERT_TRUE(r.t.reversed == 0 && r.way[0] == 1 && r.way[1] == 1);
 }
 
+/* Let go of car mode while pinned: it keeps trying, and drives on once free. */
+static void test_leaving_the_car_while_pinned(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.cmd.trick = TRICK_CAR;
+    r.cmd.stick_y = 1.0f;
+    ASSERT_TRUE(reach(&r, CAR_DRIVE, 4.0f));
+    r.held = true;
+    r.cmd.trick = TRICK_NONE;
+    ASSERT_TRUE(!reach(&r, TRICKS_FAULT, 10.0f));
+    r.held = false;
+    ASSERT_TRUE(reach(&r, TRICKS_IDLE, 3.0f));
+    ASSERT_TRUE(r.way[0] == 1 && r.way[1] == 1);
+}
+
+/* Knocked down, it gets up again for as long as the switch is on. */
+static void test_coin_gets_up_again(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.cmd.trick = TRICK_COIN;
+    ASSERT_TRUE(reach(&r, COIN_STAND, 5.0f));
+    ASSERT_TRUE(reach(&r, COIN_SLOW, 2.0f));     /* this rig lies flat, and spins up */
+    ASSERT_TRUE(reach(&r, COIN_ROCK, 3.0f));
+    r.cmd.trick = TRICK_NONE;
+    step(&r);
+    ASSERT_TRUE(r.t.phase == TRICKS_IDLE);
+}
+
 static void test_coin_rocks_from_its_speed_then_stops_rocking(void) {
     rig_t r = rig(true);
     run(&r, 0.5f);
@@ -298,6 +326,8 @@ int main(void) {
     RUN_TEST(test_esc_that_will_not_reverse);
     RUN_TEST(test_motor_that_will_not_go_back);
     RUN_TEST(test_no_telemetry_no_car);
+    RUN_TEST(test_leaving_the_car_while_pinned);
+    RUN_TEST(test_coin_gets_up_again);
     RUN_TEST(test_coin_rocks_from_its_speed_then_stops_rocking);
     return test_report();
 }

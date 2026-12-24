@@ -12,12 +12,15 @@
 #define COIN_FROM_RPM  700.0f
 #define COIN_ROCK_GAIN 0.1f
 #define COIN_ROCK_MOST 0.6f
+#define COIN_KICK_S    0.1f     /* steering starts the rocking: any longer and it drives off */
 #define COIN_ROCK_MIN_S 0.05f
 #define COIN_ROCK_MAX_S 1.8f
 #define COIN_DRIFT     0.35f    /* rad: it slides this far round from where it steers */
 #define COIN_OVER      0.0f     /* of COIN_FROM_RPM, still turning about its own axis */
 #define COIN_STAND_MAX_S 60.0f
 #define COIN_LIE_S     6.0f     /* lying down again takes no longer than this */
+#define COIN_FELL_RPM  550.0f   /* on its rim it hardly turns about its own axis: this is */
+#define COIN_FELL_S    0.15f    /* lying down again, once it has lasted this long */
 #define COIN_FLAT_RPM  1500.0f  /* turning about its own axis this fast, it lies flat */
 
 /* The car. Throttles are fractions of full. */
@@ -48,6 +51,7 @@
 #define CAR_BRAKE_HOLD_S 0.25f
 #define CAR_CHECK_S    0.6f
 #define CAR_CHECK_RADS 25.0f
+#define CAR_CHECK_HELD_RPM 700.0f  /* a wheel this slow by then is being held, not reversed */
 
 /* A stopped motor reads about 130 rpm, the slowest its telemetry can say. */
 #define STOPPED_RPM  140.0f
@@ -83,17 +87,20 @@ static float usual_turn(const app_config_t *cfg, const app_state_t *state) {
     return state->upside_down ? -cfg->spin_dir : cfg->spin_dir;
 }
 
-/* Where the stick points, in the frame of the heading. False if it is let go. */
+/* Where the stick points, in the frame of the heading. False if it is let go.
+ * On its back the heading counts the other way round from the same light, which the
+ * driver keeps on the far side: that mirrors left and right. app_control_tick() mirrors
+ * far and near instead, because there the wheels push the other way as well. */
 static bool stick_aim(const app_command_t *cmd, const app_state_t *state, float *aim) {
-    float y = state->upside_down ? -cmd->stick_y : cmd->stick_y;
-    if (hypotf(cmd->stick_x, y) < 0.15f) return false;
-    *aim = atan2f(y, cmd->stick_x);
+    float x = state->upside_down ? -cmd->stick_x : cmd->stick_x;
+    if (hypotf(x, cmd->stick_y) < 0.15f) return false;
+    *aim = atan2f(cmd->stick_y, x);
     return true;
 }
 
 /* Rock itself over. rock_damp needs drift mode; it is made to steer at full, so that
  * the rocking has something to start from: where the stick points, if it is held. */
-static app_motors_t coin_rock(const app_config_t *cfg, const app_command_t *cmd,
+static app_motors_t coin_rock(const tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est,
                               const app_state_t *state, float dt) {
     app_config_t c = *cfg;
@@ -107,6 +114,7 @@ static app_motors_t coin_rock(const app_config_t *cfg, const app_command_t *cmd,
         go.stick_x = cosf(way);
         go.stick_y = sinf(way);
     }
+    if (t->phase_s > COIN_KICK_S) go.stick_x = go.stick_y = 0.0f;
     c.rock_damp = -COIN_ROCK_GAIN;
     c.rock_most = COIN_ROCK_MOST;
     c.slip_margin = c.steer_flat_rpm = 0.0f;
@@ -173,6 +181,8 @@ static bool shoving(tricks_t *t, const trick_sense_t *s, float dt) {
 static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, const app_state_t *state,
                               const trick_sense_t *sense, float dt) {
+    /* Turned over since, the same motors take it the other way. */
+    t->ahead = t->reversed == 1 ? usual_turn(cfg, state) : -usual_turn(cfg, state);
     float want = 0.0f, r = hypotf(cmd->stick_x, cmd->stick_y);
     if (t->phase == CAR_DRIVE && stick_aim(cmd, state, &t->aim)) want = CAR_SPEED * (r > 1.0f ? 1.0f : r);
     float off = wrap_pi(t->aim - front(t, est, state));
@@ -271,7 +281,12 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
         break;
     case COIN_STAND:
         if (want != TRICK_COIN) enter(t, TRICKS_IDLE);
-        else if (rpm > COIN_FLAT_RPM || t->phase_s > COIN_STAND_MAX_S) enter(t, TRICKS_DONE);
+        else if (t->phase_s > COIN_STAND_MAX_S) enter(t, TRICKS_DONE);
+        else {
+            /* A knock or a wall brings it down. Get up again for as long as it is asked to. */
+            t->still_s = rpm > COIN_FELL_RPM ? t->still_s + dt : 0.0f;
+            if (t->still_s >= COIN_FELL_S) enter(t, COIN_SLOW);
+        }
         break;
     case CAR_SLOW:
         if (want != TRICK_CAR) enter(t, TRICKS_IDLE);
@@ -314,7 +329,13 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
             t->reversed = 0;
             enter(t, want == TRICK_NONE ? TRICKS_IDLE : TRICKS_DONE);
         }
-        else if (t->phase_s > CAR_CHECK_S) enter(t, ++t->tries < RESTORE_TRIES ? CAR_PARK : TRICKS_FAULT);
+        else if (t->phase_s > CAR_CHECK_S) {
+            /* Pinned, it cannot spin whichever way its motors turn: that proves nothing. */
+            bool held = sense->rpm_a >= 0.0f && sense->rpm_b >= 0.0f &&
+                        sense->rpm_a < CAR_CHECK_HELD_RPM && sense->rpm_b < CAR_CHECK_HELD_RPM;
+            if (!held) t->tries++;
+            enter(t, t->tries < RESTORE_TRIES ? CAR_PARK : TRICKS_FAULT);
+        }
         break;
     case TRICKS_DONE:
         if (want == TRICK_NONE) enter(t, TRICKS_IDLE);
@@ -353,7 +374,7 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
         }
         break;
     case COIN_ROCK:
-        out.motors = coin_rock(cfg, cmd, est, state, dt);
+        out.motors = coin_rock(t, cfg, cmd, est, state, dt);
         return out;
     case COIN_STAND:
         out.motors = coin_stand(cfg, est, state, dt);

@@ -8,7 +8,7 @@ Every number here is from that simulator.
 
 | | What it does | In the simulator |
 |---|---|---|
-| **Coin spin** | brakes to 700 rpm, rocks itself over with its own wheels, and spins standing on the ring's rim. Later it lies down and spins up again | stood up in 96 of 100 tries |
+| **Coin spin** | brakes to 700 rpm, rocks itself over with its own wheels, and spins standing on the ring's rim. When it falls it gets up again | up about half of the time |
 | **Car mode** | stops, reverses one motor, and drives on both wheels to where the stick points | about 2.3 m/s, and 1.7 m in 1.0 s once stopped |
 
 Stopping from full speed takes about 2.5 s before car mode can start. The weapon does
@@ -30,7 +30,25 @@ The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
 On the match page, press <kbd>C</kbd> or **Coin spin**, and <kbd>V</kbd> or **Car mode**.
 Pressing again ends it. Turn on **Practice** in Settings for an opponent that stands still.
-Hold the stick during the coin spin to choose which way it slides: it goes about a metre.
+
+## How well the coin stands
+
+Up on the rim the wheels are clear of the floor and turn about the vertical, so nothing
+can push or tip the robot: it rolls along like a leaning top until it slows down or meets a
+wall. So the firmware tips it up on the spot, and tries again whenever it falls. Start it
+near the middle.
+
+In the arena, over the 25 s after pressing the button, 12 tries each:
+
+| | Up, before | Up, now | Longest stand, now (average) |
+|---|---|---|---|
+| No stick | 21% | 54% | 10.4 s |
+| Stick held | 7% | 49% | 7.2 s |
+| Stick wandering | 26% | 50% | 9.0 s |
+
+Before, 15 of those 36 tries never stood up at all. Now every one did. An older figure
+here, 96 of 100, came from a floor without walls. Twisting it upright with the wheels was
+tried and made it fall more.
 
 ## Turning them on
 
@@ -60,8 +78,8 @@ Use a closed test box. The coin spin threw the robot up to 0.42 m high in the si
    spot, the motor did not reverse: the firmware should cut the motors within 0.1 s.
 4. **Coin spin** after that.
 
-Grip matters most for the coin. With tyre grip of 0.7 it stood up in 17 of 20 tries. With
-every surface half as grippy, the ring's rim included, it managed only 3 of 20.
+Grip matters most for the coin. With every surface at 0.7 of the grip it was up 43% of the
+time. At half the grip it stood up in only 1 of 12 tries.
 
 ## How it stays safe
 
@@ -69,6 +87,7 @@ every surface half as grippy, the ring's rim included, it managed only 3 of 20.
 - Disarming in car mode cuts the motors. Before it can spin up again, the motor is turned
   back.
 - After car mode it spins up gently and checks that it is really turning. If not, it tries
-  to turn the motor back twice more, then keeps the motors off until disarmed.
+  to turn the motor back twice more, then keeps the motors off until disarmed. While
+  something holds it still it keeps trying instead.
 - If the controller restarts, it sends both ESCs their usual direction whenever it is
   disarmed and still.
