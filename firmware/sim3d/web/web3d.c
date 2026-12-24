@@ -209,7 +209,7 @@ int EXPORT(start)(int opponent, int robot, int tactic, double mu, int steer_cut,
     }
     if (!steer_cut) c.steer_slip_max = 0.0;
     if (hold) c.hold_below = 0.45;
-    if (calm) c.wobble_max = 0.03;
+    if (calm) c.wobble_max = 0.2;       /* steering alone rocks it by up to 0.15 */
     c.learn_creep = true;
     ready = match3d_init(&m, &c, "");
     m.w.cfg.tricks = true;

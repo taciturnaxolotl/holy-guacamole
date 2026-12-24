@@ -437,7 +437,8 @@ chain.
 - **Steering hold** (`hold_below`) keeps the stick off until the robot has spun
   back up. Off everywhere by default; `hold=0.45` turns it on in `fights3d`.
 - **Wobble calming** (`wobble_max`) reads the gyro's x and y in
-  `app_wobble_step()`. Off everywhere by default; `wobble=0.03` turns it on.
+  `app_wobble_step()`. Off everywhere by default; `wobble=0.2` turns it
+  on; much less than that and steering sets it off.
 - **Rock damping** (`rock_damp`) opposes the same rocking with the wheels, in
   `app_control_tick()`. Off everywhere by default; `rock=0.005 flat=3000` turns it on.
 - **Shaking loose** (`shake`) rocks and shoves the robot free when something holds it
