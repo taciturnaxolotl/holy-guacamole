@@ -183,6 +183,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
 <div id="foot" hidden>
   <div id="spin"><div id="rc" role="status"></div><span class="big" id="rpm">0</span> <span id="unit">rpm</span></div>
   <div id="tricks" role="group" aria-label="Tricks">
+    <button type="button" data-v="3" aria-pressed="false">Hop</button>
     <button type="button" data-v="1" aria-pressed="false">Coin spin</button>
     <button type="button" data-v="2" aria-pressed="false">Car mode</button>
   </div>
@@ -246,12 +247,13 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
             <div data-ch="3"><b>CH3</b><span>Not used</span><div><i></i></div></div>
             <div data-ch="4"><b>CH4</b><span>Turn the heading</span><div><i></i></div></div>
             <div data-ch="5"><b>CH5</b><span>SE: arm</span><div><i></i></div></div>
-            <div data-ch="6"><b>CH6</b><span>SF: tricks</span><div><i></i></div></div>
+            <div data-ch="6"><b>CH6</b><span>SF: coin and car</span><div><i></i></div></div>
             <div data-ch="7"><b>CH7</b><span>SB: logs, not used here</span><div><i></i></div></div>
             <div data-ch="8"><b>CH8</b><span>SC: stop, spin, drift</span><div><i></i></div></div>
             <div data-ch="10"><b>CH10</b><span>SD: hold for 75%</span><div><i></i></div></div>
           </div>
-          <p id="rc-help">The sticks and switches work as on the robot. Turn the glowing arc to the top of the screen with the left stick: nobody does it for you here. SA starts a match, and puts things back in the dojo.</p>
+          <label class="sw"><b>Keep the arc on top</b><input type="checkbox" role="switch" id="line" checked></label>
+          <p id="rc-help">On the robot you do that yourself with the left stick, and tricks are still off. The rest works as it does there. Flick SC from drift to spin and back to hop. SA starts a match, and puts things back in the dojo.</p>
         </div>
       </section>
       <section>
@@ -260,6 +262,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
           <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Drive, or use the arrows</dd>
           <dt><kbd>Shift</kbd></dt><dd>Drive gently</dd>
           <dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Turn the heading</dd>
+          <dt><kbd>Space</kbd></dt><dd>Hop</dd>
           <dt><kbd>C</kbd></dt><dd>Coin spin: stand up on the rim</dd>
           <dt><kbd>V</kbd></dt><dd>Car mode: stop spinning and drive on both wheels</dd>
           <dt><kbd>T</kbd></dt><dd>Swap with the auto driver</dd>
@@ -286,7 +289,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
       </section>
       <section>
         <h3>The glowing arc</h3>
-        <p id="light">It shows which way the robot thinks is up the screen. Big hits knock it off, and it gets turned back for you unless you use <kbd>Q</kbd> <kbd>E</kbd> or a Zorro.</p>
+        <p id="light">It shows which way the robot thinks is up the screen. Big hits knock it off, and it gets turned back for you unless you use <kbd>Q</kbd> <kbd>E</kbd>.</p>
       </section>
     </div>
   </form>

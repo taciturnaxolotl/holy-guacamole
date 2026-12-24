@@ -36,6 +36,45 @@ static void grip_limit(const app_config_t *cfg, float margin, float omega,
     *base = most;
 }
 
+void app_creep_clear(app_state_t *state) {
+    state->creep = state->creep_s = state->creep_turned = state->creep_trimmed = 0.0f;
+    state->creep_lessons = 0;
+    state->creep_known = state->trimming = false;
+}
+
+/* Learn the creep from what the driver has just trimmed, rad, and cancel it. */
+static void creep_step(app_state_t *state, float omega, float trimmed, float dt) {
+    if (fabsf(omega) < CREEP_MIN_OMEGA) {
+        state->creep_known = state->trimming = false;
+        return;
+    }
+    state->heading_trim += state->creep * omega * dt;
+    state->creep_s += dt;
+    state->creep_turned += omega * dt;
+    state->creep_trimmed += trimmed;
+    bool done = false;
+    if (trimmed != 0.0f) {
+        state->trimming = true;
+        state->trim_quiet_s = 0.0f;
+        done = state->creep_known && state->creep_s > CREEP_HELD_S;
+    } else if (state->trimming) {
+        state->trim_quiet_s += dt;
+        done = state->trim_quiet_s > CREEP_QUIET_S;
+        if (done) state->trimming = false;
+    }
+    if (!done || (state->creep_known && state->creep_s < CREEP_LESSON_S)) return;
+    float error = state->creep_trimmed / state->creep_turned;
+    if (state->creep_known && fabsf(error) < CREEP_FAST) {
+        float gain = 1.0f / (float)(1 + state->creep_lessons);
+        if (gain < CREEP_GAIN_MIN) gain = CREEP_GAIN_MIN;
+        else state->creep_lessons++;
+        float creep = state->creep + gain * error;
+        state->creep = creep > CREEP_MOST ? CREEP_MOST : creep < -CREEP_MOST ? -CREEP_MOST : creep;
+    }
+    state->creep_known = true;
+    state->creep_s = state->creep_turned = state->creep_trimmed = 0.0f;
+}
+
 void app_state_step(app_state_t *state, const app_config_t *cfg,
                     const heading_estimate_t *est, float trim_stick, float dt) {
     if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
@@ -52,7 +91,9 @@ void app_state_step(app_state_t *state, const app_config_t *cfg,
     }
 
     float turn = trim_stick * TRIM_RATE * dt;
-    state->heading_trim -= state->upside_down ? -turn : turn;
+    float trimmed = state->upside_down ? turn : -turn;
+    state->heading_trim += trimmed;
+    if (cfg->learn_creep) creep_step(state, est->omega, trimmed, dt);
 }
 
 void app_wheels_step(app_state_t *state, const app_config_t *cfg,
@@ -272,6 +313,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->rock_damp = 0.0f;
     cfg->rock_most = 0.3f;
     cfg->shake = false;
+    cfg->learn_creep = true;
     cfg->tricks = false;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;

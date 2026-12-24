@@ -1,6 +1,6 @@
 # Tricks
 
-Two moves for showing off. **Neither has run on the real robot, and both are off by
+Three moves for showing off. **None has run on the real robot, and all are off by
 default.** Matches in the 3D simulator showed no gain from using car mode in fights.
 Every number here is from that simulator.
 
@@ -9,6 +9,7 @@ Every number here is from that simulator.
 | | What it does | In the simulator |
 |---|---|---|
 | **Coin spin** | brakes to 700 rpm, rocks itself over with its own wheels, and spins standing on the ring's rim. When it falls it gets up again | up about half of the time |
+| **Hop** | steers hard for 30 ms, feeds the rocking with its own wheels for 0.27 s, then damps it | about 3 cm up, landing flat 96 times out of 96 |
 | **Car mode** | stops, reverses one motor, and drives on both wheels to where the stick points | about 2.3 m/s, and 1.7 m in 1.0 s once stopped |
 
 Stopping from full speed takes about 2.5 s before car mode can start. The weapon does
@@ -16,7 +17,7 @@ not spin in car mode.
 
 It waits for the stick before it picks which end goes first. A motor can only be turned
 round while it is stopped, so pulling the stick the other way makes it brake, turn both
-motors round and back up in a straight line. That takes about 0.6 s, plus the time to pick
+motors round and back up in a straight line. That takes about 0.5 s, plus the time to pick
 up speed again. In the simulator it went where the stick pointed, within 4 degrees, on all
 96 legs of 24 back-and-forth runs: upright, upside down, with low grip and with soft tread.
 
@@ -35,10 +36,18 @@ Not spinning, it tells which way up it is from gravity: the up-and-down accelero
 
 The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
+## The hop
+
+It needs 2,600 rpm: slower than that it does nothing. It keeps its spin, and moves 6 to
+21 cm while it does it, further with the stick held. Hops one after another, 1 to 2 s
+apart, with and without walls, went 2 to 6 cm up. On its back and with 0.7 of the grip it
+landed flat as well, 8 of 8 each. It has not been tried next to another robot or with the
+real tread.
+
 ## Trying them in the simulator
 
-On the match page, press <kbd>C</kbd> or **Coin spin**, and <kbd>V</kbd> or **Car mode**.
-Pressing again ends it. Turn on **Practice** in Settings for an opponent that stands still.
+On the match page, press <kbd>Space</kbd> or **Hop**, <kbd>C</kbd> or **Coin spin**, and
+<kbd>V</kbd> or **Car mode**. Pressing again ends the last two. Turn on **Practice** in Settings for an opponent that stands still.
 
 ## How well the coin stands
 
@@ -74,6 +83,9 @@ Set `ROBOT_TRICKS` to `true` in `firmware/src/main.c`. Then, with SF up:
 | SPIN | coin spin |
 | DRIFT | car mode |
 
+With SF down, flick SC from DRIFT to SPIN and back within 0.4 s to hop. STOP never does
+anything but stop.
+
 SF down goes back to normal. SF has to be seen down after arming before a trick will
 start. SF is assumed to be on channel 6, from the notes in `sim/zorro_detect.c`: check
 it with `chanmon`. SB must not be up, because that is calibration.
@@ -92,7 +104,8 @@ Use a closed test box. The coin spin threw the robot up to 0.42 m high in the si
    learns what the right way up reads like. The check only runs in car mode.
 4. **Car mode first**, weapon ring off, with small stick movements. If it spins on the
    spot, the motor did not reverse: the firmware should cut the motors within 0.1 s.
-5. **Coin spin** after that, and then switching from it to car mode.
+5. **Hop** next, with the lid on.
+6. **Coin spin** after that, and then switching from it to car mode.
 
 Grip matters most for the coin. With every surface at 0.7 of the grip it was up 43% of the
 time. At half the grip it stood up in only 1 of 12 tries.

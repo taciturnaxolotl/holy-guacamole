@@ -21,7 +21,8 @@
  *   idx 6  ch7  SB        low: fight log, middle: test log,
  *                                    high: calibration (in SPIN mode only, and
  *                                    only if it was so when arming)
- *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT)
+ *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT). With tricks on and SF down, a quick
+ *                                    flick from DRIFT to SPIN and back hops
  *   idx 9  ch10           attack button
  */
 
