@@ -20,6 +20,10 @@
 #define INERTIA 1.39e-3f
 #define STUN_S_PER_J 0.03f
 
+#define RECOIL_ANGLE 2.6f      /* rad from the way in to the way we are thrown */
+#define REACH 0.17f            /* between centres at a hit, m */
+#define SWING_LOOK 0.6f
+
 #define LED_SMOOTH_S 0.1f
 #define LED_CLOSE 0.12f        /* rad; near enough to leave alone */
 
@@ -30,7 +34,10 @@ const brain_tuning_t brain_tuning_default = {
     .cross_stick = 0.94f, .strike_range = 0.46f, .strike_stick = 0.37f,
     .open_angle = 2.23f, .step_range = 0.64f, .step_stick = 0.72f, .step_in = -0.17f,
     .patience_s = 2.34f, .centre_stick = 0.05f, .circle = 0.72f,
-    .press_stick = 0.4f, .bar_slow_rpm = 2400.0f, .wall_room = 0.6f, .brake_s = 0.5f,
+    .press_stick = 0.4f, .bar_slow_rpm = 2000.0f, .wall_room = 0.6f, .brake_s = 0.5f,
+    /* A bar's slow_rpm + 400 must stay below top_rpm, or it never goes in again.
+     * On matches it had not seen, top_rpm won more and swing on top of it did not. */
+    .swing = 0.0f, .swing_room = 1.3f, .top_rpm = 2600.0f,
 };
 
 /* In the struct's order. */
@@ -38,7 +45,8 @@ const char *const brain_tuning_names[BRAIN_TUNINGS] = {
     "slow_rpm", "ready_rpm", "finish_rpm", "trade_rpm", "evade_range", "evade_stick",
     "evade_out", "cross_stick", "strike_range", "strike_stick", "open_angle",
     "step_range", "step_stick", "step_in", "patience_s", "centre_stick", "circle",
-    "press_stick", "bar_slow_rpm", "wall_room", "brake_s"
+    "press_stick", "bar_slow_rpm", "wall_room", "brake_s",
+    "swing", "swing_room", "top_rpm"
 };
 
 void brain_config_default(brain_config_t *c) {
@@ -277,6 +285,36 @@ float brain_side(float side, brain_vec_t to, brain_vec_t pos, float half) {
     return blocked && side_room(-side, to, pos, half) >= 0.0f ? -side : side;
 }
 
+static brain_vec_t turned(brain_vec_t d, float by) {
+    float c = cosf(by), s = sinf(by);
+    return (brain_vec_t){ c * d.x - s * d.y, s * d.x + c * d.y };
+}
+
+/* How far from a wall we would be thrown by hitting them while moving along `to`.
+ * The teeth always come round the same way, so a hit throws us back and to the
+ * side they come from: to the left when spinning clockwise. */
+static float thrown_room(const brain_t *b, brain_vec_t them, brain_vec_t to) {
+    brain_vec_t out = turned(to, -b->cfg.spin_dir * RECOIL_ANGLE);
+    float edge = b->cfg.half - ROBOT_R;
+    float x = them.x - to.x * REACH, y = them.y - to.y * REACH;
+    float rx = (edge - x * (out.x > 0 ? 1.0f : -1.0f)) / (fabsf(out.x) + 1e-3f);
+    float ry = (edge - y * (out.y > 0 ? 1.0f : -1.0f)) / (fabsf(out.y) + 1e-3f);
+    return clampf(rx < ry ? rx : ry, 0.0f, 4.0f * edge);
+}
+
+/* Goes round them, on the way in, to where a hit throws us into the open. */
+static brain_vec_t swing(const brain_t *b, const view_t *v, brain_vec_t dir) {
+    brain_vec_t to = { v->dx, v->dy }, them = { v->x + v->dx * v->dist, v->y + v->dy * v->dist };
+    float now = thrown_room(b, them, to), best = now + 0.1f, side = 0.0f;
+    if (now >= b->tune.swing_room) return dir;
+    for (float s = -1.0f; s <= 1.0f; s += 2.0f) {
+        float room = thrown_room(b, them, turned(to, s * SWING_LOOK));
+        if (room > best) { best = room; side = -s; }
+    }
+    float by = b->tune.swing * side * (1.0f - now / b->tune.swing_room);
+    return (brain_vec_t){ dir.x - by * to.y, dir.y + by * to.x };
+}
+
 /* Turn the plan into sticks. */
 static brain_vec_t steer(brain_t *b, const view_t *v, plan_t p) {
     float half = b->cfg.half;
@@ -288,6 +326,7 @@ static brain_vec_t steer(brain_t *b, const view_t *v, plan_t p) {
         dir.x = p.in * to.x + p.across * b->side * to.y;
         dir.y = p.in * to.y - p.across * b->side * to.x;
     }
+    if (b->move == MOVE_STRIKE && b->tune.swing > 0.0f) dir = swing(b, v, dir);
     float n = hypotf(dir.x, dir.y) + 1e-6f;
     dir.x /= n;
     dir.y /= n;
@@ -369,6 +408,7 @@ brain_output_t brain_step(brain_t *b, const brain_input_t *in) {
     out.stick_x = stick.x;
     out.stick_y = stick.y;
     out.brake = soon(me.x, me.vx, edge, b->tune.brake_s) ||
-                soon(me.y, me.vy, edge, b->tune.brake_s);
+                soon(me.y, me.vy, edge, b->tune.brake_s) ||
+                (b->tune.top_rpm > 0.0f && v.rpm > b->tune.top_rpm);
     return out;
 }

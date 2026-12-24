@@ -30,6 +30,7 @@ typedef struct {
     double size;           /* of the frame, ring and wheel spacing */
     double tooth;          /* how far the teeth stick out */
     double tread;          /* vertical stiffness */
+    double ring_z;         /* the ring raised from the middle of the frame, m */
     bool   feet;           /* low-friction feet front and back */
 } build3d_t;
 extern const build3d_t build3d_default;

@@ -88,9 +88,10 @@ before it has spun up.
 - **Strike** when their front is safe, they are stunned, or we are very fast:
   full stick, easing off for the last half metre.
 - **Slip** aside from a charge at a dangerous front.
+- Cut the motors above 2,600 rpm: see "Slower spin wins more".
 - **Wait** a couple of seconds for them to come, then **circle** round them.
 - Against a horizontal bar, press straight in on a light stick, but let the spin
-  come back first when it is below 2,400 rpm.
+  come back first when it is below 2,000 rpm.
 
 Its numbers were tuned by a cross-entropy search in the flat sim: try many random
 settings, keep the best fifth, search closer round those. The bar rule was set
@@ -151,7 +152,8 @@ the camera has to see the heading LED, or a person has to keep trimming.
 
 - **Even good melties lose nearly half.** [Project LiftOff](https://wiki.nhrl.io/wiki/index.php/Project_LiftOff),
   a 3 lb melty, is 55-41 at NHRL. Its fights average 136 s, and it changes its
-  ring and wheels to suit the opponent.
+  ring and wheels to suit the opponent. [DeepMelt](https://wiki.nhrl.io/wiki/index.php/DeepMelt)
+  is 4-6 and lost mostly on judges' decisions.
 - **Get to the middle first.** A [12 lb melty's report](https://scholar.uc.edu/downloads/m326m3309?locale=es)
   puts one loss down to being knocked to the wall with a tooth stuck in it.
 - **Check grip on the event's floor.** [Hit 'N Spin](https://www.swallenhardware.io/battlebots/2021/12/10/event-report-robot-ruckus-2021)
@@ -838,6 +840,51 @@ where that side is the right. The real robot spins clockwise, the mirror image, 
 the side is the left. So come in with open floor behind you and to your left. Teaching the
 all-in-one driver to do that made no difference to its matches (31 wins against 33 of 72),
 so it is not in the code.
+
+### Slower spin wins more, and where a hit throws guac
+
+![Hits throw guac back and to its left; capping the spin wins more matches](spin-cap.png)
+
+Before this, guac broke in most of its losses, with the electronics gone in about
+half, and most of its wins were judges' decisions. So staying alive is worth more
+than hitting harder. A board's wear goes with the 6.4th power of how hard it is
+shaken, and faster spin means harder knocks.
+
+**The all-in-one driver now cuts the motors above 2,600 rpm** (`top_rpm`). On
+matches it had not seen, spinning clockwise at the full time step:
+
+| 132 matches, 10 opponents | Wins |
+|---|---|
+| No cap | 77 |
+| 2,600 rpm | 93 |
+| 2,600 rpm, and aiming the recoil | 94 |
+
+A 2,200 rpm cap, with recoil aiming, won 26 of 60, no better than no cap. None of
+them beat DDT or the made-up wedge.
+
+The cap makes up for a fragile robot. With every part on both robots 1.6 times as
+strong, guac won 62 of 64 without it and 61 of 64 with it. With grip at 0.7 it won
+47 of 64 without and 49 of 64 with. At the coarse step (1e-4) the gain does not
+show, 39 against 40 of 48, so use the full step for this.
+
+Against flat bars the driver used to wait for 2,800 rpm before going back in, which
+the cap puts out of reach. It now waits for 2,400 (`bar_slow_rpm` 2,000): 66 of 84
+against 60, which could be luck. The 132 matches above are from before that change.
+
+Wheels a quarter closer in, or with half the inertia, won none of 16 against DDT and
+the made-up wedge, the same as today's.
+
+**A hit throws guac the same way almost every time.** The teeth always come round from
+one side, so in 91% of 173 hits it went back and to the left of its approach, about
+150 degrees round, at some 4 m/s. Counter-clockwise it would be the right. `swing`
+uses that: on the way in it goes round the opponent until there is open floor that
+way. Alone it won 60 of 71 against 52, but it added nothing to the cap, so it is off.
+
+**A weapon ring off the middle is worse.** `ring_z` moves it. 11.5 mm lower, level
+with DDT's blade, it won 17 of 53, and 11.5 mm higher 15 of 53, against about 29. It
+gets flipped more than twice as often.
+
+Spinning the other way against the flat spinners made no clear difference: 12 of 33.
 
 ### Would a small neural network drive better?
 
