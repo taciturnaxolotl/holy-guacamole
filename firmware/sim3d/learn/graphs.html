@@ -63,7 +63,7 @@ function headline(r, color, tall) {
   if (ok) {
     html(s, "p", `${sure > .975 ? "Clearly ahead" : sure < .025 ? "Clearly behind" : "Too close to call"}: the true lead is probably between ${points(lead - 1.96 * se)} and ${points(lead + 1.96 * se)}.`);
     const f = html(s, "div", null, "facts"), fact = (v, t) => { const d = html(f, "div"); html(d, "b", v); html(d, "span", t); };
-    fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); if (n) { fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses"); }
+    if (!r.final) fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); if (n) { fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses"); }
   }
   if (ok) html(s, "p", r.final ? `Final test: ${n.toLocaleString("en-US")} new matches, ${r.final.how}.` : n ? `Last ${n} matches during training, not a final test.` : "From matches during training, not a final test.");
   html(s, "p", last ? `${last.hours.toFixed(1)} h of training, ${ms(last.moments)} moments played, ${ms(last.updates)} learning steps` : "Playing its first matches.");
