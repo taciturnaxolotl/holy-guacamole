@@ -96,14 +96,14 @@ It uses CPU cores. The one Mac GPU port of MuJoCo we read about,
 
     python3 sim3d/learn/dashboard.py runs/a --flat 4000     # as given to train.py
 
+`--tune runs/tune1` also shows a search by `tune.py` at the top: how far along it is, and
+the wins for each opponent in its final check. It only reads that folder.
+
 Then open http://localhost:8008: the run's graphs, and below them a button that plays
 one live match against each opponent, driven by the newest saved network. Click a
 match to make it bigger. White
 arrows are where the rules steer, orange with the network's correction. These are
 extra matches, without the noise that practice ones have, and don't change the run.
-
-`--tune runs/tune1` also shows a search by `tune.py` at the top: how far along it is, and
-the wins for each opponent in its final check. It only reads that folder.
 
 They also fill three graphs: the latest wins by opponent, what the network
 adds to the steering from each place around the opponent, and where the damage is
