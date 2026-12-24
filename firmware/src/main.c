@@ -79,6 +79,10 @@ static spin_lock_t *est_lock;
 /* Coin spin and car mode on the SF switch, and a hop on the mode switch. Read docs/tricks.md before turning it on:
  * they need a closed box and some checks first. */
 #define ROBOT_TRICKS false
+/* Keep the heading through tilting, from the gyro's x and y. If either is the wrong way
+ * round the heading is useless even on the flat, so do the gyro check in
+ * docs/calibration.md ("Rock damping") before making this true. */
+#define ROBOT_FOLLOW_TILT false
 static app_config_t app_cfg;
 static app_state_t app_state;
 static volatile bool on_its_back;       /* core 1's app_state.upside_down, for core 0 */
@@ -446,6 +450,7 @@ int main(void) {
     app_config_default(&app_cfg);
     app_cfg.spin_dir = ROBOT_SPIN;
     app_cfg.tricks = ROBOT_TRICKS;
+    app_cfg.follow_tilt = ROBOT_FOLLOW_TILT;
 
     int lock_num = spin_lock_claim_unused(true);
     est_lock = spin_lock_instance(lock_num);

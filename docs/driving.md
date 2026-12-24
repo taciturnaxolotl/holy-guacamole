@@ -961,7 +961,7 @@ the robot's own axis, which is only the heading while it lies flat. Rocked on it
 thrown over, it lands with the light somewhere else.
 
 `estimation/attitude.c` now follows the tilt too, from the gyro's x and y (`follow_tilt`,
-on by default). It also takes the rocking out of the accelerometer readings, where it
+on in the simulator, off on the robot until its gyro is checked). It also takes the rocking out of the accelerometer readings, where it
 looks like spin. On nine recorded runs of 20 to 25 s, creep taken out, checked every half
 second:
 
@@ -991,8 +991,8 @@ It doesn't change how often the auto driver wins, which trims for itself all the
 
 Not run on the robot. It trusts the gyro's x and y, so do the gyro check under "Rock
 damping" in [calibration.md](calibration.md) first. With one of them the wrong way round
-the heading is useless even on the flat. `follow_tilt = false` brings back the old one, and
-`ignore_tilt=1` does in `fights3d`.
+the heading is useless even on the flat. Then set `ROBOT_FOLLOW_TILT` to `true` in `main.c`.
+`ignore_tilt=1` turns it off in `fights3d`.
 
 ### The dojo, and what the referee does about pins
 
