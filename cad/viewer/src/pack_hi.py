@@ -1,5 +1,5 @@
-import os, trimesh, numpy as np, base64, json, struct
-import os; SRC = os.environ.get('SRC', '../../scripts/v33m_')   # generator output prefix (concept_v33.py writes v33m_*.stl to cad/scripts, where it is run)
+import os, trimesh, numpy as np, base64, json
+SRC = os.environ.get('SRC', '../../scripts/v33m_')   # generator output prefix (concept_v33.py writes v33m_*.stl to cad/scripts, where it is run)
 TGT={'lower':400000,'upper':400000,'pcbcomp':40000}
 names=['lower','upper','ring','top','bot','motorR','motorL','wheelR','wheelL','hubR','hubL','brgR','brgL','usbf','pcb','pcbcomp','battery','esc','switch','rx','ledT','ledB','liner','bolts','nuts','pscrews','inserts','pcbscrews','mscrews','wscrews','hexkey']
 ALIAS={'esc':'escd','lower':'lowerfine','upper':'upperfine','top':'topfine','bot':'botfine'}

@@ -14,7 +14,6 @@ import math, os, re, sys
 from collections import Counter
 from shapely.geometry import Point, LineString, Polygon, box
 from shapely.ops import unary_union
-from shapely.strtree import STRtree
 from shapely import affinity
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'review'))
 from kpcb import load

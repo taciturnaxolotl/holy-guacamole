@@ -31,7 +31,7 @@ for a, b in itertools.combinations(names, 2):
     if {a, b} in ({'pcb', 'pcbcomp'}, {'liner', 'ring'}, {'wheelR', 'hubR'}, {'wheelL', 'hubL'}, {'brgR', 'hubR'}, {'brgL', 'hubL'}) or not bbo(S[a], S[b]): continue
     try:
         r = S[a].intersect(S[b]); v = r.Volume()/1000 if r is not None else 0
-    except Exception as e:
+    except Exception:
         v = -1
     if v > 0.005 or v < 0: bad.append((a, b, round(v, 3)))
 print('overlaps:', bad if bad else 'none', '(-1 = boolean failed)')

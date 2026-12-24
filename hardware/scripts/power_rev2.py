@@ -10,7 +10,6 @@ comes back on top of it on F.Cu, then down the E edge to J1 on F, B and In2. The
 through an In2 tunnel. A thin VBUS feed runs up the W edge to the buck, the dividers and J2 (now in the NW).
 """
 import os
-import sys
 
 import pcbnew
 

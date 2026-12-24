@@ -1,4 +1,4 @@
-import json, sys, numpy as np, trimesh
+import json, numpy as np, trimesh
 from scipy.spatial import cKDTree
 S = '../scripts/v33m_'   # scratch meshes from concept_v33.py and hw_v33.py
 D = json.load(open('harness_samples.json')); W = D['wires']
