@@ -8,13 +8,19 @@
  * pico headers so the blink and strobe timing can be unit-tested.
  *
  * Spinning with a fresh heading estimate: one 400 us strobe per revolution,
- * centred on the reference heading, painting a stationary dot for "front."
+ * timed so that the stationary dot it paints is where stick up drives to.
  * Otherwise the LED blinks the current status code.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
 #include "estimation/heading_estimate.h"
+
+/* Where the TinySLEDs sit in the frame, from body +x: LED_ANG in
+ * cad/scripts/generate/concept_v33.py. */
+#define HEAD_LED_BODY_ANGLE 3.92699082f    /* 225 deg */
+/* Stick up drives along +90 deg of the heading reference. */
+#define DRIVER_FORWARD      1.57079633f
 
 typedef enum {
     HEAD_LED_NO_LINK = 0,   /* boot, RC link never seen */

@@ -6,7 +6,9 @@
 
 /* Tunables. */
 #define SPIN_OMEGA_MIN   10.0f     /* rad/s; below this the robot is "idle" */
-#define REF_HEADING      0.0f      /* heading at which the dot appears */
+/* Heading at which the LED points forward. The same on its back, where both the
+ * LED and the stick are mirrored. */
+#define REF_HEADING      (DRIVER_FORWARD - HEAD_LED_BODY_ANGLE)
 #define STALE_US         200000u   /* no estimate for this long => idle */
 #define STROBE_US        400u      /* spec window is 300-500 us */
 #define STROBE_LEAD_US   2000u     /* queue a strobe this close to its start */
