@@ -9,6 +9,7 @@
 
 #include "app/control_loop.h"
 #include "app/tricks.h"
+#include "estimation/attitude.h"
 #include "estimation/ekf.h"
 
 #include <mujoco/mujoco.h>
@@ -62,6 +63,7 @@ typedef struct {
     float way[2];          /* which way each ESC turns its motor: +1 as usual, -1 reversed */
     int   told[2];         /* DShot commands heard in a row */
     ekf_t ekf;
+    attitude_t attitude;
     heading_estimate_t est;
     bool power;            /* false = every motor off */
     bool motors;           /* false = only ours off */

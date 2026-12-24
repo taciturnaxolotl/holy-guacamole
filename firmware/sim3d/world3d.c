@@ -353,6 +353,7 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
     v[5] = inverted ? -spin : spin;
     w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * w->wheel_out / w->wheel_r;
     ekf_init(&w->ekf, (float)v[5]);
+    attitude_init(&w->attitude, inverted);
     w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;   /* moving it is no knock */
     mj_forward(w->m, w->d);
 }
@@ -851,7 +852,12 @@ float world3d_trim(const world3d_t *w) {
 void world3d_line_up(world3d_t *w) {
     double up = w->d->xmat[9 * w->melty_body + 8];
     if (fabs(world3d_rpm(w)) > SLOW_RPM || fabs(up) < 0.9) return;
-    w->state.upside_down = up < 0.0;
+    float shown = w->est.heading - w->state.heading_trim;
+    if (w->state.upside_down != (up < 0.0)) {       /* the heading counts the other way now */
+        app_turned_over(&w->state);
+        w->est.heading = -w->est.heading;
+        w->led_error += up > 0.0 ? 2.0f * shown : -2.0f * shown;
+    }
     w->state.heading_trim -= up > 0.0 ? w->led_error : -w->led_error;
     w->shown_prev = wrap_0_2pi(w->est.heading - w->state.heading_trim);
     w->led_error = 0.0f;
@@ -934,7 +940,14 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     w->accel_z = (float)acc[0][2];
     mat_t z;
     measure(acc, d->sensordata[w->gyro_s + 2], w->accel_gain, &z);
+    float gx = (float)d->sensordata[w->gyro_s], gy = (float)d->sensordata[w->gyro_s + 1];
+    gx = clampf(gx, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS);
+    gy = clampf(gy, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS);
+    if (w->cfg.follow_tilt) attitude_unrock(&z, gx, gy);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);
+    if (w->cfg.follow_tilt)
+        w->est.heading = attitude_step(&w->attitude, gx, gy, w->est.heading,
+                                       w->state.upside_down, (float)TICK_S);
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);

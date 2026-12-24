@@ -75,6 +75,11 @@ static void creep_step(app_state_t *state, float omega, float trimmed, float dt)
     state->creep_s = state->creep_turned = state->creep_trimmed = 0.0f;
 }
 
+void app_turned_over(app_state_t *state) {
+    state->upside_down = !state->upside_down;
+    state->heading_trim = -state->heading_trim;
+}
+
 void app_state_step(app_state_t *state, const app_config_t *cfg,
                     const heading_estimate_t *est, float trim_stick, float dt) {
     if (dt <= DT_MIN || dt > DT_MAX) dt = CONTROL_DT;
@@ -85,7 +90,7 @@ void app_state_step(app_state_t *state, const app_config_t *cfg,
     } else {
         state->spin_against_s += dt;
         if (state->spin_against_s >= FLIP_CONFIRM_S) {
-            state->upside_down = !state->upside_down;
+            app_turned_over(state);
             state->spin_against_s = 0.0f;
         }
     }
@@ -314,6 +319,7 @@ void app_config_default(app_config_t *cfg) {
     cfg->rock_most = 0.3f;
     cfg->shake = false;
     cfg->learn_creep = true;
+    cfg->follow_tilt = true;
     cfg->tricks = false;
     cfg->hold_below = 0.0f;
     cfg->hold_until = 0.62f;

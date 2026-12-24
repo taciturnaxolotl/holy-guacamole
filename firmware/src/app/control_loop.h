@@ -155,6 +155,7 @@ typedef struct {
                                  frame was simulated at. Raise after bench spins. */
 
     bool  learn_creep;        /* cancel the heading's steady creep: see app_state_step() */
+    bool  follow_tilt;        /* keep the heading through tilting and flips: estimation/attitude.h */
 
     bool  tricks;             /* obey app_command_t.trick */
 } app_config_t;
@@ -211,6 +212,10 @@ typedef struct {
 #define CREEP_FAST      0.004f    /* more than this is a knock, not creep */
 #define CREEP_GAIN_MIN  0.15f
 #define CREEP_MOST      0.01f
+
+/* The robot is the other way up from now on. Its heading counts the other way with it, so
+ * the trim must too, or the front would land somewhere new. */
+void app_turned_over(app_state_t *state);
 
 /* Forget what was learnt: for calibration, which corrects the same error at its source. */
 void app_creep_clear(app_state_t *state);

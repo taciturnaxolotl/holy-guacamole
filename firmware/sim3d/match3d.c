@@ -103,6 +103,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.hold_until = (float)c->hold_until;
     w->cfg.shake = c->shake;
     w->cfg.learn_creep = c->learn_creep;
+    w->cfg.follow_tilt = !c->ignore_tilt;
     w->weapon_full = r ? robots[r].full : foes[kind].full;
     w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
     w->weapon_brake = w->weapon_torque;      /* the same motor stops it */

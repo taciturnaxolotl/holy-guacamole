@@ -954,6 +954,43 @@ Four to six runs a row, so take the match rows as a direction, not a size. It is
 firmware and on the page. `fights3d` leaves it off unless given `learn_creep=1`, so older
 win counts still compare.
 
+### Keeping the heading through knocks and flips
+
+Creep is slow. The sudden jumps came from tilting: the firmware added up the spin about
+the robot's own axis, which is only the heading while it lies flat. Rocked on its rim or
+thrown over, it lands with the light somewhere else.
+
+`estimation/attitude.c` now follows the tilt too, from the gyro's x and y (`follow_tilt`,
+on by default). It also takes the rocking out of the accelerometer readings, where it
+looks like spin. On nine recorded runs of 20 to 25 s, creep taken out, checked every half
+second:
+
+| | Turned by more than 10° | By more than 30° |
+|---|---|---|
+| Spin only, as before | 62 of 411 | 38 |
+| Following the tilt | 23 | 0 |
+| The same, gyro x and y reading 3% low | 25 | 4 |
+| The same, reading 5% high | 37 | 4 |
+
+And in live matches, four each, with the driver above and creep learning on:
+
+| Against | Heading error, before | After | Over 30° out, before | After | Spent trimming, before | After |
+|---|---|---|---|---|---|---|
+| Rammer | 9° | 9° | 1% | 0% | 15% | 14% |
+| Vertical spinner | 10° | 9° | 3% | 1% | 14% | 11% |
+| Wedge | 12° | 9° | 4% | 0% | 25% | 10% |
+| Horizontal bar | 13° | 10° | 5% | 1% | 27% | 17% |
+| Drum | 9° | 9° | 2% | 1% | 18% | 14% |
+
+While it stays flat nothing changes: 5 of 267 checks were over 10° either way. Nothing
+measures the tilt itself, so the firmware eases its idea of it back to level over about a
+second. A coin spin that lasts longer than that can still turn the heading.
+
+Not run on the robot. It trusts the gyro's x and y, so do the gyro check under "Rock
+damping" in [calibration.md](calibration.md) first. With one of them the wrong way round
+the heading is useless even on the flat. `follow_tilt = false` brings back the old one, and
+`ignore_tilt=1` does in `fights3d`.
+
 ### The dojo, and what the referee does about pins
 
 ![Gates and Pins, two of the dojo's four drills](dojo.png)
