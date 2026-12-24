@@ -27,7 +27,7 @@ from shapely import affinity as _aff
 HERE = os.path.dirname(os.path.abspath(__file__)); REAL = os.environ.get('REAL', os.path.join(HERE, '..', '..', 'reference', 'vendor'))   # vendor STEPs (motor.step, switch.step)
 from ring_fea import ring2d
 
-NPZ = sys.argv[1] if len(sys.argv) > 1 else 'topo_v33_0.16.npz'
+NPZ = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'topo_v33_0.12.npz')
 VARIANT = sys.argv[2] if len(sys.argv) > 2 else 'mjf'
 P = os.environ.get('POUT', f'v33{VARIANT[0]}')
 # ---------------- dims ----------------
@@ -108,7 +108,7 @@ def _dxf_loop(path, layer):
             if a1 < a0: a1 += 360
             n = max(4, int((a1-a0)/5)); c, r = e.dxf.center, e.dxf.radius
             segs.append([(c.x+r*math.cos(math.radians(a0+(a1-a0)*k/n)), c.y+r*math.sin(math.radians(a0+(a1-a0)*k/n))) for k in range(n+1)])
-    from shapely.ops import polygonize, linemerge
+    from shapely.ops import polygonize
     from shapely.geometry import LineString as _LS
     segs = [[(round(x, 4), round(y, 4)) for x, y in sg] for sg in segs]          # snap arc ends onto the line ends
     return max(polygonize(unary_union([_LS(sg) for sg in segs])), key=lambda g: g.area)
@@ -355,7 +355,6 @@ sk = sk.cut(disc(R_PL+0.5, PLK+1, H-PLK)).cut(disc(R_PL+0.5, PLK+1, -1))   # v3.
 INS_Z0, INS_Z1 = 19.3, 25.0                                        # M3 x 5.7 heat-set insert, top flush with the spot face; Ti M3x20 button head from below (tip z 23.3)
 SPOT_T, SPOT_B, SPOT_R, SPOT_W = 25.0, 3.3, 3.5, 3.6; SPOT_RB = 3.75                # flat spot faces at each ring bolt: the R8 round had curved in past the insert / head OD (Kieran, option A)
 def _spot(a, bx, by, z0, z1):
-    sl = cq.Workplane('XY').box(84.0-EAR_R, 2*SPOT_W, z1-z0).translate(((84.0+EAR_R)/2, 0, (z0+z1)/2)).rotate((0, 0, 0), (0, 0, 1), a)
     return cyl_z(bx, by, SPOT_R, z0, z1)                            # plain Ø7.6 spot face: max r 72.3 < flank 72.7 (no tangency), breaks out through the round above z 25 / below z 3.3 (slot version failed to mesh)
 for a, (bx, by) in zip(EAR_ANG, bolt_xy):
     sk = sk.cut(_spot(a, bx, by, SPOT_T, H+1), clean=False)         # top spot face

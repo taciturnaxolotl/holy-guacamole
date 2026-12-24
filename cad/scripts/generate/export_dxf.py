@@ -9,11 +9,11 @@ that is all one circle becomes a CIRCLE, and what is left stays as lines. The ri
 chords (0.16 mm flats) and its bolt holes as 32-gons.
 Coordinates are the chassis frame (origin on the spin axis, +Y = N), so the files line up with each other.
 """
-import sys, math
+import math
 import ezdxf
 from OCP.STEPControl import STEPControl_Reader
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopAbs import TopAbs_FACE, TopAbs_WIRE, TopAbs_EDGE
+from OCP.TopAbs import TopAbs_FACE, TopAbs_WIRE
 from OCP.BRepAdaptor import BRepAdaptor_Surface, BRepAdaptor_Curve
 from OCP.GeomAbs import GeomAbs_Plane, GeomAbs_Line, GeomAbs_Circle
 from OCP.GProp import GProp_GProps

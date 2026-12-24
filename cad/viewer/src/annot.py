@@ -1,6 +1,6 @@
 """Callout labels for Onshape-style renders: white pills with dark borders, leaders with a light halo so they read on
 light and dark READMEs. Works at the 2x render resolution, downsamples at the end."""
-import json, math, numpy as np
+import math, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 FONT = '/usr/share/fonts/opentype/inter/Inter-Medium.otf'
 FONTB = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'

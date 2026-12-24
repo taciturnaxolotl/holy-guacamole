@@ -1,5 +1,5 @@
 """Dimensioned drawing sheet (top + front views, third-angle) and section A-A with callouts, Onshape-drawing flavour."""
-import json, math, sys, numpy as np
+import math
 from PIL import Image, ImageDraw
 from annot import font, INK, callouts, half
 PX = 15.0                       # render px/mm (ortho half-width 100 mm over 3000 px)
@@ -80,7 +80,7 @@ def drawing(out):
     d.text((bx0+40, by0+26), 'HOLY GUACAMOLE  v3.4h', font=ft, fill=INK)
     d.text((bx0+40, by0+150), '1 lb meltybrain · 455 g CAD (limit 454)', font=fs, fill=INK2)
     d.text((bx0+40, by0+200), 'mm · third-angle · not to scale on screen', font=fs, fill=INK2)
-    bb = sheet.getbbox(); sheet = sheet.crop((0, 0, WS, HS))
+    sheet = sheet.crop((0, 0, WS, HS))
     card(sheet).save(out)
 
 def card(sheet):

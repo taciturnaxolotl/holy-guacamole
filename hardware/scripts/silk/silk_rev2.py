@@ -11,13 +11,12 @@ pads near the art, then refill zones and rerun DRC in KiCad.
   top:    replaces KiCad's footprint outlines with a minimal set: XT30 bodies (chamfer = orientation) and pin
           names, GH pin rows, LED +/-, pin-1 dots, cathode bars, C21 +, spin-axis mark, wordmark
 """
-import os, re, sys, tempfile
-from shapely.geometry import Polygon, MultiPolygon, LineString
-from shapely.ops import split, unary_union
+import os, sys, tempfile
+from shapely.geometry import LineString
+from shapely.ops import split
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import art
 from board import Board, render, OX, OY
-from PIL import Image
 
 TAG = '5a17a127'
 PAD_CLR, EDGE_CLR = 0.2, 0.25       # silk to exposed copper / to board edge

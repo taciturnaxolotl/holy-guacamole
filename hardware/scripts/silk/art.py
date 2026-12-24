@@ -1,6 +1,6 @@
 """Silkscreen art for the rev-2 carrier. Bottom art is authored in the view-from-below frame (vx = -x) and mirrored into board coords."""
 import math, numpy as np
-from shapely.geometry import Point, Polygon, LineString, box, MultiPolygon
+from shapely.geometry import Point, Polygon, LineString, box
 from shapely.ops import unary_union
 from shapely import affinity
 from glyphs import text
@@ -90,7 +90,6 @@ def bottom(bd, style='merged'):
         else:
             body = affinity.scale(body, 0.42, 0.42, origin=(0, 0)); G += [body.exterior.buffer(0.2), Point(0, 0).buffer(1.9)]
         hole = body.buffer(0.7)                                  # lines stop short of the avocado
-        outline_v = affinity.scale(bd.outline, -1, 1, origin=(0, 0)).buffer(-0.5)
         ko = _avoid(bd, labels, [wordzone, oshw])
         lines = [ring((0, 0), 12.0, 0.15), ring((0, 0), 18.0, 0.15)]
         for k in range(24):                                      # 15 deg ticks outside r 18, long on the axes
@@ -101,7 +100,6 @@ def bottom(bd, style='merged'):
             a = math.radians(k*5); lines.append(LineString([(11.75*math.cos(a), 11.75*math.sin(a)), (11.35*math.cos(a), 11.35*math.sin(a))]).buffer(0.07))
         lines += [LineString([(-20, 0), (20, 0)]).buffer(0.08), LineString([(0, -20), (0, 20)]).buffer(0.08)]
         tags = []
-        chips = [Point(p).buffer(2.3) for p in imus.values()]
         M = lambda g: affinity.scale(g, -1, 1, origin=(0, 0))         # board -> view
         for ref, (x, y) in imus.items():
             # the chip as drawn on the top: real outline, pin-1 corner filled, its name inside, all the same way

@@ -3,9 +3,9 @@
 BC 'ring': rim nodes at the ring plane supported radially (cylindrical *TRANSFORM, dof1) + ear-notch walls fixed + bolt holes fixed
 BC 'bolts': bolt holes only (conservative).
 loads: centrifugal self-weight + components at 4000 rpm; impact = 800 g tangential on components (both senses).
-usage: python3 fea_v3.py <E MPa> <allow MPa> <rho t/mm3> <label> [mesh_max]
+usage: python3 fea/fea_v33.py <E MPa> <allow MPa> <rho t/mm3> <label> [mesh_max]
 """
-import sys, os, math, re, time, subprocess, numpy as np, gmsh, cadquery as cq
+import sys, os, math, re, time, subprocess, numpy as np, gmsh
 PFX = os.environ.get('PFX', 'v33m')
 E = float(sys.argv[1]); ALLOW = float(sys.argv[2]); RHO = float(sys.argv[3]); LABEL = sys.argv[4]
 HMAX = float(sys.argv[5]) if len(sys.argv) > 5 else 2.5
