@@ -986,6 +986,9 @@ While it stays flat nothing changes: 5 of 267 checks were over 10° either way. 
 measures the tilt itself, so the firmware eases its idea of it back to level over about a
 second. A coin spin that lasts longer than that can still turn the heading.
 
+It doesn't change how often the auto driver wins, which trims for itself all the time: 83 of
+112 matches with it and 82 without, against seven opponents (±8 points).
+
 Not run on the robot. It trusts the gyro's x and y, so do the gyro check under "Rock
 damping" in [calibration.md](calibration.md) first. With one of them the wrong way round
 the heading is useless even on the flat. `follow_tilt = false` brings back the old one, and
