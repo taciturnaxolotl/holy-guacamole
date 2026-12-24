@@ -1,0 +1,39 @@
+<mujoco model="dojo">
+  <!-- Somewhere to practise: a block as heavy as a robot to hit, pins to knock down,
+       a ball to chase and three fixed posts to steer round. The block takes the
+       opponent's place, so it has its joints; its "wheels" touch nothing. -->
+  <include file="../arena.xml"/>
+  <!-- The page needs the dense form: see mj_mulJacVec in web3d.c. -->
+  <option jacobian="dense"/>
+  <default>
+    <default class="loose"><geom conaffinity="13" friction="0.4 0.002 0.0001" user="30"/></default>
+  </default>
+  <worldbody>
+    <geom name="post_0" class="loose" type="cylinder" pos="-0.35 -0.62 0.08" size="0.022 0.08"/>
+    <geom name="post_1" class="loose" type="cylinder" pos="0.1 -0.62 0.08" size="0.022 0.08"/>
+    <geom name="post_2" class="loose" type="cylinder" pos="0.55 -0.62 0.08" size="0.022 0.08"/>
+    <body name="foe" pos="0.9 0 0.0221">
+      <freejoint name="foe"/>
+      <geom name="foe_box" class="loose" type="box" size="0.055 0.055 0.022" mass="0.452"/>
+      <body name="foe_wl" pos="0 0.03 0">
+        <joint name="foe_wl" axis="0 1 0" damping="1e-5"/>
+        <geom type="sphere" size="0.022" contype="0" conaffinity="0" mass="0.001"/>
+      </body>
+      <body name="foe_wr" pos="0 -0.03 0">
+        <joint name="foe_wr" axis="0 1 0" damping="1e-5"/>
+        <geom type="sphere" size="0.022" contype="0" conaffinity="0" mass="0.001"/>
+      </body>
+    </body>
+    <body name="pin_0" pos="0.280 0.620 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="pin_1" pos="0.340 0.585 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="pin_2" pos="0.340 0.655 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="pin_3" pos="0.400 0.550 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="pin_4" pos="0.400 0.620 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="pin_5" pos="0.400 0.690 0.0451"><freejoint/><geom class="loose" type="cylinder" size="0.014 0.045" mass="0.035"/></body>
+    <body name="ball" pos="-0.15 0 0.0331"><freejoint/><geom class="loose" type="sphere" size="0.033" condim="6" friction="0.6 0.002 0.001" mass="0.058"/></body>
+  </worldbody>
+  <actuator>
+    <velocity name="foe_l" joint="foe_wl" kv="1e-6"/>
+    <velocity name="foe_r" joint="foe_wr" kv="1e-6"/>
+  </actuator>
+</mujoco>

@@ -37,6 +37,7 @@ extern const build3d_t build3d_default;
 /* A circuit board on its mounts, as a weight on springs: it swings when its robot
  * is struck, and the bending cracks its joints. Seen from its robot. */
 #define MAX_GEOMS 64
+#define MAX_PROPS 8
 typedef struct {
     int    body, v;        /* the robot's body, and where its speed starts in qvel */
     mjtNum at[3];          /* where on that body, m */
@@ -114,6 +115,11 @@ typedef struct {
      * and the part of it that came from the arena and not the other robot. */
     double tired_melty, tired_foe, tired_melty_arena;
     double since_foe;         /* s since the robots touched */
+    /* Loose things that are neither robot, in the dojo. */
+    int    props, prop_q[MAX_PROPS], prop_v[MAX_PROPS];
+    /* Energy lost in all our contacts with those and the opponent, J, and where the
+     * last one was, m. Never set back. */
+    double knocked, knocked_at[3];
     /* And lost by the melty scraping its body or teeth on the arena. */
     double lost_wall, lost_floor;
 } world3d_t;
@@ -124,6 +130,8 @@ void world3d_free(world3d_t *w);
 
 /* Everything back to its start and switched on. */
 void world3d_reset(world3d_t *w);
+/* Stand the loose things back up where they began, but for any that we are on. */
+void world3d_stand_props(world3d_t *w);
 /* No walls and no opponent, until the next reset. */
 void world3d_open_floor(world3d_t *w);
 
@@ -157,6 +165,9 @@ void world3d_drive_foe(world3d_t *w, double speed, double turn);
 void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim);
 /* The trim a driver gives to keep the LED ahead. */
 float world3d_trim(const world3d_t *w);
+/* Puts right at once what it believes about its heading and which way up it is, if it
+ * lies flat and hardly turns. For a page whose driver has no trim stick to hand. */
+void world3d_line_up(world3d_t *w);
 
 double world3d_rpm(const world3d_t *w);       /* seen from above; + is the way its motors turn it */
 double world3d_up(const world3d_t *w);        /* 1 upright, -1 on its back */

@@ -59,6 +59,11 @@ Before, 15 of those 36 tries never stood up at all. Now every one did. An older 
 here, 96 of 100, came from a floor without walls. Twisting it upright with the wheels was
 tried and made it fall more.
 
+The driver keeps the heading light on the far side, whichever way up the robot is, and car
+mode then goes where the stick points. Nothing trims it on the real robot after a coin spin
+or a hit except the driver. The match page has no trim stick on a phone, so there it lines
+the heading up by itself when car mode starts.
+
 ## Turning them on
 
 Set `ROBOT_TRICKS` to `true` in `firmware/src/main.c`. Then, with SF up:

@@ -6,11 +6,13 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
   "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem " +
-  "usX usY usZ usJ themX themY themZ themJ trick").split(" ");
+  "usX usY usZ usJ themX themY themZ themJ trick pinned parted").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
 // `weapon` is what it swings and `full` how fast, rad/s. The first seven exist: see docs/opponents.md.
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
 const FOES = [
+  { id: "dojo", kind: 0, robot: 8, name: "Dojo", c: "#c9803f", dark: true, wheel: { r: .001, wide: .001, track: 0, z: .022 },
+    about: "No opponent. A block to hit, pins to knock down, a ball to chase and posts to steer round." },
   { id: "viper_wedge", kind: 4, robot: 1, name: "Viper wedge", c: "#3f9d6b", dark: true, wheel: VIPER,
     about: "A real robot by FingerTech. No weapon, so it drives under you and shoves." },
   { id: "viper_bar", kind: 5, robot: 2, name: "Viper bar", c: "#7a4fc0", dark: true, weapon: "bar", full: 1152, wheel: VIPER,
@@ -221,7 +223,7 @@ push.castShadow = false;
 
 const steel = paint("#d5d9dc", .28, .9), black = paint("#1d1e20", .7), rubber = paint("#26231f", .95);
 const foe = new THREE.Group(), mount = new THREE.Group(), weapon = new THREE.Group(), sweep = new THREE.Group(); scene.add(foe);
-let wheels = [], flat = false, foeInfo = FOES[0];
+let wheels = [], flat = false, foeInfo = FOES[1];
 const bolts = (g, at, z, axis = "z") => { for (const [x, y] of at) add(g, cyl(.0024, .002, axis, .0024, 12), steel, x, y, z); };
 const both = f => { f(1); f(-1); };
 // What a weapon looks like at speed: the part that is round anyway, and the haze its teeth leave.
@@ -246,7 +248,26 @@ const blade = (w, r, half, thick) => {
   add(w, plate([[-r, -half * .8], [-r * .8, -half], [r * .6, -half * .8], [r, -half * .9], [r, half * .8], [r * .8, half], [-r * .6, half * .8], [-r, half * .9]], thick, .0005), steel);
   add(w, cyl(.012, thick + .0016, "z"), black); disc(.012, r, thick, "z");
 };
+// The dojo's things, to the sizes and in the order of ../foes/dojo.xml.
+const pinShape = () => {
+  const g = new THREE.LatheGeometry([[0, -.045], [.0115, -.045], [.014, -.036], [.014, -.008], [.0085, .014], [.0072, .022], [.0098, .034], [.006, .043], [0, .045]].map(p => new THREE.Vector2(...p)), 28); g.rotateX(Math.PI / 2); return g;
+};
+const pin = to => { add(to, pinShape(), paint("#f2ead8", .35)); add(to, cyl(.0092, .004, "z", .0086), paint("#c8372b", .5), 0, 0, .0145); return to; };
+const gym = new THREE.Group(), things = []; gym.visible = false; scene.add(gym);
+for (let i = 0; i < 6; i++) things.push(pin(new THREE.Group()));
+{
+  const ball = new THREE.Group(); add(ball, new THREE.SphereGeometry(.033, 32, 20), paint("#c8d944", .85));
+  for (const s of [1, -1]) { const seam = add(ball, new THREE.TorusGeometry(.0235, .0011, 8, 48), paint("#f4f2e4", .8), 0, 0, .0235 * s); seam.castShadow = false; }
+  things.push(ball); gym.add(...things);
+  for (const x of [-.35, .1, .55]) { add(gym, cyl(.022, .16, "z"), paint("#e8762c", .75), x, -.62, .08); for (const z of [.05, .11]) add(gym, cyl(.0223, .018, "z"), paint("#f4efe2", .7), x, -.62, z); }
+}
 const DRESS = {      // to the sizes in ../foes/*.xml
+  dojo(g, w, c) {
+    add(g, box(.11, .11, .044), c);
+    both(s => add(g, box(.112, .012, .0445), black, 0, .034 * s, 0));
+    for (const [r, col, z] of [[.03, "#f4efe2", .0222], [.02, "#c8372b", .0226], [.009, "#f4efe2", .023]]) add(g, cyl(r, .001, "z"), paint(col, .7), 0, 0, z);
+    return 0;
+  },
   viper_wedge: (g, w, c) => viper(g, c, [[0, .083]]),
   viper_bar(g, w, c) {
     mount.position.set(.0242, 0, .0161); mount.rotation.y = .151;
@@ -618,7 +639,7 @@ $("sets").addEventListener("submit", e => e.preventDefault());
 
 let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, auto = false, called = "";
 let practice = false, film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
-const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, trick = 0, padFire = false, padCoin = false, padCar = false, padHold = false, padBack = false;
+const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, trick = 0, padFire = false, padCoin = false, padCar = false, padHold = false, padBack = false, padAgain = false;
 
 const START = { frameUs: 0, frameThem: 0, boardUs: 0, boardThem: 0, motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
 const read = view => {
@@ -636,6 +657,7 @@ function tally(id, won, own) {
   if (won !== undefined) { const r = book[id] ||= [0, 0, 0, 0], k = (own ? 0 : 2) + (won ? 0 : 1); r[k] = (r[k] || 0) + 1; try { localStorage.setItem("melty-record", JSON.stringify(book)); } catch { } }
   return book[id];
 }
+const put = (to, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); to.add(g); return g; };
 // A tile for each opponent, with its picture taken on the page's own canvas.
 function lineup() {
   const booth = new THREE.Scene(), eye = new THREE.PerspectiveCamera(24, 4 / 3, .02, 3), key = new THREE.DirectionalLight("#fff", 2.2);
@@ -644,7 +666,9 @@ function lineup() {
   foe.position.set(0, 0, 0); foe.quaternion.identity();
   gl.setPixelRatio(1); gl.setSize(320, 240, false); gl.setClearColor(0, 0);
   for (const f of FOES) {
-    dress(f); weapon.visible = true; sweep.visible = false; gl.render(booth, eye);
+    dress(f); weapon.visible = true; sweep.visible = false;
+    if (f.id === "dojo") for (const [x, y] of [[-.06, .1], [-.09, .02], [-.02, .13]]) pin(put(foe, x, y, .01)).scale.setScalar(.72);
+    gl.render(booth, eye);
     const b = document.createElement("button"), shot = document.createElement("canvas"); shot.width = 320; shot.height = 240;
     shot.getContext("2d").drawImage(cv, 0, 0); b.type = "button"; b.dataset.v = f.id;
     b.style.cssText = `--c:${f.c};--k:${f.dark ? "#fff" : "#1d150d"}`; b.append(shot, f.name); $("foes").append(b);
@@ -653,12 +677,13 @@ function lineup() {
 }
 function choose(f) {
   dress(f); const r = tally(f.id);
+  $("who").hidden = f.id === "dojo"; $("fight").textContent = !sim ? "Loading" : f.id === "dojo" ? "Train" : "Fight";
   $("who-name").textContent = f.name; $("about").textContent = f.about; const line = (who, w = 0, l = 0) => w + l ? [`${who}: ${w} won, ${l} lost`] : [];
   $("tally").textContent = r ? [...line("You", r[0], r[1]), ...line("Auto driver", r[2], r[3])].join(". ") : "";
   for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
 }
 function menu() {
-  mend();
+  mend(); gym.visible = false;
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
   choose(foeInfo);
@@ -678,11 +703,14 @@ function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
   sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick, +opt.practice);
-  practice = opt.practice; if (trick) ask(0);
-  read(sim.run(1, 0, 0, 0, 0));
+  dojo = foeInfo.id === "dojo"; practice = dojo || opt.practice; if (trick) ask(0);
+  read(sim.run(1, 0, 0, 0, 0)); pins = parted = told = 0; struckJ = 0; blow = null; hardest = 0; place();
+  if (dojo) driver(false); $("auto").hidden = dojo;
+  gym.visible = dojo; $("stand").hidden = $("drill").hidden = !dojo;
   tuned = false;
   phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); mend(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
-  $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = $("foot").hidden = false; pause(false);
+  $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = dojo; $("foot").hidden = false; pause(false);
+  if (dojo) { phase = "fight"; since = 9; }        // nobody to count down for
 }
 // Leave a match early. It doesn't go on the record.
 function quit() {
@@ -694,6 +722,25 @@ function quit() {
   wipe(); trailUs.clear(); trailThem.clear();
   menu(); $("fight").focus({ preventScroll: true });
 }
+// The dojo: where its things are, and how hard they were hit.
+let pins = 0, parted = 0, told = 0;          // what the referee has called so far
+let dojo = false, struckJ = 0, blow = null, hardest = 0;
+function place() {
+  if (!dojo) return;
+  const v = sim.props(); let down = 0;
+  things.forEach((o, i) => { const k = 5 + 7 * i; o.position.set(v[k], v[k + 1], v[k + 2]); o.quaternion.set(v[k + 4], v[k + 5], v[k + 6], v[k + 3]); if (i < 6 && 1 - 2 * (v[k + 4] ** 2 + v[k + 5] ** 2) < .7) down++; });
+  $("drill").textContent = `Best hit ${Math.round(hardest)} J, ${down} of 6 pins down`;
+}
+function drill() {
+  const v = sim.props(), j = v[1] - struckJ; struckJ = v[1];
+  if (j > .02) { blow ||= { j: 0 }; blow.j += j; blow.t = s.time; blow.at = [v[2], v[3], v[4]]; }
+  if (!blow || s.time - blow.t < .04) return;
+  const [x, y, z] = blow.at, n = blow.j; blow = null; hardest = Math.max(hardest, n);
+  if (n < .3) return;
+  burst(x, y, z, Math.min(n, 12), s.y - y, x - s.x); sound.hit(Math.max(1, n), x); shake = Math.max(shake, Math.min(.7, n / 30));
+  if (n >= 1) shout(x, y, .08, `${Math.round(n)} J`, "#dff07a");
+}
+function tidy() { if (dojo && phase === "fight") { sim.stand(); wipe(); place(); } }
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
 function call(text, small = "", beep = 0) {
@@ -729,7 +776,8 @@ function sticks() {
     if (back && !padBack) quit();
     const coin = pad.buttons[2]?.pressed, car = pad.buttons[3]?.pressed;
     if (phase === "fight" && (coin && !padCoin || car && !padCar)) { if (auto) driver(false); ask(car ? 2 : 1); }
-    padCoin = coin; padCar = car;
+    const again = pad.buttons[1]?.pressed; if (again && !padAgain) tidy();
+    padCoin = coin; padCar = car; padAgain = again;
     padFire = fire; padHold = hold; padBack = back;
   }
   return { x, y, trim };
@@ -759,7 +807,9 @@ function run(dt) {
     if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
+    if (dojo) drill();
   }
+  place();
   if (film.length > 6000) film.splice(0, 2000);
   if (asked) pace = mix(pace, done / asked, .05);
   if (pace < .9) quick = 1;             // from the next match
@@ -895,8 +945,8 @@ function shoot(dt, p) {
     want.set(0, 0, .01); wantEye.set(d * Math.cos(a), d * Math.sin(a), d * .5); ease = 8;
   } else {
     // In practice only we are worth watching.
-    const near = practice && phase !== "result", dx = near ? 0 : p.fx - p.x, dy = near ? 0 : p.fy - p.y, far = Math.hypot(dx / Math.min(1.5, wide), dy);
-    want.set(p.x + dx / 2, p.y + dy / 2, .02);
+    const near = practice && phase !== "result", dx = near ? 0 : p.fx - p.x, dy = near ? 0 : p.fy - p.y, far = dojo ? .45 : Math.hypot(dx / Math.min(1.5, wide), dy);
+    want.set(p.x + dx / 2, p.y + dy / 2, .02); if (dojo) want.multiplyScalar(wide < 1 ? .9 : .6);
     if (phase === "result") {
       const a = -Math.PI / 2 + .5 * Math.sin(since * .25), d = .6 * narrow + far * 1.5;
       wantEye.set(want.x + d * Math.cos(a), want.y + d * Math.sin(a), d * .55); ease = since < .05 ? 99 : 4;
@@ -956,6 +1006,11 @@ function frame(now) {
       const n = Math.abs(s.count), whole = Math.floor(n) + (s.dead ? 1 : 0);
       if (s.end) finish();
       else if (whole >= (s.dead ? 1 : 4)) call(String(Math.min(10, whole)), `${s.count < 0 ? "Holy Guacamole" : foeInfo.name} is ${s.dead ? "down" : "not moving"}`, 520);
+      // Pins: count them, then say what the referee did about it.
+      else if (s.parted > parted) { parted = s.parted; told = since + 2; call("Unstuck", "Both back to their squares", 660); }
+      else if (s.pins > pins) { pins = s.pins; told = since + 2; call("Let go", "Pinned for 5 seconds", 660); }
+      else if (since < told) { /* leave it up */ }
+      else if (s.pinned >= 2 && s.pinned < 5) call(String(Math.floor(s.pinned)), "Pinned");
       else if (since > .8 || called !== "|Fight") call("");
     } else if (since > 1.9) result();
   } else if (phase === "result") {
@@ -998,6 +1053,7 @@ $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur()
 $("tricks").addEventListener("click", e => { const b = e.target.closest("button"); if (b && phase === "fight") ask(+b.dataset.v); b?.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
 $("quit").addEventListener("click", quit);
+$("stand").addEventListener("click", e => { tidy(); e.currentTarget.blur(); });
 let held = false;
 for (const b of document.querySelectorAll(".set")) b.addEventListener("click", () => { held = paused; if (phase === "fight") pause(true); $("settings").showModal(); });
 $("done").addEventListener("click", () => $("settings").close());
@@ -1008,9 +1064,10 @@ addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || $("settings").open) return;
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
-  if (k === "t" && playing) driver(!auto);
+  if (k === "t" && playing && !dojo) driver(!auto);
   if ((k === "c" || k === "v") && phase === "fight" && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
   if (k === "x" && !e.repeat) quit();
+  if (k === "r" && !e.repeat) tidy();
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
   if (k === "enter" && (phase === "menu" || phase === "result") && document.activeElement?.tagName !== "BUTTON") begin();
   keys.add(k);
@@ -1051,10 +1108,10 @@ function size() {
 const fit = new ResizeObserver(size);
 fit.observe(document.documentElement);
 
-lineup(); dress(FOES[0]); menu(); requestAnimationFrame(frame);
+lineup(); dress(FOES[1]); menu(); requestAnimationFrame(frame);
 (async () => {
   if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r));
-  try { sim = await loadLive(); trial(); $("fight").disabled = false; $("fight").textContent = "Fight"; }
+  try { sim = await loadLive(); trial(); $("fight").disabled = false; choose(foeInfo); }
   catch (e) { $("fight").textContent = "Can’t start"; $("fight").title = e.message; console.error(e); }
 })();
 }

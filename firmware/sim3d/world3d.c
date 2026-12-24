@@ -55,7 +55,8 @@ static const struct { double at[3], hz[3], breaks[3]; } boards[BOARDS] = {
 #define CUT_WIDE 88           /* cubes across a robot */
 #define CUT_HIGH 28           /* and up it */
 #define CUT_SLOW_M_S 2.0      /* the push fades below this, or it would shake */
-#define MAX_JOINTS 32
+#define MAX_JOINTS 64
+#define SLOW_RPM 150.0
 #define FRAME_STEPS 5         /* arena.xml draws our frame as this many cylinders in a row */
 #define MOUNTS 400.0          /* and whatever it is made of, what holds it gives this much */
 
@@ -132,6 +133,11 @@ bool world3d_init(world3d_t *w, const char *xml, double tyre_mu) {
     w->melty_v = m->jnt_dofadr[j];
     w->foe_q = m->jnt_qposadr[f];
     w->foe_v = m->jnt_dofadr[f];
+    for (int i = 0; i < m->njnt && w->props < MAX_PROPS; i++) {
+        if (i == j || i == f || m->jnt_type[i] != mjJNT_FREE) continue;
+        w->prop_q[w->props] = m->jnt_qposadr[i];
+        w->prop_v[w->props++] = m->jnt_dofadr[i];
+    }
     w->has_weapon = k >= 0;
     if (w->has_weapon) {
         w->weapon_q = m->jnt_qposadr[k];
@@ -292,6 +298,7 @@ void world3d_reset(world3d_t *w) {
     w->hurt_melty = w->hurt_foe = w->lost_wall = w->lost_floor = w->hurt_weapon = 0.0;
     w->cut[0] = w->cut[1] = w->hurt_shell = w->tired_melty = w->tired_foe = w->tired_melty_arena = 0.0;
     w->hit_most[0] = w->hit_most[1] = 0.0;
+    w->knocked = 0.0;
     w->since_foe = 1.0;
     w->weapon_dead = false;
     w->weapon_left = 1.0;
@@ -514,6 +521,8 @@ static void in_body(const mjData *d, int body, const mjtNum *point, mjtNum *out)
 
 /* A hit between the robots took `lost` J at a point, `ours` of it from us. */
 static void tally(world3d_t *w, const mjtNum *point, double lost, double ours) {
+    w->knocked += lost;
+    mju_copy(w->knocked_at, point, 3);
     w->since_foe = 0.0;
     w->hurt_melty += ours * lost;
     w->hurt_foe += (1.0 - ours) * lost;
@@ -577,6 +586,11 @@ static void count_damage(world3d_t *w) {
             lost -= d->efc_force[row] * 0.5 * (d->efc_vel[row] + after[row]) * m->opt.timestep;
         }
         if (root[1 - us] != w->foe_body) {
+            if (root[1 - us] != 0) {             /* something loose */
+                w->knocked += lost;
+                mju_copy(w->knocked_at, c->pos, 3);
+                continue;
+            }
             *(c->geom[1 - us] == w->floor_geom ? &w->lost_floor : &w->lost_wall) += lost;
             continue;
         }
@@ -750,14 +764,37 @@ static void shake_boards(world3d_t *w) {
 static bool all_clear(const world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
     double room = fmin(1.10, 1.217 - w->foe_reach);
+    for (int i = 0; i < w->props; i++) {
+        const mjtNum *p = w->d->qpos + w->prop_q[i];
+        if (hypot(q[0] - p[0], q[1] - p[1]) < FAR_M) return false;
+    }
     return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
            fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < room &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
            q[2] < w->wheel_r + 0.009;
 }
 
+void world3d_stand_props(world3d_t *w) {
+    const mjtNum *q = w->d->qpos + w->melty_q;
+    for (int i = 0; i < w->props; i++) {
+        const mjtNum *home = w->m->qpos0 + w->prop_q[i];
+        if (hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
+        mju_copy(w->d->qpos + w->prop_q[i], home, 7);
+        mju_zero(w->d->qvel + w->prop_v[i], 6);
+    }
+}
+
 float world3d_trim(const world3d_t *w) {
     return fabsf(w->led_error) > 0.12f ? clampf(1.5f * w->led_error, -1.0f, 1.0f) : 0.0f;
+}
+
+void world3d_line_up(world3d_t *w) {
+    double up = w->d->xmat[9 * w->melty_body + 8];
+    if (fabs(world3d_rpm(w)) > SLOW_RPM || fabs(up) < 0.9) return;
+    w->state.upside_down = up < 0.0;
+    w->state.heading_trim -= up > 0.0 ? w->led_error : -w->led_error;
+    w->shown_prev = wrap_0_2pi(w->est.heading - w->state.heading_trim);
+    w->led_error = 0.0f;
 }
 
 void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
@@ -836,9 +873,11 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);
-    if (fabsf(shown - w->shown_prev) > 3.14159265f) {
-        const mjtNum *R = d->xmat + 9 * w->melty_body;
-        w->led_error = wrap_pi((float)atan2(R[4], R[1]) - 1.5707963f);
-    }
+    const mjtNum *R = d->xmat + 9 * w->melty_body;
+    float light = (float)atan2(R[4], R[1]) - 1.5707963f;
+    if (fabsf(shown - w->shown_prev) > 3.14159265f) w->led_error = wrap_pi(light);
+    /* Not turning, as in car mode: whoever drives sees it go the wrong way instead. */
+    else if (fabs(world3d_rpm(w)) < SLOW_RPM && fabs(R[8]) > 0.9)
+        w->led_error = wrap_pi(R[8] > 0.0 ? light - shown : light + shown);
     w->shown_prev = shown;
 }
