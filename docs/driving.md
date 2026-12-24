@@ -731,7 +731,10 @@ the stiffness stopped it in one test. So film the first hits to see if it is rea
 settles, stops steering and holds the wheelspin to `wobble_slip`. At 0.03 it held
 that 8° to about 1° without slowing the spin-up. In matches it cut the wobbling
 from 42% to 32% of the time, but won 62 of 108 against 68, as guac can't get away
-while it calms down. It is off in the firmware, and a switch on the match page.
+while it calms down. 0.03 also stops all steering: a held stick alone rocks guac by about
+0.06, and by 0.15 at most, so it moved 2 cm in 1.5 s. The switch on the match page uses
+0.2, which hits reach and steering doesn't. That setting has not been scored in matches.
+It is off in the firmware.
 Weaker versions that kept steering did not calm it. "Reaction wheels" below does.
 
 ### Pinned
@@ -922,7 +925,8 @@ Settings shows the channels live. The right stick is CH1 sideways and CH2 up and
 and the left is CH4 sideways and CH3 up and down, as checked on the real one.
 
 Safari and Firefox on a Mac read only six axes from it, going by their source code, so
-SC isn't seen and the robot stays in DRIFT.
+SC isn't seen and the robot stays in DRIFT. SPIN never steers, there or on the robot.
+Pressing a key takes over from the Zorro, and moving the Zorro takes over again.
 
 **Keep the arc on top**, on by default, does the trimming whenever the left stick is
 centred, and lines the heading up in car mode. The robot can't do that: it doesn't know

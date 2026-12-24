@@ -696,7 +696,7 @@ function menu() {
 }
 function driver(a) {
   if (!a && phase !== "menu" && best) best.own = true;
-  auto = a; $("tricks").hidden = a || radio.on; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
+  auto = a; $("tricks").hidden = a || byRadio(); if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
 }
 // The tricks switch: 0 off, 1 the coin spin, 2 car mode, 3 a hop. Asking for the same one again ends it.
@@ -841,18 +841,21 @@ function shout(x, y, z, text, color) {
 // An EdgeTX radio, such as the Zorro, as a USB joystick: channels 1 to 8 are axes and
 // the rest buttons. Its switches go through the robot's own code (radio() in web3d.c).
 const RADIO = /1209.*4f54|zorro|edgetx|opentx|radiomaster/i, MODES = ["Stopped", "SPIN", "DRIFT"];
-const radio = { on: false, ch: [], state: 0, start: false };
+// `keys`: the keyboard drives although it is plugged in, until the radio moves again.
+const radio = { on: false, ch: [], state: 0, start: false, keys: false, last: [] };
 function tune() {
   let pad;
   try { pad = [...navigator.getGamepads()].find(p => p?.connected && RADIO.test(p.id)); } catch { }
   if (!!pad !== radio.on) {
-    radio.on = !!pad; radio.start = true;
+    radio.on = !!pad; radio.start = true; radio.keys = false; radio.last = [];
     if (!pad && !auto && phase === "fight") pause(true);     // the robot would stop too
     if (pad && trick) ask(0);
-    $("rc-on").hidden = !pad; $("tricks").hidden = auto || radio.on;
+    $("rc-on").hidden = !pad; $("tricks").hidden = auto || byRadio();
   }
   if (!pad) { if (radio.state) sim?.radio(0, Array(10).fill(0)); radio.state = 0; $("rc").textContent = $("rc-menu").textContent = ""; $("rc-how").textContent = "Not connected. Plug it in by USB, choose USB Joystick (HID) on its screen, then press SA."; return false; }
   const ch = radio.ch = Array.from({ length: 10 }, (_, i) => i < 8 ? pad.axes[i] ?? NaN : pad.buttons[i - 8]?.pressed ? 1 : -1);
+  if (!radio.last.length) radio.last = [...ch];
+  if (ch.some((v, i) => Math.abs(v - radio.last[i]) > .2)) { radio.last = [...ch]; hand(false); }
   // Some browsers pass on only six axes, which leaves out SB and SC.
   const seen = [...ch], short = Number.isNaN(ch[7]); if (short) seen[7] = 1;
   radio.drive = { x: seen[0], y: seen[1], trim: 0 };
@@ -861,11 +864,19 @@ function tune() {
   if (arm === 2 && was !== 2 && auto && phase === "fight") driver(false);
   if (ch[8] > 0 && !radio.start && !$("settings").open) { if (phase === "menu" || phase === "result") begin(); else tidy(); }
   radio.start = ch[8] > 0;
-  $("rc").textContent = auto ? "" : arm === 0 ? "Flip SE down, then up to arm" : arm === 1 ? "Flip SE up to arm"
+  $("rc").textContent = auto || radio.keys ? "" : arm === 0 ? "Flip SE down, then up to arm" : arm === 1 ? "Flip SE up to arm"
+    : mode === 1 && Math.hypot(seen[0], seen[1]) > .3 ? "SPIN doesn’t steer. Move SC up to DRIFT"
     : mode ? `${MODES[mode]} at ${radio.state & 16 ? 75 : 65}%` : "Stopped. Move SC to spin";
   $("rc-menu").textContent = "Zorro connected. SA starts, SE arms.";
   if ($("settings").open) meters(short);
-  return true;
+  return !radio.keys;
+}
+// Whether the radio drives. Pressing a key takes over from it; moving it takes over again.
+const byRadio = () => radio.on && !radio.keys;
+function hand(keys) {
+  if (!radio.on || radio.keys === keys) return;
+  radio.keys = keys; if (trick) ask(0);
+  $("tricks").hidden = auto || byRadio();
 }
 // Settings shows every channel, to check the radio against the robot.
 function meters(short) {
@@ -922,7 +933,7 @@ function run(dt) {
     debt -= STEP; asked++;
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
-    read(sim.run(STEP, auto ? 0 : radio.on ? (opt.line ? 4 : 3) : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
+    read(sim.run(STEP, auto ? 0 : byRadio() ? (opt.line ? 4 : 3) : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
     if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
@@ -1183,9 +1194,9 @@ $("settings").addEventListener("close", () => { if (phase === "fight") pause(hel
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || $("settings").open) return;
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
-  if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
+  if (playing && /^(arrow|[wasdqecv ]$)/.test(k)) { e.preventDefault(); hand(true); if (auto) driver(false); }
   if (k === "t" && playing && !dojo) driver(!auto);
-  if ((k === "c" || k === "v" || k === " ") && phase === "fight" && !radio.on && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : k === "v" ? 2 : 3); }
+  if ((k === "c" || k === "v" || k === " ") && phase === "fight" && !e.repeat) { ask(k === "c" ? 1 : k === "v" ? 2 : 3); }
   if (k === "x" && !e.repeat) quit();
   if (k === "r" && !e.repeat) tidy();
   if (dojo && playing && /^[1-5]$/.test(k)) pick(Object.keys(DRILLS)[k - 1]);
@@ -1201,7 +1212,7 @@ let from = null; const thumb = $("thumb");
 cv.addEventListener("pointerdown", e => {
   if (phase !== "fight" && phase !== "count") return;
   try { cv.setPointerCapture(e.pointerId); } catch { }
-  from = [e.clientX, e.clientY]; drag = { x: 0, y: 0 }; if (auto) driver(false);
+  from = [e.clientX, e.clientY]; drag = { x: 0, y: 0 }; hand(true); if (auto) driver(false);
   thumb.hidden = false; thumb.style.left = from[0] + "px"; thumb.style.top = from[1] + "px"; thumb.firstElementChild.style.transform = "";
 });
 cv.addEventListener("pointermove", e => {
