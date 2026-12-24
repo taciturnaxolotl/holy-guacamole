@@ -30,8 +30,11 @@ before it learns again, as past matches are not kept.
 practice noise. When its shading stays above zero, check with matches it has never seen:
 
 ```sh
-python3 sim3d/learn/train.py test runs/night1 --fights 40
+python3 sim3d/learn/train.py --flat 4000 test runs/night1 --fights 150 --exact --vary --first 10000
 ```
+
+`--exact` matters: training uses faster, coarser physics, and a lead there may not hold.
+None has held so far (see "Would a small neural network drive better?" in docs/driving.md).
 
 Guac spins clockwise, as the real one does; `--spin 1`, before `train` or `test`, turns it
 the other way. A network from one way drives the other with `test --mirror`, which swaps
