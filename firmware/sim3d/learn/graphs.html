@@ -56,7 +56,7 @@ function card(title, note, wide) { const s = html(grid, "section", null, wide ? 
 const points = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + +Math.abs(100 * v).toFixed(Math.abs(v) < .02 ? 1 : 0);
 const phi = z => { const t = 1 / (1 + .3275911 * Math.abs(z) / Math.SQRT2), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2); return (1 + Math.sign(z) * e) / 2; };
 function headline(r, color, tall) {
-  const s = html(tall, "section"), last = r.rows[r.rows.length - 1], q = r.study || {}, n = q.pairs || 0, top = html(s, "h2"); html(top, "i").style.background = color; top.append(r.name || "This run");
+  const s = html(tall, "section"), last = r.rows[r.rows.length - 1], q = r.final || r.study || {}, n = q.pairs || 0, top = html(s, "h2"); html(top, "i").style.background = color; top.append(r.name || "This run");
   const logged = !n && last && Number.isFinite(last.lead);         // the plain page has only log.csv
   const lead = n ? (q.gained - q.lost) / n : logged ? last.lead : 0, se = n ? Math.sqrt(((q.gained + q.lost) / n - lead * lead) / n) : logged ? last.range / 1.96 : 0, ok = n >= 20 || logged, sure = se > 0 ? phi(lead / se) : .5;
   const big = html(s, "div", null, "big"); html(big, "b", ok ? points(lead) : "\u2013"); html(big, "span", ok ? "points ahead of the rules" : "too few matches yet to compare");
@@ -65,6 +65,7 @@ function headline(r, color, tall) {
     const f = html(s, "div", null, "facts"), fact = (v, t) => { const d = html(f, "div"); html(d, "b", v); html(d, "span", t); };
     fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); if (n) { fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses"); }
   }
+  if (ok) html(s, "p", r.final ? `Final test: ${n.toLocaleString("en-US")} new matches, ${r.final.how}.` : n ? `Last ${n} matches during training, not a final test.` : "From matches during training, not a final test.");
   html(s, "p", last ? `${last.hours.toFixed(1)} h of training, ${ms(last.moments)} moments played, ${ms(last.updates)} learning steps` : "Playing its first matches.");
 }
 function byFoe(runs, colors) {
@@ -173,9 +174,9 @@ function show(news) {
     while (old.children.length > made.length) old.lastChild.remove();
   }
 }
-function draw({rows, tests, live, study, name, tune, others = []}, tops, t) {
+function draw({rows, tests, live, study, name, final, tune, others = []}, tops, t) {
 // Older runs to compare with come first, and each run keeps its color.
-const runs = [...others, {name, rows, tests, study}], many = runs.length > 1, colors = ["var(--s1)", "var(--s2)", "var(--s3)"];
+const runs = [...others, {name, rows, tests, study, final}], many = runs.length > 1, colors = ["var(--s1)", "var(--s2)", "var(--s3)"];
 const of = r => many ? `: ${r.name}` : "";
 const lines = (pick, s) => many ? [runs.flatMap((r, i) => pick(r).map(d => ({moments: d.moments, ["v" + i]: d[s.k], ["e" + i]: d[s.e]}))).sort((a, b) => a.moments - b.moments),
   runs.map((r, i) => ({k: "v" + i, e: s.e && "e" + i, n: r.name, c: colors[i]}))] : [pick(runs[0]), [{c: colors[0], ...s}]];

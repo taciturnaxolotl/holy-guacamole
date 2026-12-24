@@ -244,10 +244,15 @@ def main():
     tuning = args.tune and Tuning(Path(args.tune), args.tune_foes.split(","))
     beside = [Study(Path(b), names) for b in args.beside]
 
+    def run(at):
+        """Its graphs, and the result of `train.py test --final` once there is one."""
+        final = at / "final.json"
+        return train.numbers(at) | {"name": at.name, "final": json.loads(final.read_text()) if final.exists() else None}
+
     def data():
-        others = [train.numbers(b.folder) | {"name": b.folder.name} for b in beside]
+        others = [run(b.folder) for b in beside]
         page = max((train.HERE / n).stat().st_mtime for n in ("graphs.html", "matches.html"))
-        return train.numbers(folder) | {"live": running(folder), "name": folder.name, "others": others, "page": page,
+        return run(folder) | {"live": running(folder), "others": others, "page": page,
                                        "tune": tuning.sum() if tuning else None}
 
     def keep_up():

@@ -505,6 +505,10 @@ def test(args):
     se = np.sqrt(up + down) / len(good)
     print(f"won {up} the rules lost, lost {down} the rules won: "
           f"{(up - down) / len(good):+.1%}, give or take {1.96 * se:.1%} (95%)")
+    if args.final:
+        how = [args.exact and "exact physics" or "fast physics", args.vary and "varied grip and strength", args.mirror and "mirrored"]
+        (Path(path).parent / "final.json").write_text(json.dumps(
+            {"pairs": len(good), "gained": int(up), "lost": int(down), "how": ", ".join(h for h in how if h)}))
     usual = not (args.foe or args.exact or args.mirror or args.vary) and args.mu == args.strength == 1.0
     if usual and (name := re.fullmatch(r"actor-(\d+)k.pkl", Path(path).name)):
         book = Path(path).parent / "tests.csv"
@@ -603,6 +607,7 @@ def main():
     t.add_argument("--first", type=int, default=0)
     t.add_argument("--foe", help="only these, with commas between")
     t.add_argument("--exact", action="store_true", help="the slow physics results are quoted from")
+    t.add_argument("--final", action="store_true", help="put this result on the run's card in dashboard.py")
     t.add_argument("--vary", action="store_true", help="grip 0.8 to 1.2 and part strength 0.7 to 1.4, as in training")
     t.add_argument("--mirror", action="store_true", help="for a network that learned with the other --spin")
     t.add_argument("--mu", type=float, default=1.0)

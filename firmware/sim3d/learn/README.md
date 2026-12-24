@@ -98,6 +98,7 @@ It uses CPU cores. The one Mac GPU port of MuJoCo we read about,
 
 `--tune runs/tune1` also shows a search by `tune.py` at the top: how far along it is, and
 the wins for each opponent in its final check. It only reads that folder.
+After `train.py test --final`, a run's card shows that test instead of its training matches.
 
 Then open http://localhost:8008: the run's graphs, and below them a button that plays
 one live match against each opponent, driven by the newest saved network. Click a
