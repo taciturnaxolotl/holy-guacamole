@@ -55,6 +55,8 @@ Over USB, `CAL` lists the points and shows `unsaved=0` once they are in flash.
 
 ## Pointing the light forward
 
+![Where the light shows before and after, and the trim curve](driver-controls.png)
+
 The light shows where stick up drives. Trim it to the far side of the arena, spin, and
 nudge the stick up: the robot should go towards the light. A third of a turn or more
 off means that the LED angle, the motors or a stick channel is wrong, so don't trim it away.
