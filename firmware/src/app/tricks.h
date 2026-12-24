@@ -26,7 +26,7 @@ typedef enum {
     TRICKS_IDLE = 0,    /* driving as usual */
     COIN_SLOW,          /* braking, or spinning up, to the speed it works from */
     COIN_ROCK,          /* throwing itself over */
-    COIN_STAND,         /* up on the rim, until it lies down again */
+    COIN_STAND,         /* up on the rim, until it lies down, and then from the start */
     CAR_SLOW,           /* braking out of the spin */
     CAR_STOP,           /* waiting for the wheels to stop, and for the stick */
     CAR_REVERSE,        /* telling one ESC to turn the other way, and the other not to */
@@ -47,7 +47,7 @@ typedef struct {
     int   reversed;         /* 0 none, 1 motor A, 2 motor B; stays through a disarm */
     int   tries;            /* at turning the motor back */
     int   frames;           /* commands sent in a row */
-    float still_s;          /* s that the wheels have been stopped */
+    float still_s;          /* s that the wheels have been stopped, or that it has lain flat */
     float wrong_s;          /* s that it has been turning when it should not, or not
                                turning when it should */
     float idle_s;           /* s since the ESCs were last told their usual direction */
