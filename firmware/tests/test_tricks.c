@@ -22,6 +22,7 @@ typedef struct {
     int   way[2], told[2];
     bool  deaf;            /* the ESCs ignore commands */
     bool  mute;            /* and send no telemetry */
+    float edge;            /* rad/s about the axle: up on its rim, spinning like a coin */
     bool  held;            /* something is in the way: the wheels cannot turn */
     int   told_turning;    /* commands sent to a turning motor */
 } rig_t;
@@ -38,7 +39,7 @@ static rig_t rig(bool on) {
 }
 
 static void step(rig_t *r) {
-    trick_sense_t s = { .gyro_z = r->est.omega,
+    trick_sense_t s = { .gyro_z = r->est.omega, .gyro_x = r->edge,
                         .rpm_a = r->mute ? -1.0f : r->wheel[0] * RAD_S_TO_RPM,
                         .rpm_b = r->mute ? -1.0f : r->wheel[1] * RAD_S_TO_RPM };
     r->out = tricks_tick(&r->t, &r->cfg, &r->cmd, &r->est, &r->state, &s, DT);
@@ -67,6 +68,28 @@ static bool reach(rig_t *r, trick_phase_t phase, float s) {
         if (r->t.phase == phase) return true;
     }
     return false;
+}
+
+/* Landing on its back while it is not spinning: gravity says so, whatever the chip's offset. */
+static void test_knows_which_way_up_in_the_car(void) {
+    rig_t r = rig(true);
+    trick_sense_t s = { .accel_z = 3.0f };
+    for (int i = 0; i < (int)(1.0f / DT); i++) tricks_side_step(&r.t, &r.cfg, &r.state, false, &s, DT);
+    ASSERT_NEAR(r.t.rest_z, 3.0f, 0.01f);
+    r.t.phase = CAR_DRIVE;
+    s.accel_z = 3.0f - 9.81f;       /* on its edge */
+    for (int i = 0; i < (int)(0.5f / DT); i++) tricks_side_step(&r.t, &r.cfg, &r.state, true, &s, DT);
+    ASSERT_TRUE(!r.state.upside_down);
+    s.accel_z = 3.0f - 19.62f;
+    for (int i = 0; i < (int)(0.2f / DT); i++) tricks_side_step(&r.t, &r.cfg, &r.state, true, &s, DT);
+    ASSERT_TRUE(r.state.upside_down);
+    s.accel_z = 3.0f;
+    r.t.phase = TRICKS_IDLE;        /* spinning is app_state_step()'s to judge */
+    for (int i = 0; i < (int)(0.2f / DT); i++) tricks_side_step(&r.t, &r.cfg, &r.state, true, &s, DT);
+    ASSERT_TRUE(r.state.upside_down);
+    r.t.phase = CAR_STOP;
+    for (int i = 0; i < (int)(0.2f / DT); i++) tricks_side_step(&r.t, &r.cfg, &r.state, true, &s, DT);
+    ASSERT_TRUE(!r.state.upside_down);
 }
 
 static void test_off_by_default(void) {
@@ -189,20 +212,45 @@ static void test_car_shoves_when_blocked(void) {
     ASSERT_TRUE(r.out.motors.throttle_a < 0.7f);
 }
 
-/* Up on its rim it has to lie down before it can drive. */
-static void test_no_car_on_its_rim(void) {
+/* Up on its rim it has to lie down before it can drive. The wheels push against its spin,
+ * and it never spins up in between. */
+static void test_car_from_its_rim(void) {
+    for (int k = 0; k < 4; k++) {
+        rig_t r = rig(true);
+        r.cfg.spin_dir = k & 1 ? SPIN_CCW : SPIN_CW;
+        run(&r, 0.5f);
+        r.t.phase = COIN_STAND;
+        r.t.on_rim_s = 6.0f;
+        r.est.omega = 0.0f;
+        r.wheel[0] = r.wheel[1] = 0.0f;
+        r.held = true;
+        r.edge = k & 2 ? 90.0f : -90.0f;
+        r.cmd.trick = TRICK_CAR;
+        ASSERT_TRUE(reach(&r, CAR_FALL, 0.1f));
+        run(&r, 0.1f);
+        bool a = r.out.motors.throttle_a > 0.9f, b = r.out.motors.throttle_b > 0.9f;
+        /* Clockwise and turning backwards about the axle, motor A slows it. */
+        ASSERT_TRUE(a != b && a == ((r.edge < 0.0f) == (r.cfg.spin_dir < 0.0f)));
+        ASSERT_TRUE(!reach(&r, CAR_SLOW, 8.0f));
+        ASSERT_TRUE(tricks_busy(&r.t));
+        ASSERT_TRUE(r.out.motors.throttle_a < 0.01f && r.out.motors.throttle_b < 0.01f);
+        r.edge = 0.0f;
+        ASSERT_TRUE(reach(&r, CAR_SLOW, 0.2f));
+        r.cmd.trick = TRICK_NONE;
+        step(&r);
+        ASSERT_TRUE(r.t.phase == TRICKS_IDLE);
+    }
+}
+
+/* Lying flat it goes straight on to braking, without spinning up first. */
+static void test_car_from_the_coin_lying_flat(void) {
     rig_t r = rig(true);
     run(&r, 0.5f);
-    r.t.phase = COIN_STAND;
-    r.t.on_rim_s = 6.0f;
-    r.est.omega = 0.0f;
-    r.wheel[0] = r.wheel[1] = 0.0f;
-    r.held = true;
+    r.cmd.trick = TRICK_COIN;
+    ASSERT_TRUE(reach(&r, COIN_ROCK, 5.0f));
     r.cmd.trick = TRICK_CAR;
-    ASSERT_TRUE(!reach(&r, CAR_SLOW, 1.0f));
-    ASSERT_TRUE(tricks_busy(&r.t));
-    r.held = false;
-    ASSERT_TRUE(reach(&r, CAR_SLOW, 3.0f));
+    ASSERT_TRUE(reach(&r, CAR_SLOW, 0.3f));
+    ASSERT_TRUE(fabsf(r.est.omega) * RAD_S_TO_RPM < 1500.0f);
 }
 
 /* Disarmed halfway: the motor goes back before the robot can spin up again. */
@@ -321,7 +369,9 @@ int main(void) {
     RUN_TEST(test_car_picks_the_nearer_end);
     RUN_TEST(test_car_backs_up);
     RUN_TEST(test_car_shoves_when_blocked);
-    RUN_TEST(test_no_car_on_its_rim);
+    RUN_TEST(test_knows_which_way_up_in_the_car);
+    RUN_TEST(test_car_from_its_rim);
+    RUN_TEST(test_car_from_the_coin_lying_flat);
     RUN_TEST(test_disarm_mid_drive_restores);
     RUN_TEST(test_esc_that_will_not_reverse);
     RUN_TEST(test_motor_that_will_not_go_back);

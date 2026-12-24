@@ -55,6 +55,7 @@ typedef struct {
     mjData *d;
     app_config_t cfg;
     app_state_t state;
+    float accel_z;         /* IMU A's, averaged over the last tick */
     tricks_t tricks;
     trick_t trick;         /* what the tricks switch asks for */
     float way[2];          /* which way each ESC turns its motor: +1 as usual, -1 reversed */

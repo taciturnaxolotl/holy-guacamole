@@ -354,9 +354,12 @@ static void core1_control_loop(void) {
         if (tricks_busy(&tricks)) app_state.jammed_s = 0.0f;
         trick_sense_t sense = {
             .gyro_z = imu_gyro_z(raw),
+            .gyro_x = gyro_x, .gyro_y = gyro_y,
+            .accel_z = imu_accel_z(raw),
             .rpm_a = now - esc1.last_tele_ms < 20 ? (float)esc1.telemetry.rpm : -1.0f,
             .rpm_b = now - esc2.last_tele_ms < 20 ? (float)esc2.telemetry.rpm : -1.0f,
         };
+        tricks_side_step(&tricks, &app_cfg, &app_state, armed_now, &sense, c1_dt);
         trick_out_t drive = tricks_tick(&tricks, &app_cfg, &cmd, &now_est, &app_state, &sense, c1_dt);
         app_motors_t m = drive.motors;
 

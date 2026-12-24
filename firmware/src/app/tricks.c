@@ -23,6 +23,13 @@
 #define COIN_FELL_S    0.15f    /* lying down again, once it has lasted this long */
 #define COIN_FLAT_RPM  1500.0f  /* turning about its own axis this fast, it lies flat */
 
+/* Coming down off the rim to drive. */
+#define FALL_EDGE_RADS 15.0f    /* turning about an axis in its own plane: not lying flat, */
+#define FALL_EDGE_PART 0.2f     /* unless that is only a little of a fast spin */
+#define FALL_FLAT_S    0.15f
+#define FALL_SLOW_S    0.4f     /* the wheels are up to speed by then, and push no more */
+#define FALL_PUSH_S    4.0f     /* then leave it to friction, and the motors to cool */
+
 /* The car. Throttles are fractions of full. */
 #define CAR_SPEED      2.5f     /* m/s at full stick */
 #define CAR_ACCEL      6.0f     /* m/s^2 */
@@ -52,6 +59,13 @@
 #define CAR_CHECK_S    0.6f
 #define CAR_CHECK_RADS 25.0f
 #define CAR_CHECK_HELD_RPM 700.0f  /* a wheel this slow by then is being held, not reversed */
+
+/* Gravity: lying on its back accel_z reads 2 g less than the right way up. */
+#define GRAVITY_MS2    9.81f
+#define SIDE_STILL_RADS 0.25f
+#define SIDE_CALM_RADS 25.0f    /* turning faster than this, gravity is hard to tell */
+#define SIDE_SMOOTH_S  0.02f
+#define SIDE_CONFIRM_S 0.04f
 
 /* A stopped motor reads about 130 rpm, the slowest its telemetry can say. */
 #define STOPPED_RPM  140.0f
@@ -132,6 +146,25 @@ static app_motors_t coin_stand(const app_config_t *cfg, const heading_estimate_t
     c.rock_damp = 0.005f;
     c.slip_margin = 0.18f;
     return app_control_tick(&c, &go, est, state, dt);
+}
+
+static bool lies_flat(const trick_sense_t *s) {
+    float edge = hypotf(s->gyro_x, s->gyro_y);
+    return edge < FALL_EDGE_RADS || edge < FALL_EDGE_PART * fabsf(s->gyro_z);
+}
+
+/* Off the rim. Up there the wheels are clear of the floor and turn about the same upright
+ * axle as the robot. Speeding one up and braking the other twists the robot the other way:
+ * first against its spin, then to rock it off its edge. The second half is what worked best
+ * of several in the simulator. */
+static app_motors_t car_fall(const tricks_t *t, const app_config_t *cfg, const trick_sense_t *s) {
+    if (t->phase_s > FALL_PUSH_S || lies_flat(s)) return (app_motors_t){ BRAKE, BRAKE };
+    bool about_axle = fabsf(s->gyro_x) > fabsf(s->gyro_y);
+    bool a = t->phase_s < FALL_SLOW_S && about_axle ? s->gyro_x < 0.0f
+                                                    : s->gyro_y * s->gyro_z < 0.0f;
+    /* Spinning the other way, each motor turns the other way too. */
+    if (cfg->spin_dir > 0.0f) a = !a;
+    return (app_motors_t){ a ? 1.0f : BRAKE, a ? BRAKE : 1.0f };
 }
 
 /* Which way the robot's +y points, in the frame of the heading. */
@@ -235,6 +268,30 @@ static trick_out_t at_rest(tricks_t *t, const heading_estimate_t *est,
     return out;
 }
 
+void tricks_side_step(tricks_t *t, const app_config_t *cfg, app_state_t *state, bool armed,
+                      const trick_sense_t *sense, float dt) {
+    if (!cfg->tricks) return;
+    if (dt <= 0.0f || dt > 0.1f) dt = CONTROL_DT;
+    float turning = hypotf(hypotf(sense->gyro_x, sense->gyro_y), sense->gyro_z);
+    if (t->learned_s < SIDE_LEARN_S) {
+        if (armed || turning > SIDE_STILL_RADS) t->learned_s = t->rest_z = 0.0f;
+        else {
+            t->learned_s += dt;
+            t->rest_z += (sense->accel_z - t->rest_z) * dt / t->learned_s;
+        }
+        return;
+    }
+    t->lift += (sense->accel_z - t->rest_z - t->lift) * dt / (SIDE_SMOOTH_S + dt);
+    bool car = t->phase >= CAR_FALL && t->phase <= CAR_PARK;
+    /* Halfway between the two it is on its edge. */
+    bool on_its_back = t->lift < -1.5f * GRAVITY_MS2, upright = t->lift > -0.5f * GRAVITY_MS2;
+    bool other = car && turning < SIDE_CALM_RADS && (state->upside_down ? upright : on_its_back);
+    t->other_way_s = other ? t->other_way_s + dt : 0.0f;
+    if (t->other_way_s < SIDE_CONFIRM_S) return;
+    state->upside_down = !state->upside_down;
+    t->other_way_s = 0.0f;
+}
+
 bool tricks_busy(const tricks_t *t) {
     return (t->phase != TRICKS_IDLE && t->phase != TRICKS_DONE) || t->on_rim_s > 0.0f;
 }
@@ -254,7 +311,7 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     if (cmd->trick == TRICK_NONE) t->seen_off = true;
     trick_t want = t->seen_off ? cmd->trick : TRICK_NONE;
     float rpm = fabsf(est->omega) * RAD_S_TO_RPM, aim;
-    if (t->phase == COIN_ROCK) t->on_rim_s = COIN_LIE_S;
+    if (t->phase == COIN_ROCK || t->phase == CAR_FALL) t->on_rim_s = COIN_LIE_S;
     else if (rpm > COIN_FLAT_RPM) t->on_rim_s = 0.0f;
     else if (t->phase != COIN_STAND) t->on_rim_s -= dt;
 
@@ -262,10 +319,10 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     case TRICKS_IDLE:
         /* Armed again before the last disarm could turn a motor back. */
         if (t->reversed) enter(t, CAR_PARK);
-        /* It cannot drive on its edge: let it spin up and lie down first. */
-        else if (want != TRICK_NONE && !(want == TRICK_CAR && t->on_rim_s > 0.0f)) {
+        else if (want != TRICK_NONE) {
             t->trick = want;
-            enter(t, want == TRICK_COIN ? COIN_SLOW : CAR_SLOW);
+            /* It cannot drive on its edge: get it down first. */
+            enter(t, want == TRICK_COIN ? COIN_SLOW : t->on_rim_s > 0.0f ? CAR_FALL : CAR_SLOW);
         }
         break;
     case COIN_SLOW:
@@ -287,6 +344,11 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
             t->still_s = rpm > COIN_FELL_RPM ? t->still_s + dt : 0.0f;
             if (t->still_s >= COIN_FELL_S) enter(t, COIN_SLOW);
         }
+        break;
+    case CAR_FALL:
+        t->still_s = lies_flat(sense) ? t->still_s + dt : 0.0f;
+        if (want != TRICK_CAR) enter(t, TRICKS_IDLE);
+        else if (t->still_s >= FALL_FLAT_S) enter(t, CAR_SLOW);
         break;
     case CAR_SLOW:
         if (want != TRICK_CAR) enter(t, TRICKS_IDLE);
@@ -361,6 +423,9 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
             enter(t, CAR_PARK);
             out.motors = (app_motors_t){ 0 };
         }
+        return out;
+    case CAR_FALL:
+        out.motors = car_fall(t, cfg, sense);
         return out;
     case CAR_SLOW:
         out.motors = (app_motors_t){ BRAKE, BRAKE };
