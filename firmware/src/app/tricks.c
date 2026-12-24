@@ -72,11 +72,14 @@ static float usual_turn(const app_config_t *cfg, const app_state_t *state) {
     return state->upside_down ? -cfg->spin_dir : cfg->spin_dir;
 }
 
-/* Where the stick points, in the frame of the heading. False if it is let go. */
+/* Where the stick points, in the frame of the heading. False if it is let go.
+ * On its back the heading counts the other way round from the same light, which the
+ * driver keeps on the far side: that mirrors left and right. app_control_tick() mirrors
+ * far and near instead, because there the wheels push the other way as well. */
 static bool stick_aim(const app_command_t *cmd, const app_state_t *state, float *aim) {
-    float y = state->upside_down ? -cmd->stick_y : cmd->stick_y;
-    if (hypotf(cmd->stick_x, y) < 0.15f) return false;
-    *aim = atan2f(y, cmd->stick_x);
+    float x = state->upside_down ? -cmd->stick_x : cmd->stick_x;
+    if (hypotf(x, cmd->stick_y) < 0.15f) return false;
+    *aim = atan2f(cmd->stick_y, x);
     return true;
 }
 
@@ -138,6 +141,8 @@ static int which_to_reverse(tricks_t *t, const app_config_t *cfg, const app_comm
 static app_motors_t car_drive(tricks_t *t, const app_config_t *cfg, const app_command_t *cmd,
                               const heading_estimate_t *est, const app_state_t *state,
                               float gyro_z, float dt) {
+    /* Turned over since, the same motors take it the other way. */
+    t->ahead = t->reversed == 1 ? usual_turn(cfg, state) : -usual_turn(cfg, state);
     float want = 0.0f, r = hypotf(cmd->stick_x, cmd->stick_y);
     if (t->phase == CAR_DRIVE && stick_aim(cmd, state, &t->aim)) want = CAR_SPEED * (r > 1.0f ? 1.0f : r);
     float off = wrap_pi(t->aim - front(t, est, state));

@@ -787,6 +787,15 @@ float world3d_trim(const world3d_t *w) {
     return fabsf(w->led_error) > 0.12f ? clampf(1.5f * w->led_error, -1.0f, 1.0f) : 0.0f;
 }
 
+void world3d_line_up(world3d_t *w) {
+    double up = w->d->xmat[9 * w->melty_body + 8];
+    if (fabs(world3d_rpm(w)) > SLOW_RPM || fabs(up) < 0.9) return;
+    w->state.upside_down = up < 0.0;
+    w->state.heading_trim -= up > 0.0 ? w->led_error : -w->led_error;
+    w->shown_prev = wrap_0_2pi(w->est.heading - w->state.heading_trim);
+    w->led_error = 0.0f;
+}
+
 void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     mjModel *m = w->m;
     mjData *d = w->d;

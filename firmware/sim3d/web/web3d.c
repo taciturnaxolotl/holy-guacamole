@@ -239,6 +239,7 @@ const float *EXPORT(run)(int ticks, int manual, float x, float y, float trim, in
     /* Nobody can tell which way it thinks it faces while it stands on its rim or stops. */
     bool blind = p >= COIN_ROCK && p <= CAR_CHECK && p != CAR_SLOW && p != CAR_DRIVE;
     m.w.trick = manual ? (trick_t)trick : TRICK_NONE;
+    if (manual == 2 && (p == CAR_STOP || p == CAR_DRIVE)) world3d_line_up(&m.w);
     for (int i = 0; i < ticks; i++) {
         pilot_out_t hand = { .stick_x = x, .stick_y = y,
                              .trim = manual == 1 ? trim : blind ? 0.0f : m.pilot.out.trim, .attack = true };

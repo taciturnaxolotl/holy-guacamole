@@ -131,8 +131,8 @@ static void test_car_picks_the_nearer_end(void) {
          * from above, so on its back the other way in its own frame. */
         float turn = r.state.upside_down ? -r.cfg.spin_dir : r.cfg.spin_dir;
         float forwards = r.t.reversed == 1 ? turn : -turn;     /* along y */
-        float stick = r.state.upside_down ? -r.cmd.stick_y : r.cmd.stick_y;
-        ASSERT_TRUE(forwards * cosf(r.est.heading) * stick > 0.0f);
+        /* The light, on +y, is on the far side at heading 0, whichever way up it is. */
+        ASSERT_TRUE(forwards * cosf(r.est.heading) * r.cmd.stick_y > 0.0f);
     }
 }
 

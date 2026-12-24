@@ -164,6 +164,9 @@ void world3d_drive_foe(world3d_t *w, double speed, double turn);
 void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim);
 /* The trim a driver gives to keep the LED ahead. */
 float world3d_trim(const world3d_t *w);
+/* Puts right at once what it believes about its heading and which way up it is, if it
+ * lies flat and hardly turns. For a page whose driver has no trim stick to hand. */
+void world3d_line_up(world3d_t *w);
 
 double world3d_rpm(const world3d_t *w);       /* seen from above; + is the way its motors turn it */
 double world3d_up(const world3d_t *w);        /* 1 upright, -1 on its back */

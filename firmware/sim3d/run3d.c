@@ -262,6 +262,31 @@ static double hopping(bool inverted) {
     return (double)off / n;
 }
 
+/* The most that car mode goes off the stick, in degrees, over four directions. */
+static double car_astray(bool inverted) {
+    double worst = 0.0;
+    for (int k = 0; k < 4; k++) {
+        double way = 0.2 + k * M_PI / 2.0, from[2];
+        world3d_reset(&w);
+        world3d_open_floor(&w);
+        world3d_place(&w, 0.0, 0.0, 1500.0, 0.0, inverted);
+        w.state.upside_down = inverted;
+        w.cfg.tricks = true;
+        for (int i = 0; i < 1000; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
+        w.trick = TRICK_CAR;
+        for (int i = 0; i < 12000 && w.tricks.phase != CAR_STOP; i++) world3d_tick(&w, 0.0f, 0.0f, 0.0f);
+        for (int i = 0; i < 1500; i++) world3d_tick(&w, 0.0f, 0.0f, world3d_trim(&w));
+        for (int i = 0; i < 1100; i++) {
+            if (i == 700) for (int j = 0; j < 2; j++) from[j] = w.d->qpos[w.melty_q + j];
+            world3d_tick(&w, (float)cos(way), (float)sin(way), world3d_trim(&w));
+        }
+        double went = atan2(w.d->qpos[w.melty_q + 1] - from[1], w.d->qpos[w.melty_q] - from[0]);
+        worst = fmax(worst, fabs(remainder(went - way, 2.0 * M_PI)) * 180.0 / M_PI);
+    }
+    w.cfg.tricks = false;
+    return worst;
+}
+
 static int check(void) {
     world3d_reset(&w);
     world3d_open_floor(&w);
@@ -308,6 +333,9 @@ static int check(void) {
            down.rpm);
     double apart = remainder(up.dir - down.dir, 360.0);
     expect("goes the same way upside down as upright, within 15 deg", fabs(apart) < 15.0, apart);
+
+    double astray = fmax(car_astray(false), car_astray(true));
+    expect("car mode goes where the stick points, either way up, within 25 deg", astray < 25.0, astray);
 
     world3d_reset(&w);
     world3d_open_floor(&w);
