@@ -54,6 +54,9 @@ typedef struct {
     float ahead;            /* which way is forwards in the robot's frame, +1 or -1 on y */
     float aim;              /* rad, the way to go, in the frame of the heading */
     float speed;            /* m/s asked of the wheels now */
+    float blocked_s;        /* s that a wheel has turned much slower than that */
+    float shove_s, shoved_s, rest_s;    /* s left of shoving, spent on it, left of resting */
+    float on_rim_s;         /* s for which it may still be up on its rim */
 } tricks_t;
 
 /* What the tricks need to know on top of the heading estimate. */
@@ -66,6 +69,9 @@ typedef struct {
     app_motors_t motors;
     uint8_t esc_a, esc_b;   /* a DShot command to send in place of a throttle; 0 = none */
 } trick_out_t;
+
+/* Mid-trick it turns slowly on purpose: don't take it for jammed. */
+bool tricks_busy(const tricks_t *t);
 
 /* Once per control tick, in place of app_control_tick(), which it calls. With the
  * tricks off that is all it does. */

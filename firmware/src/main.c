@@ -350,6 +350,8 @@ static void core1_control_loop(void) {
         imu_gyro_xy(raw, &gyro_x, &gyro_y);
         app_wobble_step(&app_state, &app_cfg, &now_est, gyro_x, gyro_y, c1_dt);
         app_hold_step(&app_state, &app_cfg, &cmd, &now_est, c1_dt);
+        app_jam_step(&app_state, &app_cfg, &cmd, &now_est, c1_dt);
+        if (tricks_busy(&tricks)) app_state.jammed_s = 0.0f;
         trick_sense_t sense = {
             .gyro_z = imu_gyro_z(raw),
             .rpm_a = now - esc1.last_tele_ms < 20 ? (float)esc1.telemetry.rpm : -1.0f,

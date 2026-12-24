@@ -22,6 +22,7 @@ typedef struct {
     int   way[2], told[2];
     bool  deaf;            /* the ESCs ignore commands */
     bool  mute;            /* and send no telemetry */
+    bool  held;            /* something is in the way: the wheels cannot turn */
     int   told_turning;    /* commands sent to a turning motor */
 } rig_t;
 
@@ -48,6 +49,7 @@ static void step(rig_t *r) {
         if (!say[i] || r->wheel[i] > 14.7f) r->told[i] = 0;
         else if (++r->told[i] >= 6 && !r->deaf) r->way[i] = say[i] == ESC_CMD_REVERSED ? -1 : 1;
         r->wheel[i] += (push[i] * 1400.0f - r->wheel[i]) * DT / 0.05f;
+        if (r->held) r->wheel[i] = 0.0f;
     }
     float turn = 0.5f * (r->way[0] * r->wheel[0] + r->way[1] * r->wheel[1]) / 2.74f;
     r->est.omega = r->cfg.spin_dir * turn;
@@ -163,6 +165,46 @@ static void test_car_backs_up(void) {
     ASSERT_TRUE(r.told_turning == 0);
 }
 
+/* Against something it shoves with everything, but rests the motors now and then. */
+static void test_car_shoves_when_blocked(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.cmd.trick = TRICK_CAR;
+    r.cmd.stick_y = 1.0f;
+    ASSERT_TRUE(reach(&r, CAR_DRIVE, 4.0f));
+    run(&r, 1.0f);
+    ASSERT_TRUE(r.out.motors.throttle_a < 0.7f);      /* rolling freely */
+    r.held = true;
+    int shoves = 0, rests = 0;
+    for (int i = 0; i < (int)(5.0f / DT); i++) {
+        step(&r);
+        if (i < (int)(0.2f / DT)) continue;
+        if (r.out.motors.throttle_a > 0.7f && r.out.motors.throttle_b > 0.7f) shoves++;
+        else rests++;
+    }
+    ASSERT_TRUE(shoves > 3 * rests && rests > (int)(0.8f / DT));
+    ASSERT_TRUE(r.t.phase == CAR_DRIVE);
+    r.held = false;
+    run(&r, 1.0f);
+    ASSERT_TRUE(r.out.motors.throttle_a < 0.7f);
+}
+
+/* Up on its rim it has to lie down before it can drive. */
+static void test_no_car_on_its_rim(void) {
+    rig_t r = rig(true);
+    run(&r, 0.5f);
+    r.t.phase = COIN_STAND;
+    r.t.on_rim_s = 6.0f;
+    r.est.omega = 0.0f;
+    r.wheel[0] = r.wheel[1] = 0.0f;
+    r.held = true;
+    r.cmd.trick = TRICK_CAR;
+    ASSERT_TRUE(!reach(&r, CAR_SLOW, 1.0f));
+    ASSERT_TRUE(tricks_busy(&r.t));
+    r.held = false;
+    ASSERT_TRUE(reach(&r, CAR_SLOW, 3.0f));
+}
+
 /* Disarmed halfway: the motor goes back before the robot can spin up again. */
 static void test_disarm_mid_drive_restores(void) {
     rig_t r = rig(true);
@@ -250,6 +292,8 @@ int main(void) {
     RUN_TEST(test_car_there_and_back);
     RUN_TEST(test_car_picks_the_nearer_end);
     RUN_TEST(test_car_backs_up);
+    RUN_TEST(test_car_shoves_when_blocked);
+    RUN_TEST(test_no_car_on_its_rim);
     RUN_TEST(test_disarm_mid_drive_restores);
     RUN_TEST(test_esc_that_will_not_reverse);
     RUN_TEST(test_motor_that_will_not_go_back);

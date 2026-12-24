@@ -20,6 +20,10 @@ motors round and back up in a straight line. That takes about 0.6 s, plus the ti
 up speed again. In the simulator it went where the stick pointed, within 4 degrees, on all
 96 legs of 24 back-and-forth runs: upright, upside down, with low grip and with soft tread.
 
+When something blocks its wheels it shoves with 75% throttle, two seconds at a time. That
+got it out of 68 of 120 pins against a wall or in a corner, up from 38: see "Pinned" in
+[driving.md](driving.md). After a coin spin it waits until it lies flat before it stops.
+
 The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 
 ## Trying them in the simulator
@@ -27,6 +31,11 @@ The code is `firmware/src/app/tricks.c`, and the simulator runs the same file.
 On the match page, press <kbd>C</kbd> or **Coin spin**, and <kbd>V</kbd> or **Car mode**.
 Pressing again ends it. Turn on **Practice** in Settings for an opponent that stands still.
 Hold the stick during the coin spin to choose which way it slides: it goes about a metre.
+
+The driver keeps the heading light on the far side, whichever way up the robot is, and car
+mode then goes where the stick points. Nothing trims it on the real robot after a coin spin
+or a hit except the driver. The match page has no trim stick on a phone, so there it lines
+the heading up by itself when car mode starts.
 
 ## Turning them on
 
