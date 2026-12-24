@@ -884,9 +884,25 @@ fresh matches:
 
 A longer camera run agrees, 248 against 322 of 400, and also found the cap worse against
 the drum and the forked spinner by 5 or 6 points of 800 and 1,200, but better against
-the flat bars. The cap stays on for all of them, since the match page doesn't use the
-camera. A robot driven from a camera should have `top_rpm=0` against a lifter. Why the
-camera turns it round isn't known.
+the flat bars. On exact positions the cap was never clearly worse, in 200 fresh matches
+a side against each:
+
+| Exact positions | Capped | No cap |
+|---|---|---|
+| Helix | 177 | 119 |
+| Vertical spinner | 167 | 115 |
+| Horizontal bar | 147 | 108 |
+| Viper drum | 138 | 102 |
+| Viper bar | 140 | 109 |
+| Viper lifter | 186 | 156 |
+| Rammer | 200 | 180 |
+| Viper wedge | 200 | 194 |
+| Drum | 173 | 172 |
+| Forked spinner | 126 | 128 |
+
+So the cap stays on for all of them, since the match page doesn't use the camera. A robot
+driven from a camera should have `top_rpm=0` against a lifter. Why the camera turns it
+round isn't known.
 
 Wheels a quarter closer in, or with half the inertia, won none of 16 against DDT and
 the made-up wedge, the same as today's.
