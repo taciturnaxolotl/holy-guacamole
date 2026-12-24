@@ -6,7 +6,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // What run() in web3d.c returns, in order.
 const FIELDS = ("x y z qw qx qy qz fx fy fz fqw fqx fqy fqz weapon rpm led speed hurtUs hurtThem time end stickX stickY move " +
   "off count dead bestHit worstHit pins a0 c0 d0 a1 c1 d1 a2 c2 d2 motorA motorB wheelL wheelR blade frameUs frameThem boardUs boardThem " +
-  "usX usY usZ usJ themX themY themZ themJ").split(" ");
+  "usX usY usZ usJ themX themY themZ themJ trick").split(" ");
 const TICKS = 2000, STEP = 4, MATCH_S = 120;
 // `weapon` is what it swings and `full` how fast, rad/s. The first seven exist: see docs/opponents.md.
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
@@ -617,14 +617,16 @@ $("sets").addEventListener("change", () => { settle(); try { localStorage.setIte
 $("sets").addEventListener("submit", e => e.preventDefault());
 
 let phase = "menu", since = 0, sim = null, s = {}, paused = false, debt = 0, auto = false, called = "";
-let film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
-const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, padFire = false, padHold = false, padBack = false;
+let practice = false, film = [], bigAt = 0, reel = 0, best = { rpm: 0 }, endedAt = 0, seen = { us: 0, them: 0 }, foeUp = true, flipAt = -9, seed = 1 + Math.floor(Math.random() * 1e6);
+const keys = new Set(); let drag = null, stick = { x: 0, y: 0, trim: 0 }, trick = 0, padFire = false, padCoin = false, padCar = false, padHold = false, padBack = false;
 
 const START = { frameUs: 0, frameThem: 0, boardUs: 0, boardThem: 0, motorA: 0, motorB: 0, wheelL: 0, wheelR: 0, blade: 0, x: -.9, y: 0, z: 0, qw: 1, qx: 0, qy: 0, qz: 0, fx: .9, fy: 0, fz: 0, fqw: 0, fqx: 0, fqy: 0, fqz: 1, weapon: 0, rpm: 0, led: 0, hurtUs: 0, hurtThem: 0, time: 0, end: 0, count: 0, dead: 0 };
 const read = view => {
   const was = s.weapon; FIELDS.forEach((k, i) => s[k] = view[i]);
   s.spin = turnRate(was, s.weapon); return s;
 };
+// Of trick_phase_t in tricks.h.
+const CAR_DRIVE = 8, CAR_BRAKE = 9, DONE = 13;
 const turnRate = (a, b, t = STEP / TICKS) => wrap(b - a) / t;
 
 // Matches you drove any of come first, then the auto driver's own.
@@ -664,13 +666,19 @@ function menu() {
 }
 function driver(a) {
   if (!a && phase !== "menu" && best) best.own = true;
-  auto = a; $("auto").textContent = a ? "Take over" : "Auto driver";
+  auto = a; $("tricks").hidden = a; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
+}
+// The tricks switch: 0 off, 1 the coin spin, 2 car mode. Asking for the same one again ends it.
+function ask(t) {
+  trick = t === trick ? 0 : t;
+  for (const b of $("tricks").children) b.setAttribute("aria-pressed", +b.dataset.v === trick);
 }
 function begin() {
   if (!sim) return;
   sound.start(); document.activeElement?.blur();
-  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick);
+  sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick, +opt.practice);
+  practice = opt.practice; if (trick) ask(0);
   read(sim.run(1, 0, 0, 0, 0));
   tuned = false;
   phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); mend(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
@@ -719,6 +727,9 @@ function sticks() {
     const hold = pad.buttons[9]?.pressed, back = pad.buttons[8]?.pressed;
     if (hold && !padHold && phase === "fight") pause(!paused);
     if (back && !padBack) quit();
+    const coin = pad.buttons[2]?.pressed, car = pad.buttons[3]?.pressed;
+    if (phase === "fight" && (coin && !padCoin || car && !padCar)) { if (auto) driver(false); ask(car ? 2 : 1); }
+    padCoin = coin; padCar = car;
     padFire = fire; padHold = hold; padBack = back;
   }
   return { x, y, trim };
@@ -744,7 +755,8 @@ function run(dt) {
     debt -= STEP; asked++;
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
-    read(sim.run(STEP, auto ? 0 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim));
+    read(sim.run(STEP, auto ? 0 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
+    if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
   }
@@ -846,7 +858,8 @@ function pose(p, slow, dt) {
 
   // A little more than one picture's worth, so that pictures overlap as they do in the eye.
   const rate = p.rpm / 9.549 * slow, turned = Math.abs(rate) * 1.25 / 60;
-  whirl.visible = turned > .25; body.visible = !whirl.visible;
+  // Up on its rim it turns about another axis than the blur does.
+  whirl.visible = turned > .25 && up.z > .8; body.visible = !whirl.visible;
   smear.value = Math.sign(rate) * (over ? -1 : 1) * Math.min(turned, 2 * Math.PI);
   const fast = Math.abs(p.spin || 0) * slow / 60 > 1.6;
   weapon.visible = !fast; sweep.visible = fast;
@@ -881,8 +894,9 @@ function shoot(dt, p) {
     const a = -1.25 + (calm ? 0 : .2 * Math.sin(since * .25)), room = Math.max(.3, 1 - (tray + words) / innerHeight), d = Math.max(.42 / room, (wide < 1 ? .74 : .56) / wide / (words ? 1 : .85));
     want.set(0, 0, .01); wantEye.set(d * Math.cos(a), d * Math.sin(a), d * .5); ease = 8;
   } else {
-    const dx = p.fx - p.x, dy = p.fy - p.y, far = Math.hypot(dx / Math.min(1.5, wide), dy);
-    want.set((p.x + p.fx) / 2, (p.y + p.fy) / 2, .02);
+    // In practice only we are worth watching.
+    const near = practice && phase !== "result", dx = near ? 0 : p.fx - p.x, dy = near ? 0 : p.fy - p.y, far = Math.hypot(dx / Math.min(1.5, wide), dy);
+    want.set(p.x + dx / 2, p.y + dy / 2, .02);
     if (phase === "result") {
       const a = -Math.PI / 2 + .5 * Math.sin(since * .25), d = .6 * narrow + far * 1.5;
       wantEye.set(want.x + d * Math.cos(a), want.y + d * Math.sin(a), d * .55); ease = since < .05 ? 99 : 4;
@@ -961,13 +975,15 @@ function frame(now) {
 
   if (phase !== "menu") {
     const t = phase === "fight" || phase === "count" ? s.time : endedAt, left = Math.max(0, MATCH_S - t);
-    $("clock").textContent = clock(Math.ceil(left)); $("clock").classList.toggle("late", left <= 15);
+    $("clock").textContent = clock(practice ? t : Math.ceil(left)); $("clock").classList.toggle("late", !practice && left <= 15);
     // The bar runs out when the robot does: a frame, the electronics or both wheels.
     const worst = (frame, board, a, b) => 100 * (1 - Math.min(1, Math.max(frame, board, Math.min(a, b)))) + "%";
     $("hpu").style.width = worst(s.frameUs, s.boardUs, s.motorA, s.motorB); $("hpt").style.width = worst(s.frameThem, s.boardThem, s.wheelL, s.wheelR);
     for (const [k] of PARTS) { const e = $(k), v = s[k] || 0; if (!e) continue;
       e.style.setProperty("--w", v); e.classList.toggle("out", v >= 1); }
-    $("rpm").textContent = Math.round(Math.abs(s.rpm) / 10) * 10;
+    const car = s.trick === CAR_DRIVE || s.trick === CAR_BRAKE;
+    $("rpm").textContent = car ? s.speed.toFixed(1) : Math.round(Math.abs(s.rpm) / 10) * 10;
+    $("unit").textContent = car ? "m/s" : "rpm";
   }
   if (stale) { stale = false; retake(); }
   gl.render(scene, cam);
@@ -979,6 +995,7 @@ $("foes").addEventListener("click", e => { const b = e.target.closest("button");
 $("who").addEventListener("click", e => { const b = e.target.closest("button"); if (b) driver(b.dataset.v === "auto"); });
 $("fight").addEventListener("click", begin); $("again").addEventListener("click", begin); $("other").addEventListener("click", menu);
 $("auto").addEventListener("click", e => { driver(!auto); e.currentTarget.blur(); });
+$("tricks").addEventListener("click", e => { const b = e.target.closest("button"); if (b && phase === "fight") ask(+b.dataset.v); b?.blur(); });
 $("pause").addEventListener("click", e => { pause(!paused); e.currentTarget.blur(); });
 $("quit").addEventListener("click", quit);
 let held = false;
@@ -992,6 +1009,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
   if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
   if (k === "t" && playing) driver(!auto);
+  if ((k === "c" || k === "v") && phase === "fight" && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
   if (k === "x" && !e.repeat) quit();
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
   if (k === "enter" && (phase === "menu" || phase === "result") && document.activeElement?.tagName !== "BUTTON") begin();

@@ -50,6 +50,8 @@ button:hover{background:#000b}
 #spin{white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px #000b}
 #spin .big{font-size:52px}
 #spin span{font-size:18px;font-weight:500}
+#tricks{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 52px);display:flex;gap:8px}
+#tricks button[aria-pressed=true]{background:var(--us);color:var(--ink)}
 #tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 
 /* menu and result */
@@ -140,7 +142,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
   #sets{grid-template-columns:1fr;gap:30px;padding:8px 18px 26px}dialog header{padding:14px 18px 10px}
 }
 @media(max-width:400px){
-  #foot{left:10px;right:10px}#tools{gap:4px}#tools button{padding:0 7px;font-size:15px}
+  #foot{left:10px;right:10px}#tricks{right:10px;gap:4px}#tools{gap:4px}#tools button{padding:0 7px;font-size:15px}
 }
 @media(max-width:380px){#spin span:last-child{display:none}}
 @media(max-height:480px){
@@ -165,7 +167,11 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
 <div id="thumb" hidden><i></i></div>
 
 <div id="foot" hidden>
-  <div id="spin"><span class="big" id="rpm">0</span> <span>rpm</span></div>
+  <div id="spin"><span class="big" id="rpm">0</span> <span id="unit">rpm</span></div>
+  <div id="tricks" role="group" aria-label="Tricks">
+    <button type="button" data-v="1" aria-pressed="false">Coin spin</button>
+    <button type="button" data-v="2" aria-pressed="false">Car mode</button>
+  </div>
   <div id="tools">
     <button type="button" id="auto"></button>
     <button type="button" id="pause">Pause</button>
@@ -220,18 +226,24 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:600 15px/1.5 Barl
           <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Drive, or use the arrows</dd>
           <dt><kbd>Shift</kbd></dt><dd>Drive gently</dd>
           <dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>Turn the heading</dd>
+          <dt><kbd>C</kbd></dt><dd>Coin spin: stand up on the rim</dd>
+          <dt><kbd>V</kbd></dt><dd>Car mode: stop spinning and drive on both wheels</dd>
           <dt><kbd>T</kbd></dt><dd>Swap with the auto driver</dd>
           <dt><kbd>P</kbd></dt><dd>Pause</dd>
           <dt><kbd>X</kbd></dt><dd>Stop the match</dd>
-          <dt>Gamepad</dt><dd>Right stick drives, left turns the heading, Start pauses, Back stops</dd>
+          <dt>Gamepad</dt><dd>Right stick drives, left turns the heading, X is the coin spin and Y car mode, Start pauses, Back stops</dd>
           <dt>Touch</dt><dd>Drag anywhere to drive</dd>
         </dl>
       </section>
     </div>
     <div>
       <section>
+        <h3>The match</h3>
+        <p class="when">Changes from here down start with the next match.</p>
+        <label class="sw"><b>Practice</b><small>The other robot stands still, nothing breaks and there’s no clock.</small><input type="checkbox" role="switch" id="practice"></label>
+      </section>
+      <section>
         <h3>The robot</h3>
-        <p class="when">Changes here start with the next match.</p>
         <fieldset><legend>Tyre grip</legend><div class="seg"><label><input type="radio" name="mu" value="0.8">Dusty</label><label><input type="radio" name="mu" value="1" checked>Normal</label><label><input type="radio" name="mu" value="1.2">Sticky</label></div></fieldset>
         <label class="sw"><b>Stop steering while the wheels slip</b><small>Keeps it from hopping after a hit. The biggest help.</small><input type="checkbox" role="switch" id="cut" checked></label>
         <label class="sw"><b>Stop steering until spun back up</b><small>Gets its speed back sooner, but it can’t dodge.</small><input type="checkbox" role="switch" id="hold"></label>

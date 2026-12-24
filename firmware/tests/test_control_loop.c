@@ -250,6 +250,40 @@ static void test_the_hold_scales_with_the_speed_switch(void) {
     ASSERT_TRUE(st.holding);
 }
 
+static void test_shakes_loose_when_held_still(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    ASSERT_TRUE(!cfg.shake);               /* off until tried on the robot */
+    cfg.slip_margin = 0.18f;
+    app_state_t st = {0};
+    app_command_t cmd = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH };
+    heading_estimate_t held = { .omega = 5.0f }, turning = { .omega = 60.0f };
+    for (int i = 0; i < 2000; i++) app_jam_step(&st, &cfg, &cmd, &held, CONTROL_DT);
+    ASSERT_TRUE(st.jammed_s == 0.0f);
+
+    cfg.shake = true;
+    int only_a = 0, only_b = 0, both = 0, gentle = 0;
+    for (int i = 0; i < 2000; i++) {       /* 1 s */
+        app_jam_step(&st, &cfg, &cmd, &held, CONTROL_DT);
+        app_motors_t m = app_control_tick(&cfg, &cmd, &held, &st, CONTROL_DT);
+        bool a = m.throttle_a > 0.7f, b = m.throttle_b > 0.7f;
+        if (a && b) both++;
+        else if (a) only_a++;
+        else if (b) only_b++;
+        else gentle++;
+    }
+    ASSERT_NEAR((float)gentle, JAM_WAIT_S / CONTROL_DT, 5.0f);
+    ASSERT_TRUE(only_a > 300 && only_b > 300 && both > 600);
+
+    /* Turning again, and then it drives as usual. */
+    for (int i = 0; i < 300; i++) app_jam_step(&st, &cfg, &cmd, &turning, CONTROL_DT);
+    ASSERT_TRUE(st.jammed_s == 0.0f);
+    /* Never while told to stop. */
+    cmd.speed = SPEED_OFF;
+    for (int i = 0; i < 2000; i++) app_jam_step(&st, &cfg, &cmd, &held, CONTROL_DT);
+    ASSERT_TRUE(st.jammed_s == 0.0f);
+}
+
 static void spin_for(app_state_t *st, float omega, float secs) {
     app_config_t cfg;
     app_config_default(&cfg);
@@ -374,6 +408,7 @@ int main(void) {
     RUN_TEST(test_steering_waits_for_the_spin_to_come_back);
     RUN_TEST(test_a_robot_that_cannot_spin_up_gets_its_steering_back);
     RUN_TEST(test_the_hold_scales_with_the_speed_switch);
+    RUN_TEST(test_shakes_loose_when_held_still);
     RUN_TEST(test_way_up_follows_the_spin_both_ways);
     RUN_TEST(test_way_up_ignores_blips_and_slow_spin);
     RUN_TEST(test_upside_down_mirrors_stick_phase_and_trim);

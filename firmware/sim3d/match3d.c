@@ -67,7 +67,7 @@ void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0,
                              .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 4000.0,
-                             .hold_until = 0.62, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
+                             .hold_until = 0.62, .shake = true, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
 }
 
@@ -98,6 +98,7 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.rock_damp = (float)c->rock_damp;
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
+    w->cfg.shake = c->shake;
     w->weapon_full = r ? robots[r].full : foes[kind].full;
     w->weapon_torque = r ? robots[r].torque : foes[kind].torque;
     w->weapon_brake = w->weapon_torque;      /* the same motor stops it */
@@ -181,6 +182,10 @@ static void drivers(match3d_t *m) {
     w->weapon_target = off ? 0.0 : backwards ? -w->weapon_full : w->weapon_full;
     bool lift = opponent_lift(o, late->x, late->y, down, PILOT_PERIOD_S);
     w->arm_target = lift ? ARM_UP : 0.0;
+    if (m->cfg.practice) {
+        o->cmd_speed = o->cmd_turn = 0.0f;
+        w->weapon_target = w->arm_target = 0.0;
+    }
     if (match3d_time(m) < m->cfg.head_start_s) {
         m->pilot.out.stick_x = m->pilot.out.stick_y = 0.0f;
         o->cmd_speed = o->cmd_turn = 0.0f;
@@ -364,8 +369,10 @@ static void referee(match3d_t *m) {
     world3d_t *w = &m->w;
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
     double t = match3d_time(m), rpm = fabs(world3d_rpm(w));
+    const mjtNum *v = w->d->qvel + w->melty_v;
+    bool driving = w->tricks.phase == CAR_DRIVE && hypot(v[0], v[1]) > 0.2;
 
-    m->melty_slow_s = rpm < LYING_RPM ? m->melty_slow_s + TICK_S : 0.0;
+    m->melty_slow_s = rpm < LYING_RPM && !driving ? m->melty_slow_s + TICK_S : 0.0;
     /* Spinning on the spot is not moving: it has to travel when told to. */
     if (hypot((double)m->stick_x, (double)m->stick_y) > 0.2) m->melty_wants_s += TICK_S;
     if (hypot(q[0] - m->melty_mark_x, q[1] - m->melty_mark_y) > 0.1) {
@@ -499,7 +506,7 @@ void match3d_step(match3d_t *m, const pilot_out_t *hand) {
     m->tick++;
     m->rpm_sum += fabs(world3d_rpm(w));
     m->air_max = fmax(m->air_max, w->d->qpos[w->melty_q + 2] - w->wheel_r);
-    if (m->end) return;
+    if (m->end || m->cfg.practice) return;
     count_flips(m);
     score_hits(m);
     watch(m);

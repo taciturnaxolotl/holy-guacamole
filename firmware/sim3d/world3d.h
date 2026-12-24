@@ -8,6 +8,7 @@
  */
 
 #include "app/control_loop.h"
+#include "app/tricks.h"
 #include "estimation/ekf.h"
 
 #include <mujoco/mujoco.h>
@@ -53,6 +54,11 @@ typedef struct {
     mjData *d;
     app_config_t cfg;
     app_state_t state;
+    float accel_z;         /* IMU A's, averaged over the last tick */
+    tricks_t tricks;
+    trick_t trick;         /* what the tricks switch asks for */
+    float way[2];          /* which way each ESC turns its motor: +1 as usual, -1 reversed */
+    int   told[2];         /* DShot commands heard in a row */
     ekf_t ekf;
     heading_estimate_t est;
     bool power;            /* false = every motor off */

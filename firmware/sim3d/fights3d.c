@@ -12,7 +12,7 @@
  * steer (stop steering past this wheelspin, 0 = never), wobble (calm wobbles
  * bigger than this, rad), rock (settle rocking with the wheels, throttle per
  * rad/s), spin (1 counter-clockwise, -1 clockwise), hold and hold_until (no
- * steering until spun up), beginner (0 or 1: a clumsy person),
+ * steering until spun up), shake (0 or 1: shake loose when held still), beginner (0 or 1: a clumsy person),
  * how the melty is made, times the real one (build3d_t): wheels (inertia), wheel_r,
  * wheel_out, kv, motor, rim, tilt, size, tooth, tread, and feet (0 or 1),
  * play_out (0 or 1: count out a broken robot), and any of the
@@ -82,6 +82,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("spin") && (x == 1.0 || x == -1.0)) c->spin_dir = x;
     else if (IS("rock") && x >= 0) c->rock_damp = x;
     else if (IS("hold") && x >= 0) c->hold_below = x;
+    else if (IS("shake")) c->shake = x != 0;
     else if (IS("hold_until") && x >= 0) c->hold_until = x;
     else if (IS("beginner")) c->beginner = x != 0;
     else if (IS("play_out")) c->play_out = x != 0;
