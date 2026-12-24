@@ -30,9 +30,6 @@ enum {
     ACCEL_CAL_IMUS  = 3,
 };
 
-/* Clear every table (no correction). */
-void accel_cal_init(void);
-
 /* Add a calibration point for one IMU. Points need not be added in order;
  * the table is kept sorted. Returns false if that IMU's table is full or
  * imu is out of range. */
@@ -55,5 +52,5 @@ void accel_cal_apply(mat_t *z);
  * Live trim during calibration (spin_cal); 1.0 otherwise. */
 void accel_cal_set_trim(float accel_factor);
 
-/* Clear all tables. */
+/* Clear every table (no correction). */
 void accel_cal_clear(void);

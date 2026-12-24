@@ -26,7 +26,7 @@
 void battery_init(void);
 
 /* Sample the ADC and update the filtered voltage. Call once per sensor
- * tick (~1kHz) from core 0. */
+ * tick (2 kHz) from core 0. */
 void battery_sample(void);
 
 /* Re-evaluate the warning and halt flags from the filtered voltage. Call

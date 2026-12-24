@@ -9,10 +9,6 @@ static float cal_table[ACCEL_CAL_IMUS][ACCEL_CAL_MAX_POINTS * 2];
 static int   cal_count[ACCEL_CAL_IMUS];
 static float cal_trim = 1.0f;
 
-void accel_cal_init(void) {
-    for (int i = 0; i < ACCEL_CAL_IMUS; i++) cal_count[i] = 0;
-}
-
 bool accel_cal_add(int imu, float raw_g, float correction_factor) {
     if (imu < 0 || imu >= ACCEL_CAL_IMUS) return false;
     if (cal_count[imu] >= ACCEL_CAL_MAX_POINTS) return false;

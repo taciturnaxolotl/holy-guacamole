@@ -38,9 +38,6 @@ void sim_init(robot_sim_t *s, double omega0, uint64_t seed);
  * acceleration alpha_cmd (rad/s^2). Use 0 for steady spin. */
 void sim_step(robot_sim_t *s, double alpha_cmd, double dt);
 
-/* Apply an instantaneous angular-velocity change (impact model). */
-void sim_kick_omega(robot_sim_t *s, double domega);
-
 /* Produce the MEAS_DIM measurement vector the IMU array would report
  * from the current true state, including noise and saturation. dt is the
  * step period (drives gyro bias walk + vibration phase). */

@@ -39,7 +39,7 @@
               echo "Holy Guacamole firmware shell"
               echo "PICO_SDK_PATH=$PICO_SDK_PATH"
               echo "firmware:  cmake -B build -DPICO_BOARD=seeed_xiao_rp2350 && cmake --build build -j"
-              echo "tests:     cmake -B build-tests -S tests && ctest --test-dir build-tests"
+              echo "tests:     cmake -B build-tests -S tests && cmake --build build-tests && ctest --test-dir build-tests"
               echo "sim:       cmake -B build-sim -S sim && cmake --build build-sim && ./build-sim/drive"
             '';
           };

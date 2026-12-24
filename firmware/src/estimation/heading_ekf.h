@@ -3,7 +3,7 @@
 /*
  * One estimator tick on an SI measurement vector (m/s^2, rad/s).
  *
- * The firmware's 1 kHz sensor loop and the SITL simulator both call this,
+ * The firmware's 2 kHz sensor loop and the SITL simulator both call this,
  * so the simulated and real heading paths are the same code.
  */
 
