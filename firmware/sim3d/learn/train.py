@@ -174,7 +174,7 @@ def player(k, build, foes, robot, focus, ease, weights, out, stop):
             if w is not None:
                 lost[which] += 0.1 * (1 - info["won"] - lost[which])
                 if ease:        # at full strength it stays, unless guac loses about two in three
-                    level[which] = np.clip(level[which] + 0.02 * ((lost[which] < 0.55) - (lost[which] > 0.7)), 0.3, 1.0)
+                    level[which] = np.clip(level[which] + 0.02 * (float(lost[which] < 0.55) - float(lost[which] > 0.7)), 0.3, 1.0)
             out.put((ep, info))
 
 
@@ -353,9 +353,12 @@ def train(args):
     book = open(folder / "pairs.csv", "a", buffering=1)
     if book.tell() == 0:
         book.write("moments,foe,rules,network\n")
-    began = None
+    began, failed = None, False
     try:
         while time.time() - start < args.hours * 3600:
+            if not all(c.is_alive() for c in crew):
+                failed = True
+                break
             fresh = 0
             while True:
                 try:
@@ -418,6 +421,8 @@ def train(args):
         c.terminate()
     for q in inbox:              # nobody is left to read these
         q.cancel_join_thread()
+    if failed:
+        sys.exit("a player died, see above. Everything up to then is saved.")
 
 
 def numbers(folder):
