@@ -7,7 +7,10 @@
 Run from firmware/. Luck decides many matches, so a good result in a few of them means
 little. It starts with many random changes to the settings, plays a few matches with each,
 keeps the better half, and plays more with those until a few are left. Then the best one
-and today's settings play fresh matches, and only that comparison counts.
+and the defaults play fresh matches, and only that comparison counts.
+
+It uses the full time step. With the coarse one the trainer uses, guac wins more often and
+the gain from top_rpm disappears.
 
 Every batch is written to matches.csv as it ends. The same command carries on after a stop.
 """
@@ -25,6 +28,8 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 FIGHTS = 5                      # in one run of fights3d
+BEFORE = "top_rpm=0"            # the driver as it was without the spin limit
+RANGES = {"swing": (0.0, 1.5), "swing_room": (0.8, 1.8), "top_rpm": (2300.0, 3200.0)}
 FRESH = 5_000_000               # seeds from here up are only for the last comparison
 
 
@@ -39,11 +44,20 @@ def change(base, rng, spread):
     """Move about a third of the settings."""
     new = dict(base)
     for k, v in base.items():
-        if rng.random() < 0.35:
+        if k in RANGES:
+            if rng.random() < 0.5:
+                new[k] = round(rng.uniform(*RANGES[k]), 4)
+        elif rng.random() < 0.35:
             x = v * math.exp(spread * rng.normal()) if v > 0 else v + spread * rng.normal()
             if k.endswith("_stick"):
                 x = min(x, 1.0)
             new[k] = round(x, 4)
+    # Above the spin limit it would never count as ready, and hang back all match. Against
+    # a flat bar it is ready 400 rpm above bar_slow_rpm.
+    new["ready_rpm"] = min(new["ready_rpm"], new["top_rpm"] - 100)
+    new["slow_rpm"] = min(new["slow_rpm"], new["ready_rpm"])
+    if new["bar_slow_rpm"] != base["bar_slow_rpm"]:
+        new["bar_slow_rpm"] = min(new["bar_slow_rpm"], new["top_rpm"] - 500)
     return new
 
 
@@ -69,7 +83,7 @@ def batch(book, args, foe, seed, text):
     key = (foe, seed, text)
     if key not in book.done:
         cmd = [f"{args.build}/fights3d", "run", str(FIGHTS), f"opponent={foe}", f"seed={seed}", "camera=1",
-               "spin=-1", "flat=4000", "step=1e-4", "contact=5e-4", *text.split()]
+               "spin=-1", "flat=4000", *text.split()]
         got = subprocess.run(cmd, capture_output=True, text=True)
         won = re.search(r"won\s+(\d+) of", got.stdout)
         if got.returncode or not won:
@@ -103,11 +117,12 @@ def search(pool, book, args, foe, base):
         tries, wins = [tries[i] for i in keep], [wins[i] for i in keep]
         fights = min(fights * 2, args.most)
     best = words(tries[order[0]], base)
-    new, old = play(pool, book, args, foe, [best, ""], FRESH, args.check)
+    new, now, old = play(pool, book, args, foe, [best, "", BEFORE], FRESH, args.check)
     n = args.check
-    a, b = new / n, old / n
+    a, b = new / n, now / n
     give = 1.96 * math.sqrt((a * (1 - a) + b * (1 - b)) / n)
-    line = f"{foe}: tuned {new}/{n}, today {old}/{n}, {a - b:+.1%} give or take {give:.1%}: {best}"
+    line = (f"{foe}: tuned {new}/{n}, default {now}/{n}, without the spin limit {old}/{n}; "
+            f"tuned leads the default by {a - b:+.1%} give or take {give:.1%}: {best}")
     print(line, flush=True)
     return line
 
@@ -118,9 +133,9 @@ def main():
     a.add_argument("--foe", default="viper_bar,helix,forked_vert,viper_drum,vertical")
     a.add_argument("--build", default="build-sim3d")
     a.add_argument("--cores", type=int, default=4)
-    a.add_argument("--tries", type=int, default=48)
+    a.add_argument("--tries", type=int, default=36)
     a.add_argument("--first", type=int, default=20, help="matches each in the first round")
-    a.add_argument("--most", type=int, default=160, help="most matches each in a round")
+    a.add_argument("--most", type=int, default=120, help="most matches each in a round")
     a.add_argument("--check", type=int, default=400, help="fresh matches each at the end")
     a.add_argument("--seed", type=int, default=0)
     args = a.parse_args()
