@@ -904,6 +904,9 @@ So the cap stays on for all of them, since the match page doesn't use the camera
 driven from a camera should have `top_rpm=0` against a lifter. Why the camera turns it
 round isn't known.
 
+A 2,350 rpm cap is worse. Over 260 matches a side against each of the same ten, on exact
+positions, it lost clearly to 2,600 against five of them and beat it clearly against none.
+
 Wheels a quarter closer in, or with half the inertia, won none of 16 against DDT and
 the made-up wedge, the same as today's.
 
