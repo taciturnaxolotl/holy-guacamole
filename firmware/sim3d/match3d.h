@@ -43,6 +43,7 @@ typedef struct {
     double blade_z;           /* m, a real robot's weapon this much higher */
     int   tactic;             /* index into tactics[] */
     double strength;          /* of every part, times the default; 0 = nothing breaks */
+    double foe_ease;          /* below 1, a weaker opponent to practise on: its parts, push and weapon speed */
     double tyre_mu;
     double head_start_s;      /* the opponent waits while we spin up in place */
     double contact_s, contact_damping;   /* hard contacts: see world3d_contacts() */
