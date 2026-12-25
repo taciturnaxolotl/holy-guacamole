@@ -45,6 +45,9 @@ typedef struct {
     float bar_slow_rpm;  /* slow_rpm against a bar; 0 = always press */
     float wall_room;     /* m: ease off towards a wall from this far out */
     float brake_s;       /* brake if sliding into a wall this soon; 0 = never */
+    float swing;         /* go round them to be thrown somewhere open; 0 = never */
+    float swing_room;    /* m of open floor that is enough to be thrown into */
+    float top_rpm;       /* motors off above this; 0 = never */
 } brain_tuning_t;
 #define BRAIN_TUNINGS ((int)(sizeof(brain_tuning_t) / sizeof(float)))
 extern const brain_tuning_t brain_tuning_default;

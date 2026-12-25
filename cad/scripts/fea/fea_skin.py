@@ -1,6 +1,6 @@
 """(5) local poke on the 1.0 mm outer skin. 300 N over a 6 mm patch, normal to the surface, frame held at the 6 ring bolts.
 Linear: reports peak stress, deflection under the patch, and the force at which the skin first reaches 52 MPa (first-yield)."""
-import numpy as np, math, sys, os
+import numpy as np, math, os
 TAG = os.environ.get('TAG', 'skin')
 from mesh34 import *
 F = 300.0; PATCH = 3.0; SY = 52.0

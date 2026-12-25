@@ -102,6 +102,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     w->cfg.hold_below = (float)c->hold_below;
     w->cfg.hold_until = (float)c->hold_until;
     w->cfg.shake = c->shake;
+    w->cfg.learn_creep = c->learn_creep;
+    w->cfg.follow_tilt = !c->ignore_tilt;
     w->weapon_full = c->foe_ease * (r ? robots[r].full : foes[kind].full);
     for (int k = 0; k < 2; k++) {
         mjtNum *push = w->m->actuator_forcerange + 2 * w->foe_wheel_u[k];

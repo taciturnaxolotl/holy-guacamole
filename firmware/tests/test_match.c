@@ -256,7 +256,7 @@ static void test_program_can_drive(void) {
     float x0, y0, x1, y1;
     plant_position(m.plant, &x0, &y0);
     in.stick_y = 0.5f;
-    while (m.t < 5.0f) {
+    while (m.t < 4.5f) {                        /* it reaches the wall just before 5 s */
         in.trim = match_autopilot(&m).trim;
         match_step(&m, &in);
     }

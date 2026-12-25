@@ -12,9 +12,9 @@
  * steer (stop steering past this wheelspin, 0 = never), wobble (calm wobbles
  * bigger than this, rad), rock (settle rocking with the wheels, throttle per
  * rad/s), spin (1 counter-clockwise, -1 clockwise), hold and hold_until (no
- * steering until spun up), shake (0 or 1: shake loose when held still), beginner (0 or 1: a clumsy person),
+ * steering until spun up), shake (0 or 1: shake loose when held still), learn_creep (0 or 1), ignore_tilt (0 or 1), beginner (0 or 1: a clumsy person),
  * how the melty is made, times the real one (build3d_t): wheels (inertia), wheel_r,
- * wheel_out, kv, motor, rim, tilt, size, tooth, tread, and feet (0 or 1),
+ * wheel_out, kv, motor, rim, tilt, size, tooth, tread, ring_z (m), and feet (0 or 1),
  * play_out (0 or 1: count out a broken robot), and any of the
  * all-in-one driver's in brain/brain.h.
  * Run it from firmware/, or set FOES_DIR.
@@ -74,6 +74,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("size") && x > 0) c->build.size = x;
     else if (IS("tooth") && x > 0) c->build.tooth = x;
     else if (IS("tread") && x > 0) c->build.tread = x;
+    else if (IS("ring_z")) c->build.ring_z = x;
     else if (IS("feet")) c->build.feet = x != 0;
     else if (IS("amps") && x > 0) c->battery_a = x;
     else if (IS("steer") && x >= 0) c->steer_slip_max = x;
@@ -83,6 +84,8 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("rock") && x >= 0) c->rock_damp = x;
     else if (IS("hold") && x >= 0) c->hold_below = x;
     else if (IS("shake")) c->shake = x != 0;
+    else if (IS("ignore_tilt")) c->ignore_tilt = x != 0;
+    else if (IS("learn_creep")) c->learn_creep = x != 0;
     else if (IS("hold_until") && x >= 0) c->hold_until = x;
     else if (IS("beginner")) c->beginner = x != 0;
     else if (IS("play_out")) c->play_out = x != 0;

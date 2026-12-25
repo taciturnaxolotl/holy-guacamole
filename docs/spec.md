@@ -372,7 +372,7 @@ Build the pigtail to this table and check it against the receiver's silkscreen b
 
 Two orange TinySLED modules run in parallel, one visible from the top and one from the bottom. They connect to `J2` (JST-GH 2-pin: pin 1 VBUS, pin 2 `HEAD_SW`) through a Y-spliced harness. `Q1` AO3402 switches the return, driven from XIAO D1 through `R16` 100 Ω and held off by `R17` 100 kΩ.
 
-At 4000 rpm one revolution takes 15 ms and one degree about 41.7 µs. Start with 300–500 µs strobes, phase-locked to heading. The strobe must be a hardware-timed one-shot with a hard maximum on-time, so a firmware hang cannot leave the LEDs on. Firmware does this in PIO (see `firmware.md` §3.1).
+At 4000 rpm one revolution takes 15 ms and one degree about 41.7 µs. Start with 300–500 µs strobes, phase-locked to heading. The LEDs sit at 225° in the frame and the firmware times the strobe so the dot appears where stick up drives (`HEAD_LED_BODY_ANGLE` in `head_led_sched.h`). The strobe must be a hardware-timed one-shot with a hard maximum on-time, so a firmware hang cannot leave the LEDs on. Firmware does this in PIO (see `firmware.md` §3.1).
 
 When the robot is not spinning, the TinySLED also shows status:
 
@@ -466,7 +466,7 @@ After the v3.4g power move: KiCad DRC is clean against these rules with all nets
 11. **LED maximum on-time.** This spec asks for a hard cap but gives no number. Firmware caps a single pulse at about 655 ms (and duty at 25%). Set the real limit from the TinySLED's thermal behaviour.
 12. **Through-hole tails.** Only `J6` and `J7` are through-hole (4 pins). Trim their tails flush over the Ø4 bottom-plate reliefs (v3.4g moves `J7`'s to the SW).
 13. **Rev A bodge.** On existing Rev A boards, lift or cut R6/R7/R8 pin 2 from MOSI and jumper them to D9 before IMU bring-up.
-14. **Firmware plant parameters.** Update them for 3S, the Ø42 × 12 wheel at r 57.45, and the v3.4h geometry.
+14. **Firmware plant parameters.** Done: 3S, the Ø42 × 12 wheel at r 57.45 and the v3.4h geometry are in ([firmware.md](firmware.md) section 5).
 
 ### Later
 

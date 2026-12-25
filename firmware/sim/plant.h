@@ -135,13 +135,10 @@ plant_contacts_t plant_take_contacts(plant_t *p);
 /* True-state accessors for visualization and scoring. */
 float plant_true_heading(const plant_t *p);   /* rad, wrapped [0,2pi) */
 float plant_true_omega(const plant_t *p);     /* rad/s */
-float plant_true_alpha(const plant_t *p);     /* rad/s^2, over the last step */
 void  plant_position(const plant_t *p, float *x, float *y);  /* metres */
 void  plant_velocity(const plant_t *p, float *vx, float *vy); /* m/s */
 void  plant_wheel_rpm(const plant_t *p, float *a, float *b);  /* motor rpm */
-float plant_wheel_slip(const plant_t *p);     /* worst wheel, m/s */
 float plant_battery_volts(const plant_t *p);  /* under load */
-float plant_battery_mah(const plant_t *p);    /* used so far */
 float plant_arena_size(const plant_t *p);     /* arena half-extent, metres */
 float plant_body_radius(const plant_t *p);
 float plant_tip_radius(const plant_t *p);

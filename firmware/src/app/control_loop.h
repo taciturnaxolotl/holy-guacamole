@@ -47,6 +47,7 @@ typedef enum {
     TRICK_NONE = 0,
     TRICK_COIN = 1,          /* stand on the rim and spin like a coin */
     TRICK_CAR  = 2,          /* stop spinning and drive on both wheels */
+    TRICK_HOP,           /* rock once and jump: see app/tricks.h */
 } trick_t;
 
 /* RC command inputs, normalized. */
@@ -153,6 +154,9 @@ typedef struct {
                                  on a full 3S HV pack, under the 4,000 rpm the
                                  frame was simulated at. Raise after bench spins. */
 
+    bool  learn_creep;        /* cancel the heading's steady creep: see app_state_step() */
+    bool  follow_tilt;        /* keep the heading through tilting and flips: estimation/attitude.h */
+
     bool  tricks;             /* obey app_command_t.trick */
 } app_config_t;
 
@@ -179,6 +183,14 @@ typedef struct {
     float held_s;         /* s that has lasted; HOLD_MAX_S once given up */
     float jammed_s;       /* s without turning, though told to; past JAM_WAIT_S it shakes */
     float freed_s;        /* s that it has turned again */
+    float creep;          /* how much too fast the spin is measured, as a fraction,
+                             as learnt from the driver's trimming */
+    int   creep_lessons;  /* how often it has been learnt */
+    bool  creep_known;    /* the driver has trimmed once, so the rest counts */
+    bool  trimming;
+    float trim_quiet_s;   /* s since the trim stick was let go */
+    float creep_s, creep_turned, creep_trimmed;    /* since the last lesson: s, and rad
+                             the robot has turned and the driver has trimmed */
 } app_state_t;
 
 /* How fast the trim stick moves the heading reference, rad/s at full stick. */
@@ -188,6 +200,25 @@ typedef struct {
  * outlasts the heading filter putting right a sign that a hit got wrong. */
 #define FLIP_OMEGA_RADS 50.0f     /* about 480 rpm */
 #define FLIP_CONFIRM_S  0.05f
+
+/* A spin measured 0.1% too fast turns the heading by 16 deg/s at 2,700 rpm, all the time.
+ * What the driver trims, over how far the robot has turned meanwhile, is that error. The
+ * first trim after spinning up only says where the front was. Each lesson counts for less
+ * than the one before, because hits turn the heading as well. */
+#define CREEP_MIN_OMEGA 80.0f     /* rad/s; slower, the gyro measures the spin */
+#define CREEP_LESSON_S  1.5f      /* the shortest time to learn from */
+#define CREEP_HELD_S    3.0f      /* learn this often if the stick is never let go */
+#define CREEP_QUIET_S   0.15f     /* let go for this long, the driver is content */
+#define CREEP_FAST      0.004f    /* more than this is a knock, not creep */
+#define CREEP_GAIN_MIN  0.15f
+#define CREEP_MOST      0.01f
+
+/* The robot is the other way up from now on. Its heading counts the other way with it, so
+ * the trim must too, or the front would land somewhere new. */
+void app_turned_over(app_state_t *state);
+
+/* Forget what was learnt: for calibration, which corrects the same error at its source. */
+void app_creep_clear(app_state_t *state);
 
 /* Once per control tick, before app_control_tick(): apply the trim stick
  * [-1, 1] and work out which way up the robot is.

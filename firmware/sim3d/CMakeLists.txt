@@ -36,6 +36,7 @@ add_library(world3d STATIC
     ${SRC_DIR}/estimation/ekf.c
     ${SRC_DIR}/estimation/accel_cal.c
     ${SRC_DIR}/estimation/heading_ekf.c
+    ${SRC_DIR}/estimation/attitude.c
     ${SRC_DIR}/control/drift.c
     ${SRC_DIR}/control/pid.c
     ${SRC_DIR}/app/control_loop.c

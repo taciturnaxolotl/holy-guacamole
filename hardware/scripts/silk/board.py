@@ -1,10 +1,10 @@
 """Board geometry for silkscreen work + a realistic render (mask / copper / ENIG / silk).
 Coordinates: board frame, x right, y north (y = 65.5 - Y_kicad, x = X_kicad - 80). Bottom renders are viewed from below (mirrored x)."""
-import sys, math, numpy as np
+import sys, math
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'review'))
 from kpcb import parse, find, one
-from shapely.geometry import Polygon, LineString, Point, box, MultiPolygon
+from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
 from shapely import affinity
 from PIL import Image, ImageDraw, ImageFont

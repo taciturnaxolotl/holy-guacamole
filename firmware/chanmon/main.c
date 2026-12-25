@@ -19,7 +19,6 @@
 #include "hw_pins.h"
 
 /* CRSF stick/switch range. */
-#define CH_MIN   172
 #define CH_MID   992
 #define CH_MAX   1811
 
@@ -28,10 +27,10 @@
  * Everything else is free to assign. */
 static const char *role_of(int ch) {
     switch (ch) {
-        case 0: return "heading trim";      /* ch1:  left stick X  */
+        case 0: return "translate X";       /* ch1:  right stick X */
         case 1: return "translate Y";       /* ch2:  right stick Y */
         case 2: return "(unused)";          /* ch3:  left stick Y  */
-        case 3: return "translate X";       /* ch4:  right stick X */
+        case 3: return "heading trim";      /* ch4:  left stick X  */
         case 4: return "arm";               /* ch5  */
         case 7: return "mode";              /* ch8:  STOP/SPIN/DRIFT */
         case 9: return "attack";            /* ch10 */

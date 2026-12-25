@@ -14,7 +14,7 @@
 1. [What is a meltybrain](#1-what-is-a-meltybrain)
 2. [Robot concept and goals](#2-robot-concept-and-goals)
 3. [Ruleset constraints](#3-ruleset-constraints-mrca-full-antweight)
-4. [Chassis design](#4-chassis-design)
+4. [Chassis design](#4-chassis-design-v34f)
 5. [Operating parameters](#5-operating-parameters)
 6. [Control theory research](#6-control-theory-research)
 7. [Community RPM data and operating insights](#7-community-rpm-data-and-operating-insights)
@@ -22,7 +22,7 @@
 9. [Electronics hardware](#9-electronics-hardware)
 10. [Carrier PCB specification](#10-carrier-pcb-specification)
 11. [Firmware architecture](#11-firmware-architecture)
-12. [Mass budget](#12-mass-budget)
+12. [Mass budget](#12-mass-budget-v34f-cad)
 13. [Event calendar](#13-event-calendar)
 14. [Reference builds](#14-reference-builds)
 15. [Open questions](#15-open-questions)
@@ -83,7 +83,7 @@ The autonomous sensing extension (Holy Guacamole II) exploits the spinning geome
  
 ## 4. Chassis design (v3.4f)
 
-The chassis comes from the v3.4f CAD (the `holy_guacamole_v34f` package: STEP parts, assembly, viewer, checks), which lives outside this repo. What the carrier takes from it is in `cad/board/README.md`. Design history and sims: `claude/v2-frame-design.md`.
+This section describes the v3.4f CAD. The current chassis is in [`cad/`](../cad/README.md), with later changes in [`cad/CHANGELOG.md`](../cad/CHANGELOG.md). What the carrier takes from it is in `cad/board/README.md`.
 
 ### Form factor
 
@@ -536,7 +536,7 @@ Inter-core communication via RP2350 hardware FIFO. Core 0 writes `{accel, gyro, 
  
 ### 11.2 IMU DMA and SPI bus management
  
-One LSM6DSV320X + two H3LIS331DL on a shared SPI bus (shared MISO via 33Ω isolation resistors R6/R7/R8). CS lines driven by SN74HC595 latch (QA/QB/QC). Target design: DMA-driven burst reads → interrupt → core 0 processes the batch. **As built:** blocking SPI in a `busy_wait`-paced 1 kHz loop (firmware.md §8); DMA is future work.
+One LSM6DSV320X + two H3LIS331DL on a shared SPI bus (shared MISO via 33Ω isolation resistors R6/R7/R8). CS lines driven by SN74HC595 latch (QA/QB/QC). Target design: DMA-driven burst reads → interrupt → core 0 processes the batch. **As built:** blocking SPI in a `busy_wait`-paced 2 kHz loop (firmware.md §8); DMA is future work.
  
 **Constraint: one IMU selected at a time (Rev A and rev 2).** Because U4/U5/U6 share a single MISO net, firmware must assert exactly one CS line low during each SPI data transaction. Do not assert multiple CS lines simultaneously; all three IMUs would drive the shared MISO net simultaneously, causing bus contention. The 33Ω resistors limit contention current but do not make the data valid. Simultaneous CS assert is electrically invalid.
  
@@ -733,7 +733,7 @@ Buckeye Bot Bash 2 (Bellefontaine OH, Aug 29 2026) has passed and is no longer t
  
 ### Before the PCBWay order
  
-1. **`C21` part number.** Still TBD in the PCBWay BOM (100 µF / 25 V polymer tantalum, 7343-43, ≤ 4.3 mm).
+1. **`C21` part number.** Decided: KEMET T521X476M035ATE030 (47 µF / 35 V), see `spec.md`.
 2. **3S UVLO cutoff.** Decided: `R25` 66.5k (~8.0 V), `JP1` and the 2S divider removed.
 3. **TinySLED at 13.05 V.** Confirm the 2–3S module tolerates it, or use the 3–6S version.
  
@@ -742,7 +742,7 @@ Buckeye Bot Bash 2 (Bellefontaine OH, Aug 29 2026) has passed and is no longer t
 4. **First power-up** on a current-limited supply; check 5V/3V3, then IMU WHO_AM_I over Mode 0. LSM6: set `IF_CFG.I2C_I3C_disable`, ±320G + ±4,000 dps at 1 kHz.
 5. **IMU axis/sign map and positions.** Implement the per-chip map (+X U4, +Y U5, −X U6 radial) and measure positions (§11.6 steps 1–2).
 6. **Bench soak.** 3 minutes at the ESC current limit; copper/connector temperature, real average current vs the 380 mAh pack.
-7. **Real chassis RPM on 3S.** Validate against the ~4,700 RPM no-load estimate; update firmware plant parameters (firmware.md §9).
+7. **Real chassis RPM on 3S.** Validate against the ~4,700 RPM no-load estimate; update firmware plant parameters (firmware.md §5).
 8. **H3LIS331DL nonlinearity characterisation.** Multi-RPM curves per sensor (§11.6 step 3) before heading tuning.
 9. **Spindown.** Active braking to a stop within 60 s from strike RPM.
 10. **Heading LED.** The hardware-capped PIO one-shot is in firmware; tune pulse width and phase with a scope, and check TinySLED temperature at the status-code duty.

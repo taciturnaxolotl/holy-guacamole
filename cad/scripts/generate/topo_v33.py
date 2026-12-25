@@ -4,11 +4,11 @@
 - real load path: nylon rim bears radially on the steel ring ID all the way round (radial springs on rim nodes),
   ring ears key the skeleton tangentially at 6 places (fully fixed pads)
 - multi-load: centrifugal, centrifugal + impact (cw), centrifugal + impact (ccw); minimize summed compliance
-usage: python3 topo_v3.py [volfrac] [res_mm]
+usage: python3 generate/topo_v33.py [volfrac] [res_mm]
 """
-import sys, math, time, json
+import sys, math, time
 import numpy as np
-from scipy.sparse import coo_matrix, csr_matrix, diags
+from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.linalg import splu
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 
@@ -35,7 +35,7 @@ for s in (1, -1):
     lo, hi = sorted((s*26, s*50.5)); void |= rect(lo, hi, -15.5, 15.5)    # can bore (real PBB2822: can to 51.4)
     lo, hi = sorted((s*50.4, s*62.9)); void |= rect(lo, hi, -23.5, 23.5)    # wheel well (Ø39x9 wheel 51.4..60.4)
 void &= inb
-from scipy.ndimage import binary_dilation, distance_transform_edt
+from scipy.ndimage import binary_dilation
 solid = binary_dilation(void, iterations=int(round(2.0/RES))) & ~void & inb      # 2 mm pocket skins
 solid |= (ER >= R_SK-RIM) & inb                                                     # rim band
 for s in (1, -1):

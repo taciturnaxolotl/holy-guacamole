@@ -41,9 +41,6 @@ void mat_identity(mat_t *a, int n);
 /* dst = a + b. Shapes must match. */
 void mat_add(mat_t *dst, const mat_t *a, const mat_t *b);
 
-/* dst = a - b. Shapes must match. */
-void mat_sub(mat_t *dst, const mat_t *a, const mat_t *b);
-
 /* dst = a * b. Inner dims must match. dst must not alias a or b. */
 void mat_mul(mat_t *dst, const mat_t *a, const mat_t *b);
 

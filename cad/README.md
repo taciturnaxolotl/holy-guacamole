@@ -50,8 +50,6 @@ The full-assembly STEP is not kept: it is the `parts/frame`, `parts/ring` and `r
 
 ## Open
 - **Bring-up:** AM32 current limit 4–5 A/ch to start. Spin-test 3 min with a thermocouple on the FETs.
-- **J4 pin mapping:** which pins carry DShot, telemetry and GND.
-- **PCB:** layout and routing in KiCad (rev 2 is placement + keepouts only).
 - **Your call:** plate material and tooth choice.
 - **Not yet checked:** the W rib span over J7 (the FEA only loads the E rib).
 - **Before the full MJF order:** fit coupons for the ESC slot and shoes, LED pockets, XT30 windows, J1 snap channels and insert bores.

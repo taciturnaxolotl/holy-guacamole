@@ -9,6 +9,7 @@
 
 #include "app/control_loop.h"
 #include "app/tricks.h"
+#include "estimation/attitude.h"
 #include "estimation/ekf.h"
 
 #include <mujoco/mujoco.h>
@@ -30,6 +31,7 @@ typedef struct {
     double size;           /* of the frame, ring and wheel spacing */
     double tooth;          /* how far the teeth stick out */
     double tread;          /* vertical stiffness */
+    double ring_z;         /* the ring raised from the middle of the frame, m */
     bool   feet;           /* low-friction feet front and back */
 } build3d_t;
 extern const build3d_t build3d_default;
@@ -61,10 +63,12 @@ typedef struct {
     float way[2];          /* which way each ESC turns its motor: +1 as usual, -1 reversed */
     int   told[2];         /* DShot commands heard in a row */
     ekf_t ekf;
+    attitude_t attitude;
     heading_estimate_t est;
     bool power;            /* false = every motor off */
     bool motors;           /* false = only ours off */
     bool brake;            /* throttle down for now: see brain.h */
+    const app_command_t *radio;   /* a real radio's switches: arm, mode, attack. NULL = armed, DRIFT, attack held */
     bool never_flips;      /* steer as if always upright, as the firmware once did */
 
     float duty[2], amps[2], ceil[2], volts;
@@ -116,7 +120,7 @@ typedef struct {
     double tired_melty, tired_foe, tired_melty_arena;
     double since_foe;         /* s since the robots touched */
     /* Loose things that are neither robot, in the dojo. */
-    int    props, prop_q[MAX_PROPS], prop_v[MAX_PROPS];
+    int    props, prop_q[MAX_PROPS], prop_v[MAX_PROPS], laid, waiting;
     /* Energy lost in all our contacts with those and the opponent, J, and where the
      * last one was, m. Never set back. */
     double knocked, knocked_at[3];
@@ -131,7 +135,11 @@ void world3d_free(world3d_t *w);
 /* Everything back to its start and switched on. */
 void world3d_reset(world3d_t *w);
 /* Stand the loose things back up where they began, but for any that we are on. */
-void world3d_stand_props(world3d_t *w);
+/* Asks for the things in `what` (LAY_*) at home and the rest out of the way. */
+enum { LAY_PINS = 1, LAY_BALL = 2, LAY_BLOCK = 4, LAY_POSTS = 8, LAY_ALL = 15 };
+void world3d_lay(world3d_t *w, int what);
+/* Puts down what was asked for once the melty is not in its place. */
+void world3d_lay_step(world3d_t *w);
 /* No walls and no opponent, until the next reset. */
 void world3d_open_floor(world3d_t *w);
 

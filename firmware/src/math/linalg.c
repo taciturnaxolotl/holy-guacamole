@@ -19,12 +19,6 @@ void mat_add(mat_t *dst, const mat_t *a, const mat_t *b) {
     for (int i = 0; i < a->rows * a->cols; i++) dst->m[i] = a->m[i] + b->m[i];
 }
 
-void mat_sub(mat_t *dst, const mat_t *a, const mat_t *b) {
-    dst->rows = a->rows;
-    dst->cols = a->cols;
-    for (int i = 0; i < a->rows * a->cols; i++) dst->m[i] = a->m[i] - b->m[i];
-}
-
 void mat_mul(mat_t *dst, const mat_t *a, const mat_t *b) {
     dst->rows = a->rows;
     dst->cols = b->cols;

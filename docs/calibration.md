@@ -17,7 +17,9 @@ Simulated only so far. Do the first run in a closed arena or test box.
 
 SB is assumed to be on channel 7, from the notes in `sim/zorro_detect.c`. Check
 with the `chanmon` image that SB up reads above 1360 there, and that it rests
-below that. The middle position only changes the [log rate](logging.md). If SB is up in SPIN during a match, the robot runs at 25% throttle.
+below that. The middle position only changes the [log rate](logging.md). Calibration has to be selected before arming:
+SB moved up while armed does nothing, and after leaving SPIN you have to disarm to
+calibrate again.
 
 ## Which way it spins
 
@@ -51,6 +53,14 @@ not: the trim stick moves the light the wrong way and the steering is mirrored.
 Over USB, `CAL` lists the points and shows `unsaved=0` once they are in flash.
 `CALCLEAR` forgets them. Recalibrate after replacing or moving the board.
 
+## Pointing the light forward
+
+![Where the light shows before and after, and the trim curve](driver-controls.png)
+
+The light shows where stick up drives. Trim it to the far side of the arena, spin, and
+nudge the stick up: the robot should go towards the light. A third of a turn or more
+off means that the LED angle, the motors or a stick channel is wrong, so don't trim it away.
+
 ## Drive timing
 
 The motors answer late, so the robot slides to one side of where it is told to
@@ -77,7 +87,8 @@ over, so check the signs first:
    +x, with the switch end pointing away from you and the top up: A left, B right. Use
    `motortest`, weapon off.
 2. **Gyro.** Print `imu_gyro_xy()` and lift the switch end by hand. x must go positive.
-   Then lower the right-hand wheel. y must go positive.
+   Then lower the right-hand wheel. y must go positive. Do this one before
+   setting `ROBOT_FOLLOW_TILT` in `main.c`, too: the heading then uses it.
 3. Spin up with `rock_damp` at 0.002, weapon off and behind a screen, and film it from the
    side while you nudge the stick. The rocking should die sooner than with it off. Then go
    to 0.005, and lower `steer_flat_rpm` from 4000 to 3000.

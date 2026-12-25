@@ -1,6 +1,5 @@
 import math
 import re
-import uuid as uuidlib
 
 
 def tokenize(text):

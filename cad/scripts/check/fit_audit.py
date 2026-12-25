@@ -32,11 +32,9 @@ def audit(pn, pm, fn, fm):
         T = pts[tight]; TD = d[tight]
         if len(T) > 6000: sel = np.random.default_rng(0).choice(len(T), 6000, replace=False); T = T[sel]; TD = TD[sel]
         lab = fcluster(linkage(T, 'single'), 1.5, 'distance')
-        dd = d[tight][:len(T)] if len(T) == tight.sum() else None
         for k in np.unique(lab):
             Q = T[lab == k]
             if len(Q)*da*(tight.sum()/len(T)) < 0.3: continue
-            sub = np.linalg.norm(pts[tight][:, None, :] - Q.mean(0), axis=2).min(1) < 3 if False else None
             cl.append({'c': np.round(Q.mean(0), 1).tolist(), 'ext': np.round(Q.max(0)-Q.min(0), 1).tolist(), 'area': round(len(Q)*da*(tight.sum()/len(T)), 1),
                        'gap_min': round(float(TD[lab == k].min()), 3), 'gap_med': round(float(np.median(TD[lab == k])), 3)})
     gmin = float(d[~con].min()) if (~con).any() else None

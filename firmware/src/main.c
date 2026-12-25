@@ -11,6 +11,7 @@
 #include "tusb.h"
 
 #include "hw_pins.h"
+#include "estimation/attitude.h"
 #include "estimation/ekf.h"
 #include "estimation/bias_cal.h"
 #include "estimation/heading_ekf.h"
@@ -37,8 +38,8 @@
 #include "led/head_led.h"
 
 #define RAD_TO_DEG 57.2958f
-#define STATUS_PRINT_INTERVAL_MS 100
 #define CONTROL_LOOP_SLEEP_US 500
+#define BATTERY_TELEMETRY_MS 200
 #define SENSOR_PERIOD_US 500    /* 2 kHz sensor cadence on core 0 */
 
 /* 1200-baud touch: a host that sets the CDC line coding to 1200 baud wants
@@ -53,9 +54,9 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *p_line_coding)
     }
 }
 
-/* Core 1 holds the last estimate between core 0's 1 kHz publishes. If none
+/* Core 1 holds the last estimate between core 0's 2 kHz publishes. If none
  * has arrived for this long the estimate is treated as a sensor fault.
- * 20 ms is 20 missed publishes, far outside scheduling jitter, so a healthy
+ * 20 ms is 40 missed publishes, far outside scheduling jitter, so a healthy
  * robot never trips it. At 4000 rpm it is about 1.3 revolutions on a frozen
  * heading: translation is wrong for that long, but the motors are cut 100x
  * sooner than the 2 s watchdog would cut them if core 0 hung. */
@@ -75,11 +76,17 @@ static spin_lock_t *est_lock;
 /* The way cad/parts/ring is drawn: its teeth bite clockwise, seen from above. If you
  * fit the ring the other way up, make this SPIN_CCW and reverse both motors. */
 #define ROBOT_SPIN SPIN_CW
-/* Coin spin and car mode on the SF switch. Read docs/tricks.md before turning it on:
- * they need a closed box and some checks first. */
+/* Coin spin and car mode on the SE switch, and a hop on the mode switch. Read
+ * docs/tricks.md before turning it on: they need a closed box and some checks first. */
 #define ROBOT_TRICKS false
+/* Keep the heading through tilting, from the gyro's x and y. If either is the wrong way
+ * round the heading is useless even on the flat, so do the gyro check in
+ * docs/calibration.md ("Rock damping") before making this true. */
+#define ROBOT_FOLLOW_TILT false
 static app_config_t app_cfg;
 static app_state_t app_state;
+static volatile bool on_its_back;       /* core 1's app_state.upside_down, for core 0 */
+static attitude_t s_attitude;
 static tricks_t tricks;      /* core 1 only */
 static ekf_t s_ekf;
 static bias_cal_t s_bias_cal;
@@ -236,7 +243,7 @@ static void core1_control_loop(void) {
     arming_t arming;
     arming_init(&arming);
 
-    /* Core 0 publishes at 1 kHz and this loop runs at about 2 kHz, so most
+    /* Core 0 publishes at 2 kHz and this loop runs on its own clock, so some
      * iterations see no new estimate. Hold the last one across iterations
      * and track its age instead of running those ticks on zeros. */
     heading_estimate_t est = {0};
@@ -249,7 +256,7 @@ static void core1_control_loop(void) {
 
     uint32_t c1_last_us = time_us_32();
     float cal_base = CAL_THROTTLE_START;
-    bool cal_save_prev = false;
+    bool cal_save_prev = false, cal_allowed = false;
     uint32_t cal_saved_seen = 0, cal_rejected_seen = 0;
 
     while (1) {
@@ -287,16 +294,17 @@ static void core1_control_loop(void) {
         }
         bool est_ok = est_seen && (time_us_64() - est_us) < EST_STALE_TIMEOUT_US;
 
-        /* Advance the estimate to "now": core 0 publishes at 1 kHz and this
-         * loop runs faster, so without this the drift modulation acts on a
-         * heading up to a full sensor period old (~24 deg at 4000 rpm). */
+        /* Advance the estimate to "now": core 0 publishes at 2 kHz on
+         * its own clock, so without this the drift modulation acts on a
+         * heading up to a full sensor period old (12 deg at 4000 rpm). */
         heading_estimate_t now_est = est;
         if (est_ok) {
             float age_s = (float)(time_us_64() - est_us) * 1e-6f;
             now_est.heading = wrap_0_2pi(est.heading + est.omega * age_s);
         }
 
-        rc_command_t rc_cmd = rc_to_command(&rc, link_ok);
+        crsf_state_t rc_seen = rc_lock_cal(&rc, link_ok, armed_now, &cal_allowed);
+        rc_command_t rc_cmd = rc_to_command(&rc_seen, link_ok);
         battery_update(now, rc_cmd.arm_low);
 
         bool healthy = sensor_ok && est_ok && link_ok && battery_ok()
@@ -320,7 +328,9 @@ static void core1_control_loop(void) {
          * sim. Heading isn't absolutely observable, so this is a live trim. */
         float trim_stick = rc_trim_stick(&rc, link_ok);
         bool calibrating = rc_cmd.cal && new_armed;
-        app_state_step(&app_state, &app_cfg, &now_est, calibrating ? 0.0f : trim_stick, c1_dt);
+        if (calibrating) app_creep_clear(&app_state);
+        app_state_step(&app_state, &app_cfg, &now_est,
+                       calibrating ? 0.0f : rc_trim_curve(trim_stick), c1_dt);
 
         bool wheels_known = now - esc1.last_tele_ms < 20 && now - esc2.last_tele_ms < 20;
         app_wheels_step(&app_state, &app_cfg, &now_est,
@@ -360,6 +370,7 @@ static void core1_control_loop(void) {
             .rpm_b = now - esc2.last_tele_ms < 20 ? (float)esc2.telemetry.rpm : -1.0f,
         };
         tricks_side_step(&tricks, &app_cfg, &app_state, armed_now, &sense, c1_dt);
+        on_its_back = app_state.upside_down;
         trick_out_t drive = tricks_tick(&tricks, &app_cfg, &cmd, &now_est, &app_state, &sense, c1_dt);
         app_motors_t m = drive.motors;
 
@@ -397,6 +408,14 @@ static void core1_control_loop(void) {
             fault_log_sample(&rec);
         }
 
+        /* The only battery warning the driver gets while the LED is busy
+         * showing the heading. */
+        static uint32_t last_batt = 0;
+        if (now - last_batt >= BATTERY_TELEMETRY_MS) {
+            last_batt = now;
+            crsf_send_battery(battery_pack_voltage());
+        }
+
         /* Dashboard snapshot, 50 Hz. */
         static uint32_t last_dash = 0;
         if (now - last_dash >= 20) {
@@ -431,6 +450,7 @@ int main(void) {
     app_config_default(&app_cfg);
     app_cfg.spin_dir = ROBOT_SPIN;
     app_cfg.tricks = ROBOT_TRICKS;
+    app_cfg.follow_tilt = ROBOT_FOLLOW_TILT;
 
     int lock_num = spin_lock_claim_unused(true);
     est_lock = spin_lock_instance(lock_num);
@@ -441,6 +461,7 @@ int main(void) {
      * blink the IMU-fault code instead of the board going dark. */
     sensor_ok = imu_init();
     ekf_init(&s_ekf, 0.0f);
+    attitude_init(&s_attitude, false);
     bias_cal_init(&s_bias_cal);
     spin_cal_init(&s_spin_cal);
     spin_cal_table_t stored_cal;
@@ -514,6 +535,10 @@ int main(void) {
             }
             bias_cal_apply(&s_bias_cal, &z);
 
+            float gyro_x = 0.0f, gyro_y = 0.0f;
+            if (!zupt) imu_gyro_xy(samples, &gyro_x, &gyro_y);
+            if (app_cfg.follow_tilt) attitude_unrock(&z, gyro_x, gyro_y);
+
             heading_estimate_t est;
             if (zupt) {
                 ekf_zupt(&s_ekf);
@@ -523,6 +548,8 @@ int main(void) {
             } else {
                 est = heading_ekf_step(&s_ekf, &z, dt);
             }
+            if (app_cfg.follow_tilt)
+                est.heading = attitude_step(&s_attitude, gyro_x, gyro_y, est.heading, on_its_back, dt);
             spin_cal_service(&z, est.omega, dt, zupt);
             last_omega = est.omega;
 

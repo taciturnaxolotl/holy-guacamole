@@ -14,10 +14,6 @@ void sim_step(robot_sim_t *s, double alpha_cmd, double dt) {
     s->omega += s->alpha * dt;
 }
 
-void sim_kick_omega(robot_sim_t *s, double domega) {
-    s->omega += domega;
-}
-
 void sim_read(robot_sim_t *s, mat_t *z, double dt) {
     imu_synth_read(&s->synth, (float)s->omega, (float)s->alpha, 0.0f, 0.0f, (float)dt, z);
 }

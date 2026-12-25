@@ -13,7 +13,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 1. **Spin up before going in.** From rest it takes about 2.3 s to pass
    3,000 rpm with the stick centred.
-2. **Hold attack the whole time.** See the next section.
+2. **Don't bother holding attack.** 65% throttle does as well as 75% in whole
+   matches. See the next section.
 3. **Cross the arena at full stick, then ease to about 40% for the last half
    metre.** Full stick is twice as fast and costs about 10% of the spin. Against
    opponents that wait or stand still this was slightly quicker than one stick
@@ -31,8 +32,8 @@ steering when the wheels slip and hold it back at low spin. All three are
 
 ## Does attack mode make sense?
 
-The speed does, the button doesn't. Nothing tried was better with attack
-released. Full stick, 16 fights per opponent and speed:
+Not clearly. In the flat sim 75% hits harder than 65%, but whole matches in the 3D sim
+don't show a gain. Flat sim, full stick, 16 fights per opponent and speed:
 
 | Spin throttle | Speed at full stick | Spin while moving | Hits over 20 J per minute, rammer / parked |
 |---|---|---|---|
@@ -48,8 +49,18 @@ takes about a second to spin up and the last half metre takes less. Lowering the
 throttle automatically with the stick was worse for the same reason. Going above
 75% hits harder and less often, and finished fights no sooner outside the noise.
 
-So make 75% the normal speed. The button could then select something slower for
-testing.
+Whole matches in the 3D sim, where hits also wear out our own parts: seven opponents,
+the same seeds for each speed, no spin cap, clockwise, full time step.
+
+| Throttle | Steady spin | Clumsy person | All-in-one driver |
+|---|---|---|---|
+| 55% | not measured | 40 of 56 | 36 of 55 |
+| **65% (normal)** | about 2,950 rpm | 42 of 56 | 39 of 55 |
+| 75% (attack) | about 3,400 rpm | 35 of 56 | 41 of 55 |
+
+None of these differences is clear of luck (65% against 75% for the person: p = 0.14).
+So 65% stays the normal speed, and holding attack is optional. In a match the spin
+averages only 2,100 to 2,300 rpm at those two, because hits keep taking it away.
 
 ## Attack patterns
 
@@ -77,9 +88,10 @@ before it has spun up.
 - **Strike** when their front is safe, they are stunned, or we are very fast:
   full stick, easing off for the last half metre.
 - **Slip** aside from a charge at a dangerous front.
+- Cut the motors above 2,600 rpm: see "Slower spin wins more".
 - **Wait** a couple of seconds for them to come, then **circle** round them.
 - Against a horizontal bar, press straight in on a light stick, but let the spin
-  come back first when it is below 2,400 rpm.
+  come back first when it is below 2,000 rpm.
 
 Its numbers were tuned by a cross-entropy search in the flat sim: try many random
 settings, keep the best fifth, search closer round those. The bar rule was set
@@ -140,7 +152,8 @@ the camera has to see the heading LED, or a person has to keep trimming.
 
 - **Even good melties lose nearly half.** [Project LiftOff](https://wiki.nhrl.io/wiki/index.php/Project_LiftOff),
   a 3 lb melty, is 55-41 at NHRL. Its fights average 136 s, and it changes its
-  ring and wheels to suit the opponent.
+  ring and wheels to suit the opponent. [DeepMelt](https://wiki.nhrl.io/wiki/index.php/DeepMelt)
+  is 4-6 and lost mostly on judges' decisions.
 - **Get to the middle first.** A [12 lb melty's report](https://scholar.uc.edu/downloads/m326m3309?locale=es)
   puts one loss down to being knocked to the wall with a tooth stuck in it.
 - **Check grip on the event's floor.** [Hit 'N Spin](https://www.swallenhardware.io/battlebots/2021/12/10/event-report-robot-ruckus-2021)
@@ -718,7 +731,10 @@ the stiffness stopped it in one test. So film the first hits to see if it is rea
 settles, stops steering and holds the wheelspin to `wobble_slip`. At 0.03 it held
 that 8° to about 1° without slowing the spin-up. In matches it cut the wobbling
 from 42% to 32% of the time, but won 62 of 108 against 68, as guac can't get away
-while it calms down. It is off in the firmware, and a switch on the match page.
+while it calms down. 0.03 also stops all steering: a held stick alone rocks guac by about
+0.06, and by 0.15 at most, so it moved 2 cm in 1.5 s. The switch on the match page uses
+0.2, which hits reach and steering doesn't. That setting has not been scored in matches.
+It is off in the firmware.
 Weaker versions that kept steering did not calm it. "Reaction wheels" below does.
 
 ### Pinned
@@ -828,6 +844,51 @@ the side is the left. So come in with open floor behind you and to your left. Te
 all-in-one driver to do that made no difference to its matches (31 wins against 33 of 72),
 so it is not in the code.
 
+### Slower spin wins more, and where a hit throws guac
+
+![Hits throw guac back and to its left; capping the spin wins more matches](spin-cap.png)
+
+Before this, guac broke in most of its losses, with the electronics gone in about
+half, and most of its wins were judges' decisions. So staying alive is worth more
+than hitting harder. A board's wear goes with the 6.4th power of how hard it is
+shaken, and faster spin means harder knocks.
+
+**The all-in-one driver now cuts the motors above 2,600 rpm** (`top_rpm`). On
+matches it had not seen, spinning clockwise at the full time step:
+
+| 132 matches, 10 opponents | Wins |
+|---|---|
+| No cap | 77 |
+| 2,600 rpm | 93 |
+| 2,600 rpm, and aiming the recoil | 94 |
+
+A 2,200 rpm cap, with recoil aiming, won 26 of 60, no better than no cap. None of
+them beat DDT or the made-up wedge.
+
+The cap makes up for a fragile robot. With every part on both robots 1.6 times as
+strong, guac won 62 of 64 without it and 61 of 64 with it. With grip at 0.7 it won
+47 of 64 without and 49 of 64 with. At the coarse step (1e-4) the gain does not
+show, 39 against 40 of 48, so use the full step for this.
+
+Against flat bars the driver used to wait for 2,800 rpm before going back in, which
+the cap puts out of reach. It now waits for 2,400 (`bar_slow_rpm` 2,000): 66 of 84
+against 60, which could be luck. The 132 matches above are from before that change.
+
+Wheels a quarter closer in, or with half the inertia, won none of 16 against DDT and
+the made-up wedge, the same as today's.
+
+**A hit throws guac the same way almost every time.** The teeth always come round from
+one side, so in 91% of 173 hits it went back and to the left of its approach, about
+150 degrees round, at some 4 m/s. Counter-clockwise it would be the right. `swing`
+uses that: on the way in it goes round the opponent until there is open floor that
+way. Alone it won 60 of 71 against 52, but it added nothing to the cap, so it is off.
+
+**A weapon ring off the middle is worse.** `ring_z` moves it. 11.5 mm lower, level
+with DDT's blade, it won 17 of 53, and 11.5 mm higher 15 of 53, against about 29. It
+gets flipped more than twice as often.
+
+Spinning the other way against the flat spinners made no clear difference: 12 of 33.
+
 ### Would a small neural network drive better?
 
 No sign of it. A network with 194 weights saw 13 numbers (distance, spin, speeds, which
@@ -853,6 +914,10 @@ trained in, the four that were tested came out 1.7 to 3.8 points ahead. With the
 and grip and part strength varied, the best two were 1.3 ± 1.9 and 1.7 ± 2.0 points ahead
 over 1,800 matches each, which luck could explain.
 
+The rules here, in training and in every test, are the driver from before it cut the motors
+above 2,600 rpm ("Slower spin wins more", above). The networks haven't been tried on top of
+today's driver, and would need training again to correct it.
+
 ![Leads over the rules in both tests](ml-driver.png)
 
 - **Test with the exact physics.** Other settings have changed order between the two as well.
@@ -866,13 +931,109 @@ Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
 plain disc rides instead. The arena has a roof at 1.2 m.
 
+### Driving the page with the Zorro
+
+Plug the Zorro in by USB, pick USB Joystick (HID) on its screen, open the page in Chrome
+and press SA. The page then reads it as the robot does: the switches go through the
+firmware's own `rc_to_command()` and arming check, so SF has to go up and then down to
+arm, SC picks stop, SPIN or DRIFT, holding SD gives 75% throttle, and SE down does the
+tricks. SA starts a match and
+puts things back in the dojo. SB (calibration and logs) does nothing there.
+
+![The Zorro's channels in Settings](zorro-on-the-page.png)
+
+Settings shows the channels live. The right stick is CH1 sideways and CH2 up and down,
+and the left is CH4 sideways and CH3 up and down, as checked on the real one.
+
+Safari and Firefox on a Mac read only six axes from it, going by their source code, so
+SC isn't seen and the robot stays in DRIFT. SPIN never steers, there or on the robot.
+Pressing a key takes over from the Zorro, and moving the Zorro takes over again.
+
+**Keep the arc on top**, on by default, does the trimming whenever the left stick is
+centred, and lines the heading up in car mode. The robot can't do that: it doesn't know
+where the driver stands. Without it the heading starts anywhere, and with a pretend Zorro
+the robot went up to 119 degrees off the stick; with it, 17 at most.
+
+### Heading creep, and learning it from the trimming
+
+A speed reading that is 0.1% out turns the heading by about 16 degrees a second at
+2,700 rpm. The sim has that error on purpose, because the real calibration will have one.
+
+Each time the driver trims the light back, that says how far it had crept. The firmware
+divides that by how far the robot turned and cancels the creep from then on
+(`learn_creep` in `control_loop.h`). A knock that throws the heading round counts for
+little, and calibrating forgets it all. Simulated, with a driver who sees the light
+0.25 s late and trims once it is 20 degrees out:
+
+| | Time spent trimming, before | With learning | Heading error, before | With learning |
+|---|---|---|---|---|
+| Dojo, after the first 7 s | 32% | 4% | 11° | 6° |
+| Matches against the vertical spinner | 26% | 14% | 12° | 10° |
+| Matches against the drum, on its back 30% of the time | 27% | 15% | 11° | 8° |
+
+Four to six runs a row, so take the match rows as a direction, not a size. It is on in the
+firmware and on the page. `fights3d` leaves it off unless given `learn_creep=1`, so older
+win counts still compare.
+
+### Keeping the heading through knocks and flips
+
+Creep is slow. The sudden jumps came from tilting: the firmware added up the spin about
+the robot's own axis, which is only the heading while it lies flat. Rocked on its rim or
+thrown over, it lands with the light somewhere else.
+
+`estimation/attitude.c` now follows the tilt too, from the gyro's x and y (`follow_tilt`,
+on in the simulator, off on the robot until its gyro is checked). It also takes the rocking out of the accelerometer readings, where it
+looks like spin. On nine recorded runs of 20 to 25 s, creep taken out, checked every half
+second:
+
+| | Turned by more than 10° | By more than 30° |
+|---|---|---|
+| Spin only, as before | 62 of 411 | 38 |
+| Following the tilt | 23 | 0 |
+| The same, gyro x and y reading 3% low | 25 | 4 |
+| The same, reading 5% high | 37 | 4 |
+
+And in live matches, four each, with the driver above and creep learning on:
+
+| Against | Heading error, before | After | Over 30° out, before | After | Spent trimming, before | After |
+|---|---|---|---|---|---|---|
+| Rammer | 9° | 9° | 1% | 0% | 15% | 14% |
+| Vertical spinner | 10° | 9° | 3% | 1% | 14% | 11% |
+| Wedge | 12° | 9° | 4% | 0% | 25% | 10% |
+| Horizontal bar | 13° | 10° | 5% | 1% | 27% | 17% |
+| Drum | 9° | 9° | 2% | 1% | 18% | 14% |
+
+While it stays flat nothing changes: 5 of 267 checks were over 10° either way. Nothing
+measures the tilt itself, so the firmware eases its idea of it back to level over about a
+second. A coin spin that lasts longer than that can still turn the heading.
+
+It doesn't change how often the auto driver wins, which trims for itself all the time: 83 of
+112 matches with it and 82 without, against seven opponents (±8 points).
+
+Not run on the robot. It trusts the gyro's x and y, so do the gyro check under "Rock
+damping" in [calibration.md](calibration.md) first. With one of them the wrong way round
+the heading is useless even on the flat. Then set `ROBOT_FOLLOW_TILT` to `true` in `main.c`.
+`ignore_tilt=1` turns it off in `fights3d`.
+
 ### The dojo, and what the referee does about pins
 
-![Guac in the dojo, about to hit the pins](dojo.png)
+![Gates and Pins, two of the dojo's four drills](dojo.png)
 
-`sim3d/foes/dojo.xml` has no opponent: a 454 g block to hit, six 35 g pins, a ball and
-three fixed posts. Nothing breaks and there is no clock. The page adds up the energy
-guac loses in each hit. How much the things weigh, grip and bounce is a guess.
+The dojo has no opponent, nothing breaks, and it has four drills against the clock:
+
+| Drill | What to do |
+|---|---|
+| Gates | drive through the lit rings, in order, round the posts |
+| Follow | stay in a moving ring for 10 s in all |
+| Pins | knock down all six |
+| Block | hit it until the hits add up to 150 J |
+
+Drive into the white ring to start, and again for another go. R, Retry, B on a gamepad
+or SA on the Zorro starts over, and 1 to 5 pick a drill. The page keeps the best time for
+each. Free, the fifth button, has everything out and no clock. The things are in
+`sim3d/foes/dojo.xml`, and `world3d_lay()` puts away what a drill does not use. A test
+script steering straight at each goal took 14 s for Gates, 13 for Follow, 3 for Pins and 25
+for Block. How much the things weigh, grip and bounce is a guess.
 
 After 5 s of holding guac still, the opponent has to back off for 2 s, and neither
 robot is counted out while held. If they are still stuck after 8 s, both go back to

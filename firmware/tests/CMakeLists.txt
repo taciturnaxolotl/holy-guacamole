@@ -41,6 +41,8 @@ set(EKF_SRCS
 )
 
 add_hg_test(test_ekf ${EKF_SRCS})
+add_hg_test(test_attitude ${EKF_SRCS} ${SRC_DIR}/estimation/attitude.c ${SRC_DIR}/app/control_loop.c
+    ${SRC_DIR}/control/drift.c ${SRC_DIR}/control/pid.c)
 add_hg_test(test_sim_convergence ${EKF_SRCS} ${SIM_DIR}/robot_sim.c ${SIM_DIR}/imu_synth.c)
 add_hg_test(test_drift ${SRC_DIR}/control/drift.c)
 add_hg_test(test_accel_cal ${EKF_SRCS} ${SRC_DIR}/estimation/accel_cal.c)
@@ -55,6 +57,7 @@ add_hg_test(test_rc_health ${SRC_DIR}/safety/rc_health.c)
 
 # Pure mapping layers: CRSF channels -> command, LED blink/strobe schedule.
 add_hg_test(test_rc_command ${SRC_DIR}/app/rc_command.c)
+add_hg_test(test_crsf_frame)
 add_hg_test(test_head_led_sched ${SRC_DIR}/led/head_led_sched.c)
 
 # Flight log: ring, rates and sessions, then saving to a simulated flash chip.

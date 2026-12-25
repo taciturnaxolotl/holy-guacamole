@@ -28,6 +28,7 @@ add_executable(holy_guacamole
     src/estimation/cal_store.c
     src/estimation/bias_cal.c
     src/estimation/heading_ekf.c
+    src/estimation/attitude.c
     src/imu/latch.c
     src/imu/imu_spi.c
     src/control/drift.c
@@ -74,8 +75,6 @@ target_link_libraries(holy_guacamole PRIVATE
     hardware_spi
     hardware_adc
     hardware_uart
-    hardware_dma
-    hardware_irq
     tinyusb_device
 )
 

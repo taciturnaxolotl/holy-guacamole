@@ -61,6 +61,8 @@ typedef struct {
     brain_tuning_t tune;      /* the all-in-one driver's */
     double hold_below, hold_until;   /* see app_config_t */
     bool  shake;              /* shake loose when held still: see app_config_t */
+    bool  ignore_tilt;        /* the firmware's heading as it was, without estimation/attitude.h */
+    bool  learn_creep;        /* the firmware learns the heading's creep from the trimming */
     bool  beginner;           /* a clumsy person drives, whatever the tactic */
     bool  play_out;           /* a broken robot stops and is counted out, or its
                                  driver taps out, instead of losing at once */

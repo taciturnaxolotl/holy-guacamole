@@ -11,7 +11,6 @@ grid router lays that stretch again with its own margins.
 Then vias that freerouting left connected on one layer only are removed.
 """
 import heapq
-import math
 import sys
 
 import pcbnew

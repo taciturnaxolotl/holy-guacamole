@@ -9,9 +9,9 @@ cases:  'fixed'   — all ear flanks + bolt holes fixed (all load through the fr
                     through the ears (fixed flanks as springs ~ nylon).
 usage: python3 ring_fea.py  (runs the sweep)
 """
-import math, re, subprocess, json, sys, time
+import math, re, subprocess, json
 import numpy as np, gmsh
-from shapely.geometry import Polygon, Point, box as sbox, LineString
+from shapely.geometry import Polygon, Point, box as sbox
 from shapely.ops import unary_union
 from shapely import affinity
 
@@ -117,7 +117,6 @@ def solve(p, info, t=4.763, F=11000.0, case='fixed', share=0.30, label='ring', e
             m = A*t*RHO
             for k in range(3, 6): nodal_m[idx[e[k]]] += m/3.0          # quadratic tri: lump mass to mid-side nodes
         I = float(np.sum(nodal_m*r**2))
-        R_hit = float(np.linalg.norm(np.array(lt)*0.5+np.array(lr)*0.5))
         torque = abs(np.cross(np.append(np.array(lt)*0.5+np.array(lr)*0.5, 0), np.append(fvec, 0))[2])
         alpha = (1-share)*torque/I         # rad/s^2 (mm-t-s units -> N, MPa)
         sgn = np.sign(np.cross(np.append(np.array(lt), 0), np.append(fvec, 0))[2])
@@ -180,7 +179,7 @@ def solve(p, info, t=4.763, F=11000.0, case='fixed', share=0.30, label='ring', e
     return dict(max=float(vm[ok].max()), at=(round(float(P[i, 0]), 1), round(float(P[i, 1]), 1)), regions={k: round(float(v), 0) for k, v in reg.items()}, nodes=len(nt))
 
 if __name__ == '__main__':
-    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    import matplotlib; matplotlib.use('Agg')
     res = []
     def run(name, gp, case='fixed', t=4.763):
         p, info = ring2d(**gp)

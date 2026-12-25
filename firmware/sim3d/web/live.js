@@ -39,7 +39,8 @@ window.loadLive = async () => {
       if (!s.start(kind, robot, tactic, mu, steerCut, hold, calm, seed, quick, practice)) throw new Error("the match would not start");
     },
     props: () => new Float32Array(c.memory.buffer, s.props(), 61),
-    stand: () => s.stand(),
+    lay: what => s.lay(what),
+    radio: (link, c) => s.radio(link, c[0], c[1], c[3], c[4], c[5], c[7], c[9]),
     run: (ticks, manual, x, y, trim, trick = 0) => look(s.run(ticks, manual, x, y, trim, trick)),
   };
 };

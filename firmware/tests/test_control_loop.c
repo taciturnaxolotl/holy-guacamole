@@ -395,6 +395,58 @@ static void test_speed_control_upside_down_is_not_full_throttle(void) {
     ASSERT_NEAR(app_control_tick(&cfg, &cmd, &est, &st, CONTROL_DT).throttle_a, 0.0f, 1e-3f);
 }
 
+/* A driver who trims once the heading is 20 deg out, until it is 8 deg out. The spin is
+ * measured `gain` too fast. Returns the share of the last `secs` / 2 spent trimming. */
+static float trims(app_state_t *st, const app_config_t *cfg, float omega, float gain, float secs) {
+    heading_estimate_t est = { .omega = omega };
+    int n = (int)(secs / CONTROL_DT), busy = 0;
+    float out = 0.0f;
+    bool on = false;
+    /* Settle which way up it is before judging which way the stick turns it. */
+    for (int i = 0; i < 1000; i++) app_state_step(st, cfg, &est, 0.0f, CONTROL_DT);
+    app_state_t probe = *st;
+    app_state_step(&probe, cfg, &est, 1.0f, CONTROL_DT);
+    float way = probe.heading_trim > st->heading_trim ? 1.0f : -1.0f;
+    for (int i = 0; i < n; i++) {
+        if (fabsf(out) > 0.35f) on = true;
+        if (fabsf(out) < 0.14f) on = false;
+        float before = st->heading_trim;
+        app_state_step(st, cfg, &est, on ? (out > 0.0f ? way : -way) * 0.6f : 0.0f, CONTROL_DT);
+        out += gain * omega * CONTROL_DT - remainderf(st->heading_trim - before, 6.2831853f);
+        if (i > n / 2) busy += on;
+    }
+    return 2.0f * (float)busy / (float)n;
+}
+
+static void test_learns_the_creep_from_the_trimming(void) {
+    const float spins[] = { 280.0f, -280.0f }, gains[] = { 0.001f, -0.001f };
+    for (int i = 0; i < 4; i++) {
+        app_config_t cfg;
+        app_config_default(&cfg);
+        cfg.spin_dir = i & 2 ? SPIN_CW : SPIN_CCW;
+        app_state_t st = {0}, plain = {0};
+        float helped = trims(&st, &cfg, spins[i & 1], gains[i >> 1], 60.0f);
+        ASSERT_NEAR(st.creep, gains[i >> 1], 0.0002f);
+        cfg.learn_creep = false;
+        float alone = trims(&plain, &cfg, spins[i & 1], gains[i >> 1], 60.0f);
+        ASSERT_TRUE(plain.creep == 0.0f && helped < 0.3f * alone);
+        app_creep_clear(&st);
+        ASSERT_TRUE(st.creep == 0.0f && st.creep_lessons == 0);
+    }
+}
+
+/* A hit can turn the heading a long way at once. That is not creep. */
+static void test_a_knocked_heading_is_not_creep(void) {
+    app_config_t cfg;
+    app_config_default(&cfg);
+    app_state_t st = {0};
+    trims(&st, &cfg, 280.0f, 0.001f, 30.0f);
+    float before = st.creep;
+    heading_estimate_t est = { .omega = 280.0f };
+    for (int i = 0; i < 4000; i++) app_state_step(&st, &cfg, &est, i < 2000 ? 1.0f : 0.0f, CONTROL_DT);
+    ASSERT_NEAR(st.creep, before, 0.0004f);
+}
+
 int main(void) {
     RUN_TEST(test_attack_is_capped_below_full_throttle);
     RUN_TEST(test_attack_is_still_faster_than_normal_spin);
@@ -415,5 +467,7 @@ int main(void) {
     RUN_TEST(test_clockwise_is_the_mirror_image);
     RUN_TEST(test_clockwise_way_up);
     RUN_TEST(test_speed_control_upside_down_is_not_full_throttle);
+    RUN_TEST(test_learns_the_creep_from_the_trimming);
+    RUN_TEST(test_a_knocked_heading_is_not_creep);
     return test_report();
 }

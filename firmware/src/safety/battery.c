@@ -11,7 +11,7 @@
 #define ADC_VREF 3.3f
 
 /* EMA filter coefficient. Lower = smoother but slower to respond.
- * At 1kHz sampling, alpha=0.01 gives ~100ms time constant. */
+ * At 2 kHz sampling, alpha=0.01 gives a ~50 ms time constant. */
 #define FILTER_ALPHA 0.01f
 
 /* Written by core 0, read by core 1. A single aligned float, so the read

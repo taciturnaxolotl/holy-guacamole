@@ -7,7 +7,7 @@
  * EKF heading estimate tracks (or lags) the true heading.
  *
  * Zorro controller mapping:
- *   SE switch      arm: up (1) = armed, else disarmed
+ *   SF switch      arm: down (1) = armed, else disarmed
  *   SC switch      mode: -1 = OFF, 0 = sit-and-spin, 1 = drift
  *   SA button      attack: hold for attack RPM
  *   Right stick Y  forward / back
@@ -78,7 +78,7 @@ int main(void) {
         /* ---- input: Zorro controller ---- */
         zorro_input_t z = zorro_read();
 
-        /* SE switch: up (1) = armed, anything else = disarmed. */
+        /* SF switch: down (1) = armed, anything else = disarmed. */
         bool armed = z.se_switch > 0.5f;
 
         /* SC switch: -1 = OFF/STOP, 0 = sit-and-spin, 1 = drift. */
@@ -131,7 +131,8 @@ int main(void) {
             float trimmed = est.heading - state.heading_trim;
             trimmed = wrap_0_2pi(trimmed);
             if (prev_trimmed - trimmed > (float)M_PI) {
-                strobe_true = plant_true_heading(plant);
+                /* Shown where stick up drives, as on the robot. */
+                strobe_true = plant_true_heading(plant) + 0.5f * (float)M_PI;
                 strobe_flash = 1.0f;
             }
             prev_trimmed = trimmed;
@@ -228,7 +229,7 @@ int main(void) {
                             (double)(cfg.drift_phase * 57.2958f)),
                  20, 72, 20,
                  ctl_err < 0.17f ? (Color){120, 240, 140, 255} : RAYWHITE);
-        DrawText("Zorro: SE=arm  SC=mode(-1=off/0=spin/1=drift)  SA=attack(hold)  R-stick=drive",
+        DrawText("Zorro: SF=arm  SC=mode(-1=off/0=spin/1=drift)  SA=attack(hold)  R-stick=drive",
                  20, SCREEN - 74, 13, (Color){120, 120, 140, 255});
         DrawText("ESC to quit",
                  20, SCREEN - 58, 13, (Color){140, 140, 160, 255});

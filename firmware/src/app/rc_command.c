@@ -48,6 +48,14 @@ rc_command_t rc_to_command(const crsf_state_t *rc, bool link_ok) {
     return out;
 }
 
+crsf_state_t rc_lock_cal(const crsf_state_t *rc, bool link_ok, bool was_armed, bool *allowed) {
+    bool asked = rc_to_command(rc, link_ok).cal;
+    *allowed = asked && (*allowed || !was_armed);
+    crsf_state_t out = *rc;
+    if (asked && !*allowed) out.channels[RC_CH_CAL] = CRSF_CH_MIN;
+    return out;
+}
+
 float cal_throttle_step(float base, bool running, float stick, float max, float dt) {
     if (!running) return CAL_THROTTLE_START;
     base += stick * CAL_THROTTLE_RATE * dt;
@@ -60,4 +68,11 @@ float rc_trim_stick(const crsf_state_t *rc, bool link_ok) {
     if (!link_ok) return 0.0f;
     float v = stick_norm(rc->channels[RC_CH_TRIM]);
     return fabsf(v) > RC_TRIM_DEADBAND ? v : 0.0f;
+}
+
+float rc_trim_curve(float stick) {
+    float past = (fabsf(stick) - RC_TRIM_DEADBAND) / (1.0f - RC_TRIM_DEADBAND);
+    if (past <= 0.0f) return 0.0f;
+    if (past > 1.0f) past = 1.0f;
+    return copysignf(0.3f * past + 0.7f * past * past * past, stick);
 }

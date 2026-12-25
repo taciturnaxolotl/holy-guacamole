@@ -12,7 +12,7 @@ const TICKS = 2000, STEP = 4, MATCH_S = 120;
 const VIPER = { r: .0286, wide: .019, track: .0691, z: .0288 };
 const FOES = [
   { id: "dojo", kind: 0, robot: 8, name: "Dojo", c: "#c9803f", dark: true, wheel: { r: .001, wide: .001, track: 0, z: .022 },
-    about: "No opponent. A block to hit, pins to knock down, a ball to chase and posts to steer round." },
+    about: "Four drills against the clock, or just things to hit." },
   { id: "viper_wedge", kind: 4, robot: 1, name: "Viper wedge", c: "#3f9d6b", dark: true, wheel: VIPER,
     about: "A real robot by FingerTech. No weapon, so it drives under you and shoves." },
   { id: "viper_bar", kind: 5, robot: 2, name: "Viper bar", c: "#7a4fc0", dark: true, weapon: "bar", full: 1152, wheel: VIPER,
@@ -106,9 +106,6 @@ scene.add(sun);
       g.strokeStyle = `rgba(${rnd() < .5 ? "74,48,24" : "205,176,128"},${.05 + rnd() * .1})`; g.lineWidth = .6 + rnd() * 2.2;
       g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + rnd() * 10 - 5, y + l / 3, x + rnd() * 10 - 5, y + l * .6, x, y + l); g.stroke();
     }
-    g.lineWidth = 12; g.globalAlpha = .75;    // starting squares
-    for (const [x, c] of [[-.9, "#b9d34c"], [.9, "#d8452f"]]) { g.strokeStyle = c; const p = (x / 2.44 + .5) * w, s = 116; g.strokeRect(p - s, w / 2 - s, 2 * s, 2 * s); }
-    g.globalAlpha = 1;
     for (let i = 0; i < 260; i++) {        // tyre marks and gouges
       const x = rnd() * w, y = rnd() * w, r = 20 + rnd() * 110, a = rnd() * 6.3, dark = rnd() < .7;
       g.strokeStyle = dark ? `rgba(40,28,18,${.12 + rnd() * .3})` : `rgba(222,196,150,${.2 + rnd() * .35})`; g.lineWidth = dark ? 2 + rnd() * 9 : 1 + rnd() * 2;
@@ -253,14 +250,21 @@ const pinShape = () => {
   const g = new THREE.LatheGeometry([[0, -.045], [.0115, -.045], [.014, -.036], [.014, -.008], [.0085, .014], [.0072, .022], [.0098, .034], [.006, .043], [0, .045]].map(p => new THREE.Vector2(...p)), 28); g.rotateX(Math.PI / 2); return g;
 };
 const pin = to => { add(to, pinShape(), paint("#f2ead8", .35)); add(to, cyl(.0092, .004, "z", .0086), paint("#c8372b", .5), 0, 0, .0145); return to; };
-const gym = new THREE.Group(), things = []; gym.visible = false; scene.add(gym);
+const gym = new THREE.Group(), things = [], posts = new THREE.Group(); gym.visible = false; scene.add(gym);
 for (let i = 0; i < 6; i++) things.push(pin(new THREE.Group()));
 {
   const ball = new THREE.Group(); add(ball, new THREE.SphereGeometry(.033, 32, 20), paint("#c8d944", .85));
   for (const s of [1, -1]) { const seam = add(ball, new THREE.TorusGeometry(.0235, .0011, 8, 48), paint("#f4f2e4", .8), 0, 0, .0235 * s); seam.castShadow = false; }
-  things.push(ball); gym.add(...things);
-  for (const x of [-.35, .1, .55]) { add(gym, cyl(.022, .16, "z"), paint("#e8762c", .75), x, -.62, .08); for (const z of [.05, .11]) add(gym, cyl(.0223, .018, "z"), paint("#f4efe2", .7), x, -.62, z); }
+  things.push(ball); gym.add(...things, posts);
+  for (const x of [-.35, .1, .55]) { add(posts, cyl(.022, .16, "z"), paint("#e8762c", .75), x, -.62, .08); for (const z of [.05, .11]) add(posts, cyl(.0223, .018, "z"), paint("#f4efe2", .7), x, -.62, z); }
 }
+// The starting squares, taped to the floor.
+const squares = new THREE.Group(); scene.add(squares);
+for (const [x, c] of [[-.9, "#b9d34c"], [.9, "#d8452f"]])
+  for (const [w, h, dx, dy] of [[.29, .014, 0, .138], [.29, .014, 0, -.138], [.014, .262, .138, 0], [.014, .262, -.138, 0]]) {
+    const m = paint(c, .9).clone(); m.transparent = true; m.opacity = .75; m.depthWrite = false;
+    add(squares, new THREE.PlaneGeometry(w, h), m, x + dx, dy, .0006).castShadow = false;
+  }
 const DRESS = {      // to the sizes in ../foes/*.xml
   dojo(g, w, c) {
     add(g, box(.11, .11, .044), c);
@@ -683,7 +687,8 @@ function choose(f) {
   for (const b of $("foes").children) b.setAttribute("aria-pressed", b.dataset.v === f.id);
 }
 function menu() {
-  mend(); gym.visible = false;
+  mend();
+  $("drill").hidden = true; gym.visible = false; squares.visible = true; for (const o of hoops) o.visible = false;
   phase = "menu"; since = 0; s = { ...START, z: .0205, fz: foeInfo.wheel?.z || .0201 }; call("");
   $("menu").hidden = false; $("reel").hidden = $("result").hidden = $("score").hidden = $("foot").hidden = true;
   choose(foeInfo);
@@ -691,10 +696,10 @@ function menu() {
 }
 function driver(a) {
   if (!a && phase !== "menu" && best) best.own = true;
-  auto = a; $("tricks").hidden = a; if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
+  auto = a; $("tricks").hidden = a || byRadio(); if (a) ask(0); $("auto").textContent = a ? "Take over" : "Auto driver";
   for (const b of $("who").children) b.setAttribute("aria-pressed", (b.dataset.v === "auto") === a);
 }
-// The tricks switch: 0 off, 1 the coin spin, 2 car mode. Asking for the same one again ends it.
+// The tricks switch: 0 off, 1 the coin spin, 2 car mode, 3 a hop. Asking for the same one again ends it.
 function ask(t) {
   trick = t === trick ? 0 : t;
   for (const b of $("tricks").children) b.setAttribute("aria-pressed", +b.dataset.v === trick);
@@ -704,13 +709,13 @@ function begin() {
   sound.start(); document.activeElement?.blur();
   sim.start(foeInfo.id, foeInfo.kind, foeInfo.robot || 0, 13, +opt.mu, +opt.cut, +opt.hold, +opt.calm, ++seed, quick, +opt.practice);
   dojo = foeInfo.id === "dojo"; practice = dojo || opt.practice; if (trick) ask(0);
-  read(sim.run(1, 0, 0, 0, 0)); pins = parted = told = 0; struckJ = 0; blow = null; hardest = 0; place();
+  read(sim.run(1, 0, 0, 0, 0)); pins = parted = told = 0; struckJ = 0; blow = null; go = null;
   if (dojo) driver(false); $("auto").hidden = dojo;
-  gym.visible = dojo; $("stand").hidden = $("drill").hidden = !dojo;
+  gym.visible = dojo; squares.visible = !dojo; $("stand").hidden = $("drill").hidden = !dojo; for (const o of hoops) o.visible = false;
   tuned = false;
   phase = "count"; since = 0; film = []; best = { rpm: 0, own: !auto }; bigAt = 0; seen = { us: 0, them: 0 }; foeUp = true; flipAt = -9; debt = 0; sparks.length = 0; been.us = been.them = null; lost.clear(); mend(); for (const o of bits) o.visible = false; stop = 0; wipe(); trailUs.clear(); trailThem.clear(); called = "";
   $("menu").hidden = $("reel").hidden = $("result").hidden = true; $("score").hidden = dojo; $("foot").hidden = false; pause(false);
-  if (dojo) { phase = "fight"; since = 9; }        // nobody to count down for
+  if (dojo) { phase = "fight"; since = 9; pick(drill); }        // nobody to count down for
 }
 // Leave a match early. It doesn't go on the record.
 function quit() {
@@ -722,25 +727,100 @@ function quit() {
   wipe(); trailUs.clear(); trailThem.clear();
   menu(); $("fight").focus({ preventScroll: true });
 }
-// The dojo: where its things are, and how hard they were hit.
+// The dojo. Each drill starts when you drive into the white ring and is timed. Once it is
+// done the ring comes back, so another go needs no button.
 let pins = 0, parted = 0, told = 0;          // what the referee has called so far
-let dojo = false, struckJ = 0, blow = null, hardest = 0;
+let dojo = false, struckJ = 0, blow = null, down = 0;
+const LAY = { pins: 1, ball: 2, block: 4, posts: 8 };      // as in world3d.h
+const HOME = [-.45, 0], HOOP = .14, HOLD_S = 10, BLOCK_J = 150;
+const GATES = [[-.125, -.62], [.1, -.9], [.325, -.62], [.8, -.45], [.6, .55], [0, .75], [-.6, .55]];
+const DRILLS = {
+  gates: { name: "Gates", lay: LAY.posts, at: r => GATES[r.n], done(r) {
+    if (Math.hypot(s.x - GATES[r.n][0], s.y - GATES[r.n][1]) < HOOP) { r.n++; sound.tick(); }
+    return r.n / GATES.length;
+  } },
+  follow: { name: "Follow", lay: 0, at: r => [-.45 * Math.cos(.28 * r.t), .55 * Math.sin(.56 * r.t)], size: 1.45, done(r, dt) {
+    const [x, y] = this.at(r); r.in = Math.hypot(s.x - x, s.y - y) < HOOP * this.size; if (r.in) r.n += dt;
+    return r.n / HOLD_S;
+  } },
+  pins: { name: "Pins", lay: LAY.pins, done: () => down / 6, look: () => {
+    const up = things.slice(0, 6).filter(o => o.userData.up); return up.length ? [0, 1].map(k => up.reduce((a, o) => a + o.position.getComponent(k), 0) / up.length) : null;
+  } },
+  block: { name: "Block", lay: LAY.block, done: r => r.n / BLOCK_J, look: () => [s.fx, s.fy] },
+  free: { name: "Free", lay: 15 },
+};
+let drill = "gates", go = null, took = 0, armed = false, bests = {};
+try { drill = localStorage.getItem("melty-drill") || drill; bests = JSON.parse(localStorage.getItem("melty-drills")) || {}; } catch { }
+if (!DRILLS[drill]) drill = "gates";
+const seconds = t => t.toFixed(1);
+$("drills").innerHTML = Object.entries(DRILLS).map(([k, d]) => `<button type="button" data-v="${k}">${d.name}</button>`).join("");
+$("drills").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { pick(b.dataset.v); b.blur(); } });
+
+// The rings on the floor: the one to drive to, and the one after it.
+const hoops = [0, 1].map(() => {
+  const o = new THREE.Group(), flat = opacity => new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity, depthWrite: false, toneMapped: false });
+  add(o, new THREE.RingGeometry(HOOP - .014, HOOP, 72), flat(1)).castShadow = false; add(o, new THREE.CircleGeometry(HOOP - .014, 72), flat(1)).castShadow = false;
+  o.position.z = .0012; o.visible = false; scene.add(o); return o;
+});
+function hoop(o, at, color, line, fill, size = 1) {
+  o.visible = !!at; if (!at) return;
+  o.position.x = at[0]; o.position.y = at[1]; o.scale.set(size, size, 1);
+  o.children.forEach((c, i) => { c.material.color.set(color); c.material.opacity = i ? fill : line; });
+}
+// Where to look, besides at us.
+const goal = () => { const d = DRILLS[drill]; return drill === "free" ? null : !go ? HOME : d.look ? d.look() : d.at(go); };
+
 function place() {
   if (!dojo) return;
-  const v = sim.props(); let down = 0;
-  things.forEach((o, i) => { const k = 5 + 7 * i; o.position.set(v[k], v[k + 1], v[k + 2]); o.quaternion.set(v[k + 4], v[k + 5], v[k + 6], v[k + 3]); if (i < 6 && 1 - 2 * (v[k + 4] ** 2 + v[k + 5] ** 2) < .7) down++; });
-  $("drill").textContent = `Best hit ${Math.round(hardest)} J, ${down} of 6 pins down`;
+  const v = sim.props(); down = 0;
+  things.forEach((o, i) => {
+    const k = 5 + 7 * i; o.position.set(v[k], v[k + 1], v[k + 2]); o.quaternion.set(v[k + 4], v[k + 5], v[k + 6], v[k + 3]); o.visible = v[k] < 2;
+    if (i < 6) { o.userData.up = 1 - 2 * (v[k + 4] ** 2 + v[k + 5] ** 2) > .7; if (!o.userData.up) down++; }
+  });
+  posts.visible = !!(DRILLS[drill].lay & LAY.posts);
+  const d = DRILLS[drill], best = bests[drill], beat = 1 + .25 * Math.sin(since * 5);
+  if (drill === "free") hoops.forEach(o => o.visible = false);
+  else if (!go) { hoop(hoops[0], HOME, "#fff", .95, calm ? .2 : .2 * beat); hoop(hoops[1], null); }
+  else {
+    hoop(hoops[0], d.at?.(go), "#cfe85a", .95, go.in ? .45 : .2, d.size); hoop(hoops[1], drill === "gates" ? GATES[go.n + 1] : null, "#fff", .4, 0);
+  }
+  $("time").hidden = $("bar").hidden = drill === "free";
+  $("time").firstElementChild.textContent = seconds(go ? go.t : took);
+  $("best").textContent = best ? `best ${seconds(best)}` : ""; $("bar").firstElementChild.style.width = `${100 * (go ? go.part : 0)}%`;
 }
-function drill() {
+function train(dt) {
   const v = sim.props(), j = v[1] - struckJ; struckJ = v[1];
+  if (go) {
+    go.t += dt; if (drill === "block") go.n += j;
+    go.part = Math.min(1, DRILLS[drill].done(go, dt));
+    if (go.part >= 1) {
+      const t = took = go.t, old = bests[drill]; go = null; armed = false;
+      if (!old || t < old) { bests[drill] = t; try { localStorage.setItem("melty-drills", JSON.stringify(bests)); } catch { } }
+      call(seconds(t), !old || t < old ? "New best" : `Best ${seconds(old)}`, 900); told = since + 1.8;
+    }
+  } else if (drill !== "free") {
+    const far = Math.hypot(s.x - HOME[0], s.y - HOME[1]);
+    if (far > 2 * HOOP) armed = true;
+    // Things knocked about since the last go are put back as the clock starts.
+    if (armed && far < HOOP) { go = { t: 0, n: 0, part: 0 }; sim.lay(DRILLS[drill].lay); place(); sound.tick(true); }
+  }
   if (j > .02) { blow ||= { j: 0 }; blow.j += j; blow.t = s.time; blow.at = [v[2], v[3], v[4]]; }
   if (!blow || s.time - blow.t < .04) return;
-  const [x, y, z] = blow.at, n = blow.j; blow = null; hardest = Math.max(hardest, n);
+  const [x, y, z] = blow.at, n = blow.j; blow = null;
   if (n < .3) return;
   burst(x, y, z, Math.min(n, 12), s.y - y, x - s.x); sound.hit(Math.max(1, n), x); shake = Math.max(shake, Math.min(.7, n / 30));
   if (n >= 1) shout(x, y, .08, `${Math.round(n)} J`, "#dff07a");
 }
-function tidy() { if (dojo && phase === "fight") { sim.stand(); wipe(); place(); } }
+// Another go, from wherever we are.
+function tidy() {
+  if (!dojo || phase !== "fight") return;
+  go = null; took = 0; armed = Math.hypot(s.x - HOME[0], s.y - HOME[1]) > HOOP; sim.lay(DRILLS[drill].lay); wipe(); place();
+}
+function pick(d) {
+  drill = d; try { localStorage.setItem("melty-drill", d); } catch { }
+  for (const b of $("drills").children) b.setAttribute("aria-pressed", b.dataset.v === d);
+  $("stand").textContent = d === "free" ? "Reset" : "Retry"; tidy();
+}
 function pause(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; sound.pause(p); }
 
 function call(text, small = "", beep = 0) {
@@ -758,7 +838,57 @@ function shout(x, y, z, text, color) {
   e.animate([{ transform: `translate(${px}px,${py}px) scale(1.4)`, opacity: 1 }, { transform: `translate(${px}px,${py - 26}px)`, opacity: 1, offset: .25 }, { transform: `translate(${px}px,${py - 60}px)`, opacity: 0 }], { duration: 1100, easing: "ease-out" }).onfinish = () => e.remove();
 }
 
+// An EdgeTX radio, such as the Zorro, as a USB joystick: channels 1 to 8 are axes and
+// the rest buttons. Its switches go through the robot's own code (radio() in web3d.c).
+const RADIO = /1209.*4f54|zorro|edgetx|opentx|radiomaster/i, MODES = ["Stopped", "SPIN", "DRIFT"];
+// `keys`: the keyboard drives although it is plugged in, until the radio moves again.
+const radio = { on: false, ch: [], state: 0, start: false, keys: false, last: [] };
+function tune() {
+  let pad;
+  try { pad = [...navigator.getGamepads()].find(p => p?.connected && RADIO.test(p.id)); } catch { }
+  if (!!pad !== radio.on) {
+    radio.on = !!pad; radio.start = true; radio.keys = false; radio.last = [];
+    if (!pad && !auto && phase === "fight") pause(true);     // the robot would stop too
+    if (pad && trick) ask(0);
+    $("rc-on").hidden = !pad; $("tricks").hidden = auto || byRadio();
+  }
+  if (!pad) { if (radio.state) sim?.radio(0, Array(10).fill(0)); radio.state = 0; $("rc").textContent = $("rc-menu").textContent = ""; $("rc-how").textContent = "Not connected. Plug it in by USB, choose USB Joystick (HID) on its screen, then press SA."; return false; }
+  const ch = radio.ch = Array.from({ length: 10 }, (_, i) => i < 8 ? pad.axes[i] ?? NaN : pad.buttons[i - 8]?.pressed ? 1 : -1);
+  if (!radio.last.length) radio.last = [...ch];
+  if (ch.some((v, i) => Math.abs(v - radio.last[i]) > .2)) { radio.last = [...ch]; hand(false); }
+  // Some browsers pass on only six axes, which leaves out SB and SC.
+  const seen = [...ch], short = Number.isNaN(ch[7]); if (short) seen[7] = 1;
+  radio.drive = { x: seen[0], y: seen[1], trim: 0 };
+  const was = radio.state & 3; radio.state = sim ? sim.radio(1, seen) : 0;
+  const arm = radio.state & 3, mode = radio.state >> 2 & 3;
+  if (arm === 2 && was !== 2 && auto && phase === "fight") driver(false);
+  if (ch[8] > 0 && !radio.start && !$("settings").open) { if (phase === "menu" || phase === "result") begin(); else tidy(); }
+  radio.start = ch[8] > 0;
+  $("rc").textContent = auto || radio.keys ? "" : arm === 0 ? "Flip SF up, then down to arm" : arm === 1 ? "Flip SF down to arm"
+    : mode === 1 && Math.hypot(seen[0], seen[1]) > .3 ? "SPIN doesn’t steer. Move SC up to DRIFT"
+    : mode ? `${MODES[mode]} at ${radio.state & 16 ? 75 : 65}%` : "Stopped. Move SC to spin";
+  $("rc-menu").textContent = "Zorro connected. SA starts, SF arms.";
+  if ($("settings").open) meters(short);
+  return !radio.keys;
+}
+// Whether the radio drives. Pressing a key takes over from it; moving it takes over again.
+const byRadio = () => radio.on && !radio.keys;
+function hand(keys) {
+  if (!radio.on || radio.keys === keys) return;
+  radio.keys = keys; if (trick) ask(0);
+  $("tricks").hidden = auto || byRadio();
+}
+// Settings shows every channel, to check the radio against the robot.
+function meters(short) {
+  for (const e of $("rc-bars").children) {
+    const v = radio.ch[e.dataset.ch - 1], b = e.querySelector("i"); e.classList.toggle("none", Number.isNaN(v));
+    b.style.left = 50 + 50 * Math.min(v || 0, 0) + "%"; b.style.width = 50 * Math.abs(v || 0) + "%";
+  }
+  $("rc-how").textContent = short ? "Connected, but this browser can’t read SB or SC, so the robot stays in DRIFT. Chrome can." : "Connected.";
+}
+
 function sticks() {
+  if (tune()) return radio.drive;
   const k = (...n) => n.some(q => keys.has(q)) ? 1 : 0;
   let x = k("d", "arrowright") - k("a", "arrowleft"), y = k("w", "arrowup") - k("s", "arrowdown"), trim = .6 * (k("e") - k("q"));
   const n = Math.hypot(x, y) || 1, gain = keys.has("shift") ? .4 : 1;
@@ -803,11 +933,11 @@ function run(dt) {
     debt -= STEP; asked++;
     if (performance.now() - start > 22) continue;      // a slow device gets slow motion
     done++;
-    read(sim.run(STEP, auto ? 0 : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
+    read(sim.run(STEP, auto ? 0 : byRadio() ? (opt.line ? 4 : 3) : stick.trim ? 1 : 2, stick.x, stick.y, stick.trim, trick));
     if (trick && s.trick === DONE) ask(0);
     if (phase === "fight" || (phase === "after" && since < .4)) film.push(FILMED.map(k => s[k]));
     if (phase !== "result") notice();
-    if (dojo) drill();
+    if (dojo) train(STEP / TICKS);
   }
   place();
   if (film.length > 6000) film.splice(0, 2000);
@@ -902,7 +1032,7 @@ const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 // `slow` is how fast it is being shown, which decides how much blurs.
 function pose(p, slow, dt) {
   melty.position.set(p.x, p.y, p.z); melty.quaternion.set(p.qx, p.qy, p.qz, p.qw).normalize();
-  foe.position.set(p.fx, p.fy, p.fz); foe.quaternion.set(p.fqx, p.fqy, p.fqz, p.fqw).normalize();
+  foe.position.set(p.fx, p.fy, p.fz); foe.quaternion.set(p.fqx, p.fqy, p.fqz, p.fqw).normalize(); foe.visible = p.fx < 2;
   weapon.rotation[flat ? "z" : "y"] = flat ? p.weapon : -p.weapon;
   up.set(0, 0, 1).applyQuaternion(melty.quaternion); const over = up.z < 0; if (over) up.negate();
 
@@ -945,8 +1075,9 @@ function shoot(dt, p) {
     want.set(0, 0, .01); wantEye.set(d * Math.cos(a), d * Math.sin(a), d * .5); ease = 8;
   } else {
     // In practice only we are worth watching.
-    const near = practice && phase !== "result", dx = near ? 0 : p.fx - p.x, dy = near ? 0 : p.fy - p.y, far = dojo ? .45 : Math.hypot(dx / Math.min(1.5, wide), dy);
-    want.set(p.x + dx / 2, p.y + dy / 2, .02); if (dojo) want.multiplyScalar(wide < 1 ? .9 : .6);
+    const near = practice && phase !== "result", to = dojo && near ? goal() : null,
+      dx = to ? to[0] - p.x : near ? 0 : p.fx - p.x, dy = to ? to[1] - p.y : near ? 0 : p.fy - p.y, far = Math.max(dojo ? .45 : 0, Math.hypot(dx / Math.min(1.5, wide), dy));
+    want.set(p.x + dx / 2, p.y + dy / 2, .02); if (dojo) { ease = 2.5; if (!to) want.multiplyScalar(wide < 1 ? .9 : .6); }
     if (phase === "result") {
       const a = -Math.PI / 2 + .5 * Math.sin(since * .25), d = .6 * narrow + far * 1.5;
       wantEye.set(want.x + d * Math.cos(a), want.y + d * Math.sin(a), d * .55); ease = since < .05 ? 99 : 4;
@@ -1063,11 +1194,12 @@ $("settings").addEventListener("close", () => { if (phase === "fight") pause(hel
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || $("settings").open) return;
   const k = e.key.toLowerCase(), playing = phase === "fight" || phase === "count";
-  if (playing && /^(arrow|[wasdqe]$)/.test(k)) { e.preventDefault(); if (auto) driver(false); }
+  if (playing && /^(arrow|[wasdqecv ]$)/.test(k)) { e.preventDefault(); hand(true); if (auto) driver(false); }
   if (k === "t" && playing && !dojo) driver(!auto);
-  if ((k === "c" || k === "v") && phase === "fight" && !e.repeat) { if (auto) driver(false); ask(k === "c" ? 1 : 2); }
+  if ((k === "c" || k === "v" || k === " ") && phase === "fight" && !e.repeat) { ask(k === "c" ? 1 : k === "v" ? 2 : 3); }
   if (k === "x" && !e.repeat) quit();
   if (k === "r" && !e.repeat) tidy();
+  if (dojo && playing && /^[1-5]$/.test(k)) pick(Object.keys(DRILLS)[k - 1]);
   if ((k === "p" || k === "escape") && phase === "fight" && !e.repeat) pause(!paused);
   if (k === "enter" && (phase === "menu" || phase === "result") && document.activeElement?.tagName !== "BUTTON") begin();
   keys.add(k);
@@ -1080,7 +1212,7 @@ let from = null; const thumb = $("thumb");
 cv.addEventListener("pointerdown", e => {
   if (phase !== "fight" && phase !== "count") return;
   try { cv.setPointerCapture(e.pointerId); } catch { }
-  from = [e.clientX, e.clientY]; drag = { x: 0, y: 0 }; if (auto) driver(false);
+  from = [e.clientX, e.clientY]; drag = { x: 0, y: 0 }; hand(true); if (auto) driver(false);
   thumb.hidden = false; thumb.style.left = from[0] + "px"; thumb.style.top = from[1] + "px"; thumb.firstElementChild.style.transform = "";
 });
 cv.addEventListener("pointermove", e => {

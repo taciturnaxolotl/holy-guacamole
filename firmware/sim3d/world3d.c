@@ -205,6 +205,8 @@ void world3d_contacts(world3d_t *w, double time_s, double damping) {
     }
 }
 
+#define RING_KG 0.126
+
 const build3d_t build3d_default = { .wheel_inertia = 1, .wheel_r = 1, .wheel_out = 1, .kv = 1,
                                     .motor_size = 1, .rim = 1, .tilt = 1, .size = 1,
                                     .tooth = 1, .tread = 1 };
@@ -249,7 +251,13 @@ void world3d_build(world3d_t *w, const build3d_t *b) {
         m->geom_pos[3 * g + 1] = (k ? -0.5 : 0.5) * (tip + root);
         m->geom_size[3 * g + 1] = 0.5 * (tip - root);
         m->geom_rbound[g] = mju_norm3(m->geom_size + 3 * g);
+        m->geom_pos[3 * g + 2] = b->ring_z;
     }
+    /* A ring off the middle moves the balance point with it, and makes tipping slower. */
+    m->geom_pos[3 * ring + 2] = b->ring_z;
+    m->body_ipos[3 * w->melty_body + 2] += RING_KG / m->body_mass[w->melty_body] * b->ring_z;
+    for (int k = 0; k < 2; k++)
+        I[k] += RING_KG * (1.0 - RING_KG / m->body_mass[w->melty_body]) * b->ring_z * b->ring_z;
     for (int k = 0; k < 2; k++) {
         int g = mj_name2id(m, mjOBJ_GEOM, foot[k]);
         m->geom_pos[3 * g + 1] *= b->size;
@@ -345,6 +353,7 @@ void world3d_place(world3d_t *w, double x, double y, double rpm, double heading,
     v[5] = inverted ? -spin : spin;
     w->d->qvel[w->wheel_v[0]] = w->d->qvel[w->wheel_v[1]] = spin * w->wheel_out / w->wheel_r;
     ekf_init(&w->ekf, (float)v[5]);
+    attitude_init(&w->attitude, inverted);
     w->board[BOARD_MAIN].ready = w->board[BOARD_ESC].ready = false;   /* moving it is no knock */
     mj_forward(w->m, w->d);
 }
@@ -760,6 +769,9 @@ static void shake_boards(world3d_t *w) {
     }
 }
 
+/* Where the dojo keeps what a drill does not use: on the floor, outside the walls. */
+#define AWAY_M 5.0
+
 /* Steps can be longer while nothing hard is near enough to touch. */
 static bool all_clear(const world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q, *f = w->d->qpos + w->foe_q;
@@ -768,20 +780,69 @@ static bool all_clear(const world3d_t *w) {
         const mjtNum *p = w->d->qpos + w->prop_q[i];
         if (hypot(q[0] - p[0], q[1] - p[1]) < FAR_M) return false;
     }
-    return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M &&
-           fmax(fabs(q[0]), fabs(q[1])) < 1.10 && fmax(fabs(f[0]), fabs(f[1])) < room &&
+    /* The dojo's block can be out of the way, past the walls. */
+    bool gone = w->props && f[0] > 0.9 * AWAY_M;
+    return hypot(q[0] - f[0], q[1] - f[1]) > FAR_M && fmax(fabs(q[0]), fabs(q[1])) < 1.10 &&
+           (gone || fmax(fabs(f[0]), fabs(f[1])) < room) &&
            world3d_up(w) * world3d_up(w) > 0.98 && fabs(world3d_foe_up(w)) > 0.98 &&
            q[2] < w->wheel_r + 0.009;
 }
 
-void world3d_stand_props(world3d_t *w) {
+/* Which of LAY_* a loose thing is: six pins, then the ball. */
+static int prop_kind(int i) { return i < 6 ? LAY_PINS : LAY_BALL; }
+
+static void put_prop(world3d_t *w, int i, double x, double y) {
+    mjtNum *q = w->d->qpos + w->prop_q[i];
+    mju_copy(q, w->m->qpos0 + w->prop_q[i], 7);
+    q[0] = x;
+    q[1] = y;
+    mju_zero(w->d->qvel + w->prop_v[i], 6);
+}
+
+static void solid(world3d_t *w, int g, bool on) {
+    w->m->geom_contype[g] = on;
+    w->m->geom_conaffinity[g] = on ? 13 : 0;        /* as in arena.xml */
+}
+
+void world3d_lay_step(world3d_t *w) {
     const mjtNum *q = w->d->qpos + w->melty_q;
     for (int i = 0; i < w->props; i++) {
         const mjtNum *home = w->m->qpos0 + w->prop_q[i];
-        if (hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
-        mju_copy(w->d->qpos + w->prop_q[i], home, 7);
-        mju_zero(w->d->qvel + w->prop_v[i], 6);
+        if (!(w->waiting >> i & 1) || hypot(q[0] - home[0], q[1] - home[1]) < 0.13) continue;
+        put_prop(w, i, home[0], home[1]);
+        w->waiting &= ~(1 << i);
     }
+    const mjtNum *block = w->m->qpos0 + w->foe_q;
+    if (w->waiting >> MAX_PROPS & 1 && hypot(q[0] - block[0], q[1] - block[1]) > 0.17) {
+        world3d_place_foe(w, block[0], block[1], 3.14159265, 0.0, 0.0);
+        w->waiting &= ~(1 << MAX_PROPS);
+    }
+    for (int k = 0; k < 3; k++) {
+        char name[] = { 'p', 'o', 's', 't', '_', (char)('0' + k), 0 };
+        int bit = 1 << (MAX_PROPS + 1 + k), g = w->waiting & bit ? mj_name2id(w->m, mjOBJ_GEOM, name) : -1;
+        if (g < 0 || hypot(q[0] - w->m->geom_pos[3 * g], q[1] - w->m->geom_pos[3 * g + 1]) < 0.13) continue;
+        solid(w, g, true);
+        w->waiting &= ~bit;
+    }
+}
+
+void world3d_lay(world3d_t *w, int what) {
+    w->laid = what;
+    w->waiting = 0;
+    for (int i = 0; i < w->props; i++) {
+        if (what & prop_kind(i)) w->waiting |= 1 << i;
+        else put_prop(w, i, AWAY_M, 0.2 * i);
+    }
+    if (what & LAY_BLOCK) w->waiting |= 1 << MAX_PROPS;
+    else world3d_place_foe(w, AWAY_M, -0.5, 0.0, 0.0, 0.0);
+    for (int k = 0; k < 3; k++) {
+        char name[] = { 'p', 'o', 's', 't', '_', (char)('0' + k), 0 };
+        int g = mj_name2id(w->m, mjOBJ_GEOM, name);
+        if (g < 0) continue;
+        if (!(what & LAY_POSTS)) solid(w, g, false);
+        else if (!w->m->geom_contype[g]) w->waiting |= 1 << (MAX_PROPS + 1 + k);
+    }
+    world3d_lay_step(w);
 }
 
 float world3d_trim(const world3d_t *w) {
@@ -791,7 +852,12 @@ float world3d_trim(const world3d_t *w) {
 void world3d_line_up(world3d_t *w) {
     double up = w->d->xmat[9 * w->melty_body + 8];
     if (fabs(world3d_rpm(w)) > SLOW_RPM || fabs(up) < 0.9) return;
-    w->state.upside_down = up < 0.0;
+    float shown = w->est.heading - w->state.heading_trim;
+    if (w->state.upside_down != (up < 0.0)) {       /* the heading counts the other way now */
+        app_turned_over(&w->state);
+        w->est.heading = -w->est.heading;
+        w->led_error += up > 0.0 ? 2.0f * shown : -2.0f * shown;
+    }
     w->state.heading_trim -= up > 0.0 ? w->led_error : -w->led_error;
     w->shown_prev = wrap_0_2pi(w->est.heading - w->state.heading_trim);
     w->led_error = 0.0f;
@@ -813,6 +879,11 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     app_command_t cmd = { .armed = w->power && w->motors, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH,
                           .attack = true, .stick_x = stick_x, .stick_y = stick_y,
                           .trick = w->trick };
+    if (w->radio) {
+        cmd.armed = cmd.armed && w->radio->armed;
+        cmd.mode = w->radio->mode;
+        cmd.attack = w->radio->attack;
+    }
     if (w->brake) cmd = (app_command_t){ .armed = cmd.armed, .mode = cmd.mode, .speed = SPEED_OFF };
     if (w->never_flips) w->state.heading_trim -= trim * TRIM_RATE * (float)TICK_S;
     else app_state_step(&w->state, &w->cfg, &w->est, trim, (float)TICK_S);
@@ -869,7 +940,14 @@ void world3d_tick(world3d_t *w, float stick_x, float stick_y, float trim) {
     w->accel_z = (float)acc[0][2];
     mat_t z;
     measure(acc, d->sensordata[w->gyro_s + 2], w->accel_gain, &z);
+    float gx = (float)d->sensordata[w->gyro_s], gy = (float)d->sensordata[w->gyro_s + 1];
+    gx = clampf(gx, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS);
+    gy = clampf(gy, -GYRO_FULL_SCALE_RADS, GYRO_FULL_SCALE_RADS);
+    if (w->cfg.follow_tilt) attitude_unrock(&z, gx, gy);
     w->est = heading_ekf_step(&w->ekf, &z, (float)TICK_S);
+    if (w->cfg.follow_tilt)
+        w->est.heading = attitude_step(&w->attitude, gx, gy, w->est.heading,
+                                       w->state.upside_down, (float)TICK_S);
 
     /* The LED is on body y and flashes once a turn. */
     float shown = wrap_0_2pi(w->est.heading - w->state.heading_trim);

@@ -8,20 +8,21 @@
  * (spin power is a preset level set while armed), and the left stick X trims
  * the heading reference ("front").
  *
- * Channel order is the EdgeTX AETR layout from model05.yml (see
- * sim/zorro_detect.c). Radio channel N is 0-based index N-1. Verify with the
- * `chanmon` debug image.
+ * Sticks are in the EdgeTX AETR order (mode 2), checked on the Zorro itself. Radio
+ * channel N is 0-based index N-1. Verify the switches with the `chanmon` debug image.
  *
- *   idx 0  ch1  Aileron   Left stick X   -> heading trim
+ *   idx 0  ch1  Aileron   Right stick X  -> translation X (left/right)
  *   idx 1  ch2  Elevator  Right stick Y  -> translation Y (fwd/back)
  *   idx 2  ch3  Throttle  Left stick Y   -> unused
- *   idx 3  ch4  Rudder    Right stick X  -> translation X (left/right)
- *   idx 4  ch5  SE        arm
- *   idx 5  ch6  SF        tricks, if the build has them on: with SF up, mode
+ *   idx 3  ch4  Rudder    Left stick X   -> heading trim
+ *   idx 4  ch5  SF        arm (down)
+ *   idx 5  ch6  SE        tricks, if the build has them on: with SE down, mode
  *                                    SPIN is the coin and DRIFT the car
  *   idx 6  ch7  SB        low: fight log, middle: test log,
- *                                    high: calibration (in SPIN mode only)
- *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT)
+ *                                    high: calibration (in SPIN mode only, and
+ *                                    only if it was so when arming)
+ *   idx 7  ch8  SC        mode (STOP/SPIN/DRIFT). With tricks on and SE up, a quick
+ *                                    flick from DRIFT to SPIN and back hops
  *   idx 9  ch10           attack button
  */
 
@@ -29,9 +30,9 @@
 #include <stdbool.h>
 
 /* Sticks (analog). Translation is the right stick; no throttle channel. */
-#define RC_CH_STICK_X    3   /* ch4: right X -> drift vector x (left/right) */
+#define RC_CH_STICK_X    0   /* ch1: right X -> drift vector x (left/right) */
 #define RC_CH_STICK_Y    1   /* ch2: right Y -> drift vector y (fwd/back)   */
-#define RC_CH_TRIM       0   /* ch1: left X  -> heading-trim nudge          */
+#define RC_CH_TRIM       3   /* ch4: left X  -> heading-trim nudge          */
 
 /* Switches. */
 #define RC_CH_ARM        4   /* ch5:  2/3-pos arm (high = armed)            */

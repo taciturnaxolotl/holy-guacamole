@@ -4,9 +4,9 @@ FDM: slice each half in its print orientation; per-layer unsupported area (islan
 MJF/SLS: min wall >= 1.0 mm, trapped cavities (closed internal shells).
 assembly: vertical insertion sweeps for ring, motors (+wheel, bearing) into the lower half, and upper half onto the stack.
 """
-import math, sys, os, numpy as np, trimesh, cadquery as cq
+import math, os, numpy as np, trimesh, cadquery as cq
 PFX = os.environ.get('PFX', 'v33m')
-from shapely.geometry import Polygon, MultiPolygon
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
 LAYER = 0.2; OVH = LAYER*math.tan(math.radians(45))   # allowed step-out per layer at 45deg
 

@@ -23,6 +23,15 @@
 #define COIN_FELL_S    0.15f    /* lying down again, once it has lasted this long */
 #define COIN_FLAT_RPM  1500.0f  /* turning about its own axis this fast, it lies flat */
 
+/* The hop. Too little spin and it tips over instead of coming down flat. */
+#define HOP_FROM_RPM   2600.0f
+#define HOP_FLICK_S    0.4f     /* the mode switch goes to SPIN and back within this */
+#define HOP_KICK_S     0.03f
+#define HOP_ROCK_S     0.27f
+#define HOP_LAND_S     0.35f
+#define HOP_ROCK_GAIN  0.03f
+#define HOP_LAND_GAIN  0.005f
+
 /* Coming down off the rim to drive. */
 #define FALL_EDGE_RADS 15.0f    /* turning about an axis in its own plane: not lying flat, */
 #define FALL_EDGE_PART 0.2f     /* unless that is only a little of a fast spin */
@@ -55,7 +64,7 @@
 #define CAR_BRAKE_MAX_S 1.5f
 /* The slowest an ESC can report is still 0.4 m/s, and with the motors off it would roll on
  * at that. So keep braking for this long after they read as stopped. */
-#define CAR_BRAKE_HOLD_S 0.25f
+#define CAR_BRAKE_HOLD_S 0.15f
 #define CAR_CHECK_S    0.6f
 #define CAR_CHECK_RADS 25.0f
 #define CAR_CHECK_HELD_RPM 700.0f  /* a wheel this slow by then is being held, not reversed */
@@ -146,6 +155,37 @@ static app_motors_t coin_stand(const app_config_t *cfg, const heading_estimate_t
     c.rock_damp = 0.005f;
     c.slip_margin = 0.18f;
     return app_control_tick(&c, &go, est, state, dt);
+}
+
+static app_motors_t hop(const tricks_t *t, const app_config_t *cfg, const heading_estimate_t *est,
+                        const app_state_t *state, float dt) {
+    app_config_t c = *cfg;
+    app_state_t s = *state;
+    app_command_t go = { .armed = true, .mode = DRIVE_MODE_DRIFT, .speed = SPEED_HIGH, .attack = true };
+    if (t->phase == HOP_KICK) {
+        go.stick_x = t->hop_x;
+        go.stick_y = t->hop_y;
+        c.steer_flat_rpm = 0.0f;
+    }
+    c.rock_damp = t->phase == HOP_ROCK ? -HOP_ROCK_GAIN : HOP_LAND_GAIN;
+    s.no_steer_s = 0.0f;
+    s.wobbling = s.holding = false;
+    return app_control_tick(&c, &go, est, &s, dt);
+}
+
+/* The mode switch flicked from DRIFT to SPIN and back. */
+static bool flicked(tricks_t *t, drive_mode_t mode, float dt) {
+    bool back = false;
+    if (mode == DRIVE_MODE_SPIN && t->was == DRIVE_MODE_DRIFT) t->flick_s = 0.0f;
+    else if (mode == DRIVE_MODE_SPIN && t->flick_s >= 0.0f) {
+        t->flick_s += dt;
+        if (t->flick_s > HOP_FLICK_S) t->flick_s = -1.0f;
+    } else {
+        back = mode == DRIVE_MODE_DRIFT && t->was == DRIVE_MODE_SPIN && t->flick_s >= 0.0f;
+        t->flick_s = -1.0f;
+    }
+    t->was = mode;
+    return back;
 }
 
 static bool lies_flat(const trick_sense_t *s) {
@@ -288,7 +328,7 @@ void tricks_side_step(tricks_t *t, const app_config_t *cfg, app_state_t *state, 
     bool other = car && turning < SIDE_CALM_RADS && (state->upside_down ? upright : on_its_back);
     t->other_way_s = other ? t->other_way_s + dt : 0.0f;
     if (t->other_way_s < SIDE_CONFIRM_S) return;
-    state->upside_down = !state->upside_down;
+    app_turned_over(state);
     t->other_way_s = 0.0f;
 }
 
@@ -310,6 +350,7 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     t->phase_s += dt;
     if (cmd->trick == TRICK_NONE) t->seen_off = true;
     trick_t want = t->seen_off ? cmd->trick : TRICK_NONE;
+    bool flick = flicked(t, cmd->mode, dt) && cmd->trick == TRICK_NONE;
     float rpm = fabsf(est->omega) * RAD_S_TO_RPM, aim;
     if (t->phase == COIN_ROCK || t->phase == CAR_FALL) t->on_rim_s = COIN_LIE_S;
     else if (rpm > COIN_FLAT_RPM) t->on_rim_s = 0.0f;
@@ -319,6 +360,13 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
     case TRICKS_IDLE:
         /* Armed again before the last disarm could turn a motor back. */
         if (t->reversed) enter(t, CAR_PARK);
+        else if (want == TRICK_HOP || flick) {
+            t->trick = TRICK_HOP;
+            float r = hypotf(cmd->stick_x, cmd->stick_y);
+            t->hop_x = r > 0.15f ? cmd->stick_x / r : 0.0f;
+            t->hop_y = r > 0.15f ? cmd->stick_y / r : 1.0f;
+            enter(t, rpm >= HOP_FROM_RPM ? HOP_KICK : TRICKS_DONE);
+        }
         else if (want != TRICK_NONE) {
             t->trick = want;
             /* It cannot drive on its edge: get it down first. */
@@ -399,6 +447,15 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
             enter(t, t->tries < RESTORE_TRIES ? CAR_PARK : TRICKS_FAULT);
         }
         break;
+    case HOP_KICK:
+        if (t->phase_s > HOP_KICK_S) enter(t, HOP_ROCK);
+        break;
+    case HOP_ROCK:
+        if (t->phase_s > HOP_ROCK_S) enter(t, HOP_LAND);
+        break;
+    case HOP_LAND:
+        if (t->phase_s > HOP_LAND_S) enter(t, TRICKS_DONE);
+        break;
     case TRICKS_DONE:
         if (want == TRICK_NONE) enter(t, TRICKS_IDLE);
         break;
@@ -443,6 +500,9 @@ trick_out_t tricks_tick(tricks_t *t, const app_config_t *cfg, const app_command_
         return out;
     case COIN_STAND:
         out.motors = coin_stand(cfg, est, state, dt);
+        return out;
+    case HOP_KICK: case HOP_ROCK: case HOP_LAND:
+        out.motors = hop(t, cfg, est, state, dt);
         return out;
     case CAR_CHECK: {
         /* Gently: if a motor is still reversed this drives off instead. */
