@@ -115,6 +115,12 @@ static void test_download_saved_and_ram_logs(void) {
     ASSERT_TRUE(download(0, 1481, 0));
 }
 
+static void test_gyro(void) {
+    usb_log_gyro(1.0f, -0.5f, 0.0f);
+    ask("GYRO");
+    ASSERT_TRUE(strcmp((char *)from_robot, "GYRO x=57.3 y=-28.6 z=0.0\n") == 0);
+}
+
 static void test_bad_requests(void) {
     ask("BBEGIN 9");
     ASSERT_TRUE(strcmp((char *)from_robot, "no such log\n") == 0);
@@ -138,6 +144,7 @@ static void test_text_dump(void) {
 
 int main(void) {
     RUN_TEST(test_download_saved_and_ram_logs);
+    RUN_TEST(test_gyro);
     RUN_TEST(test_bad_requests);
     RUN_TEST(test_text_dump);
     return test_report();

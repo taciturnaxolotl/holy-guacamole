@@ -20,6 +20,7 @@
  *            with n = 0 or no n. docs/logging.md has the format.
  *   CAL      list the stored speed-calibration points
  *   CALCLEAR forget them (ignored while armed)
+ *   GYRO     how fast the robot is turning about its own x, y and z, deg/s
  *   HELP     list commands
  */
 
@@ -45,6 +46,9 @@ void usb_log_imu(const uint8_t who[3]);
 
 /* Latest raw SI measurements + bias_cal state (queried via IMU command). */
 void usb_log_meas(const float z[7], bool cal_locked, bool cal_stationary, uint32_t quiet_count);
+
+/* The robot's own turning rates, rad/s, for the GYRO command. */
+void usb_log_gyro(float x, float y, float z);
 
 /* Speed-calibration state for the CAL command. Written by core 0. */
 void usb_log_cal(const spin_cal_table_t *t, float trim, bool unsaved);
