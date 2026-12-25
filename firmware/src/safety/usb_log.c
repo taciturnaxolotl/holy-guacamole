@@ -19,6 +19,7 @@ static struct {
     float    heading_deg, omega;
     uint8_t  imu_who[3];
     float    raw_z[7];
+    float    gyro[3];
     uint8_t  cal_locked, cal_stationary;
     uint32_t cal_quiet;
     struct {
@@ -73,6 +74,12 @@ void usb_log_meas(const float z[7], bool cal_locked, bool cal_stationary, uint32
     s_dash.cal_locked = cal_locked ? 1 : 0;
     s_dash.cal_stationary = cal_stationary ? 1 : 0;
     s_dash.cal_quiet = quiet_count;
+}
+
+void usb_log_gyro(float x, float y, float z) {
+    s_dash.gyro[0] = x;
+    s_dash.gyro[1] = y;
+    s_dash.gyro[2] = z;
 }
 
 void usb_log_esc(uint8_t idx, const struct dshot_esc *esc, uint32_t now_ms) {
@@ -156,6 +163,13 @@ static void queue_imu(void) {
         (double)s_dash.raw_z[0], (double)s_dash.raw_z[1],
         (double)s_dash.raw_z[3], (double)s_dash.raw_z[4],
         (double)s_dash.raw_z[5], (double)s_dash.raw_z[6]);
+    if (n > 0) tx_push(line, (uint32_t)n);
+}
+
+static void queue_gyro(void) {
+    int n = snprintf(line, sizeof line, "GYRO x=%.1f y=%.1f z=%.1f\n",
+                     (double)(s_dash.gyro[0] * 57.2958f), (double)(s_dash.gyro[1] * 57.2958f),
+                     (double)(s_dash.gyro[2] * 57.2958f));
     if (n > 0) tx_push(line, (uint32_t)n);
 }
 
@@ -342,6 +356,7 @@ static void service_commands(void) {
                 } else if (!strcmp(rxbuf, "STATUS")) queue_status();
                 else if (!strcmp(rxbuf, "ESC")) queue_esc();
                 else if (!strcmp(rxbuf, "IMU")) queue_imu();
+                else if (!strcmp(rxbuf, "GYRO")) queue_gyro();
                 else if (!strcmp(rxbuf, "CAL")) queue_cal();
                 else if (!strcmp(rxbuf, "LOGS")) queue_logs();
                 else if (!strcmp(rxbuf, "CALCLEAR")) {
@@ -353,7 +368,7 @@ static void service_commands(void) {
                     }
                 }
                 else if (!strcmp(rxbuf, "HELP") || !strcmp(rxbuf, "?"))
-                    tx_push_str("cmds: STATUS, ESC, IMU, CAL, CALCLEAR, LOGS, DUMP, BBEGIN/BREAD/BEND, HELP\n");
+                    tx_push_str("cmds: STATUS, ESC, IMU, GYRO, CAL, CALCLEAR, LOGS, DUMP, BBEGIN/BREAD/BEND, HELP\n");
             }
             rxlen = 0;
         } else if (rxlen < sizeof rxbuf - 1) {

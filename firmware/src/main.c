@@ -535,8 +535,10 @@ int main(void) {
             }
             bias_cal_apply(&s_bias_cal, &z);
 
-            float gyro_x = 0.0f, gyro_y = 0.0f;
-            if (!zupt) imu_gyro_xy(samples, &gyro_x, &gyro_y);
+            float gyro_x, gyro_y;
+            imu_gyro_xy(samples, &gyro_x, &gyro_y);
+            usb_log_gyro(gyro_x, gyro_y, imu_gyro_z(samples));
+            if (zupt) gyro_x = gyro_y = 0.0f;
             if (app_cfg.follow_tilt) attitude_unrock(&z, gyro_x, gyro_y);
 
             heading_estimate_t est;

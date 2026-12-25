@@ -16,3 +16,7 @@ crush.json
 # Python
 __pycache__/
 *.pyc
+
+# Training runs
+firmware/runs/
+firmware/.venv/

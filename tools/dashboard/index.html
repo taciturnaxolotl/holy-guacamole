@@ -44,6 +44,7 @@
   <span>|</span>
   <a href="#live" id="tab_live"><b>Live</b></a>
   <a href="#health" id="tab_health">Hardware</a>
+  <a href="#cal" id="tab_cal">Calibration</a>
   <a href="#log" id="tab_log">Flight log</a>
   <span class="spacer"></span>
   <span id="conn">disconnected</span>
@@ -125,6 +126,25 @@
       </fieldset>
     </div>
   </div>
+</div>
+
+<!-- ============ CALIBRATION ============ -->
+<div id="view_cal" class="view">
+  <fieldset>
+    <legend>Gyro directions</legend>
+    <p>Tilt following needs the gyro to read the right way round. Take the weapon ring off and
+    leave the battery out. Hold the robot top up, with the switch end pointing away from you.</p>
+    <p><button id="gyrostart" disabled>Start</button> <b id="gyrosay">connect to start</b></p>
+    <table border="1" id="gyrosteps"></table>
+    <br>
+    <table border="1">
+      <tr><th>Axis</th><th class="num">Turning now</th><th class="num">Turned this step</th></tr>
+      <tr><td>x</td><td class="num" id="gr0">--</td><td class="num" id="ga0">--</td></tr>
+      <tr><td>y</td><td class="num" id="gr1">--</td><td class="num" id="ga1">--</td></tr>
+      <tr><td>z</td><td class="num" id="gr2">--</td><td class="num" id="ga2">--</td></tr>
+    </table>
+    <p id="gyroverdict"></p>
+  </fieldset>
 </div>
 
 <!-- ============ FLIGHT LOG ============ -->
@@ -303,8 +323,10 @@ function setLogs(rows) {
   sel.value = [...sel.options].some(o => o.value === keep) && keep !== "0" ? keep : rows.length ? "1" : "0";
 }
 function handleLine(l) {
+  let m = l.match(/^GYRO x=(-?[\d.]+) y=(-?[\d.]+) z=(-?[\d.]+)/);
+  if (m) { gyroRead([+m[1], +m[2], +m[3]]); return; }
   raw(l);
-  let m = l.match(/^LOG n=(\d+) seq=(\d+) samples=(\d+) ms=(\d+)/);
+  m = l.match(/^LOG n=(\d+) seq=(\d+) samples=(\d+) ms=(\d+)/);
   if (m) { logRows.push({ n:+m[1], seq:+m[2], samples:+m[3], ms:+m[4] }); return; }
   if (/^LOGS \d+/.test(l)) { setLogs(logRows); logRows = []; return; }
   if (l.startsWith("Flight log saved")) { send("LOGS\n"); return; }
@@ -489,6 +511,87 @@ function renderHealth() {
       return `<tr><td>${m.id}</td><td>${m.part}</td><td class="num">${who==null?"--":"0x"+who.toString(16).padStart(2,"0")}</td><td class="num">0x${m.expect.toString(16)}</td><td>${st}</td></tr>`;
     }).join("");
 }
+
+/* ---------- gyro check ---------- */
+const GYRO_STEPS = [
+  { say: "Lift the switch end", axis: 0 },
+  { say: "Lower the right-hand wheel", axis: 1 },
+  { say: "Turn it anticlockwise, seen from above", axis: 2 },
+];
+const GYRO_TURN = 30, GYRO_CLEAR = 2, GYRO_STILL = 8, GYRO_REST_MS = 700, GYRO_BACK = 15;  /* deg, times, deg/s, ms, deg */
+const gyro = { phase: "off", step: 0, got: [], turned: [0,0,0], last: 0, still: 0, asked: 0 };
+const axisName = g => (g.sign < 0 ? "-" : "+") + "xyz"[g.axis];
+function gyroRight(i) {
+  const g = gyro.got[i];
+  return !!g && g.clear && g.axis === GYRO_STEPS[i].axis && g.sign > 0;
+}
+function gyroStart() {
+  Object.assign(gyro, { phase: "rest", step: 0, got: [], turned: [0,0,0], still: 0 });
+  renderGyro();
+}
+function gyroRead(rate) {
+  const now = performance.now(), dt = gyro.last ? Math.min(0.2, (now - gyro.last) / 1000) : 0;
+  gyro.last = now;
+  const moving = Math.max(...rate.map(Math.abs)) > GYRO_STILL;
+  if (moving) gyro.still = 0; else if (!gyro.still) gyro.still = now;
+  if (gyro.phase === "rest") {
+    /* Back flat, not just held still at the top of the last move. */
+    if (moving) rate.forEach((r, i) => { gyro.turned[i] += r * dt; });
+    const back = Math.max(...gyro.turned.map(Math.abs)) < GYRO_BACK;
+    if ((back || !gyro.step) && gyro.still && now - gyro.still > GYRO_REST_MS) {
+      gyro.phase = "move"; gyro.turned = [0,0,0];
+    }
+  } else if (gyro.phase === "move") {
+    /* A pause part way starts the step again, so that slow drift never adds up. */
+    if (moving) rate.forEach((r, i) => { gyro.turned[i] += r * dt; });
+    else if (now - gyro.still > GYRO_REST_MS) gyro.turned = [0,0,0];
+    const size = gyro.turned.map(Math.abs), most = Math.max(...size);
+    if (most >= GYRO_TURN) {
+      const axis = size.indexOf(most), next = Math.max(...size.filter((_, i) => i !== axis));
+      gyro.got[gyro.step++] = { axis, sign: Math.sign(gyro.turned[axis]), clear: most > GYRO_CLEAR * next };
+      gyro.phase = gyro.step < GYRO_STEPS.length ? "rest" : "done";
+    }
+  }
+  rate.forEach((r, i) => {
+    $("gr"+i).innerHTML = r.toFixed(0) + "&deg;/s";
+    $("ga"+i).innerHTML = gyro.turned[i].toFixed(0) + "&deg;";
+  });
+  renderGyro();
+}
+function renderGyro() {
+  const old = port && gyro.asked && performance.now() - Math.max(gyro.last, gyro.asked) > 1500;
+  $("gyrostart").disabled = !port || !gyro.last || old;
+  $("gyrostart").textContent = gyro.phase === "off" ? "Start" : "Start again";
+  $("gyrosay").textContent = !port ? "connect to start" : old ? "no answer: the firmware on the robot is too old for this"
+    : gyro.phase === "rest" ? (gyro.step ? "Got it. Put it back flat and hold still" : "Hold it still")
+    : gyro.phase === "move" ? GYRO_STEPS[gyro.step].say : gyro.phase === "done" ? "Done" : "";
+  $("gyrosteps").innerHTML = "<tr><th>Move</th><th>Should read</th><th>Read</th></tr>" + GYRO_STEPS.map((s, i) => {
+    const g = gyro.got[i];
+    const read = !g ? "--" : gyroRight(i) ? `<span class="ok">${axisName(g)}</span>`
+      : `<span class="bad">${g.clear ? axisName(g) : "two axes at once"}</span>`;
+    const now = gyro.phase === "move" && gyro.step === i;
+    return `<tr><td>${now ? "<b>" + s.say + "</b>" : s.say}</td><td>+${"xyz"[s.axis]}</td><td>${read}</td></tr>`;
+  }).join("");
+  const v = $("gyroverdict");
+  v.className = "";
+  if (gyro.phase !== "done") { v.textContent = ""; return; }
+  if (GYRO_STEPS.every((_, i) => gyroRight(i))) {
+    v.className = "ok";
+    v.textContent = "All three are right. ROBOT_FOLLOW_TILT in firmware/src/main.c can be set to true.";
+  } else if (gyro.got.some(g => !g.clear)) {
+    v.className = "warn";
+    v.textContent = "One of the moves turned the robot two ways at once. Start again, one direction at a time.";
+  } else {
+    v.className = "bad";
+    v.textContent = "Not right. Run it again to be sure, then fix imu_gyro_xy() in firmware/src/estimation/imu_convert.c. Leave ROBOT_FOLLOW_TILT false.";
+  }
+}
+setInterval(() => {
+  if (!port) { Object.assign(gyro, { phase: "off", step: 0, got: [], last: 0, asked: 0 }); }
+  if (!$("view_cal").classList.contains("active")) { gyro.last = gyro.asked = 0; return; }
+  if (port && !dumping) { if (!gyro.asked) gyro.asked = performance.now(); send("GYRO\n"); }
+  if (!port || !gyro.last || performance.now() - gyro.last > 1500) renderGyro();
+}, 50);
 
 /* ---------- flight log (chunked binary BBEGIN/BREAD/BEND) ---------- */
 function crc32(bytes, len) {
@@ -847,9 +950,9 @@ function renderLog() {
 function faultNames(bits){const n=[];for(let i=0;i<FAULTS.length;i++)if(bits&(1<<i))n.push(FAULTS[i]);return n.join(", ")||"none";}
 
 /* ---------- tabs / bootsel ---------- */
-const TAB_LABELS = { live:"Live", health:"Hardware", log:"Flight log" };
+const TAB_LABELS = { live:"Live", health:"Hardware", cal:"Calibration", log:"Flight log" };
 function showView(name){
-  for(const v of ["live","health","log"]){
+  for(const v of Object.keys(TAB_LABELS)){
     $("view_"+v).classList.toggle("active", v===name);
     $("tab_"+v).innerHTML = v===name ? `<b>${TAB_LABELS[v]}</b>` : TAB_LABELS[v];
   }
@@ -887,6 +990,8 @@ $("savecsv").onclick=saveCsv;
 $("boot").onclick=bootsel;
 $("tab_live").onclick=e=>{e.preventDefault();showView("live");};
 $("tab_health").onclick=e=>{e.preventDefault();showView("health");};
+$("tab_cal").onclick=e=>{e.preventDefault();showView("cal");};
+$("gyrostart").onclick=gyroStart;
 $("tab_log").onclick=e=>{e.preventDefault();showView("log");};
 renderHealth();
 </script>
