@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Guac training</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--soft:#666;--line:#e4e4e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--bad:#dc3c3d;--mid:#efefef}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101010;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--bad:#dc3c3d;--mid:#383838}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0}h3{grid-column:1/-1;font-size:16px;margin:12px 0 -6px}p{margin:2px 0 0;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px;margin-top:20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+section.wide{grid-column:1/-1}@media(min-width:1430px){section.two{grid-column:span 2}}svg{display:block;width:100%;margin-top:8px;overflow:visible}
+#tops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;margin-top:16px}
+#tops h2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}.big{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;margin-top:6px}.big b{font-size:48px;line-height:1.1;font-weight:600}.big span{font-size:16px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:14px 0 12px}.facts b{display:block;font-size:20px;line-height:1.2;font-weight:600}.facts span{color:var(--soft)}
+text{fill:var(--soft);font-size:12px}.key{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;color:var(--soft)}
+.key i{display:inline-block;width:16px;height:2px;margin-right:6px;vertical-align:middle}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;box-shadow:0 2px 8px #0003;display:none}
+details{margin-top:20px;color:var(--soft)}table{border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 12px 2px 0;text-align:right}
+.scroll{overflow-x:auto}#tune:empty{display:none}.bar{height:8px;border-radius:4px;background:var(--mid);overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;background:var(--s1)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pair figure{margin:8px 0 0}.pair figcaption{color:var(--soft)}
+main h3 button{all:unset;width:100%;cursor:pointer;pointer-events:none}main svg{touch-action:pan-y}
+@media(max-width:640px){body{padding:14px max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}section{padding:14px}.grid,#tops{gap:12px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px;margin:10px 0}.facts span{display:block;line-height:1.25;font-size:13px}.big b{font-size:40px}
+main h3{margin:6px 0 -4px}main h3 button{pointer-events:auto;box-sizing:border-box;min-height:44px;display:flex;align-items:center;justify-content:space-between}
+main h3 button::after{content:"";width:8px;height:8px;margin:0 6px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}main h3 button[aria-expanded=true]::after{transform:rotate(-135deg)}
+main h3 button:focus-visible{outline:3px solid var(--s1);outline-offset:2px;border-radius:4px}.shut{display:none}summary{padding:12px 0}}
+</style>
+<main><h1>Guac training</h1><p id="now"></p><div class="grid" id="tune"></div><div id="tops"></div><div class="grid" id="grid"></div>
+<details><summary>All the numbers</summary><div class="scroll"><table id="table"></table></div></details><!--MATCHES--></main><div id="tip"></div>
+<script>
+const data = /*DATA*/null;
+let grid = document.getElementById("grid");
+const NS = "http://www.w3.org/2000/svg", tip = document.getElementById("tip");
+const el = (p, n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; p.append(e); return e; };
+const html = (p, n, t, c) => { const e = document.createElement(n); if (t != null) e.textContent = t; if (c) e.className = c; p.append(e); return e; };
+const ms = x => x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : Math.round(x / 1e3) + "k";
+// A mouse gets the numbers under it. A finger covers them, so there they go above it and stay until the next touch.
+const place = e => {
+  tip.style.display = "block"; const w = tip.offsetWidth, h = tip.offsetHeight, over = e.pointerType === "touch" ? e.clientY - h - 28 : e.clientY + 14;
+  tip.style.left = Math.max(8, Math.min(e.clientX + (e.pointerType === "touch" ? -w / 2 : 14), innerWidth - w - 8)) + "px"; tip.style.top = Math.max(8, Math.min(over, innerHeight - h - 8)) + "px";
+};
+const hide = () => { tip.style.display = "none"; document.querySelectorAll(".hair").forEach(h => h.setAttribute("visibility", "hidden")); };
+const tell = (e, f) => { e.onpointermove = e.onpointerdown = f; e.onpointerleave = v => { if (v.pointerType !== "touch") hide(); }; };
+addEventListener("pointerdown", e => { hide(); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); }, true);
+addEventListener("scroll", () => { if (matchMedia("(hover:none)").matches) hide(); }, {passive: true});
+const hover = (e, lines) => {
+  tip.replaceChildren(); lines.forEach((l, i) => html(tip, "div", l).style.color = i ? "" : "var(--soft)");
+  place(e);
+};
+const called = id => ({ddt: "DDT", forked_vert: "Forked spinner", vertical: "Vertical spinner", bar: "Horizontal bar"})[id] || (id[0].toUpperCase() + id.slice(1)).replace("_", " ");
+// A phone starts with the results open and the rest folded.
+const open = new Set(["Results"]); let part;
+function heading(t) { part = t; const b = html(html(grid, "h3"), "button", t); b.type = "button"; b.setAttribute("aria-expanded", open.has(t)); }
+function fold() { for (const e of grid.children) if (e.dataset.part) e.classList.toggle("shut", !open.has(e.dataset.part)); }
+grid.addEventListener("click", e => { const b = e.target.closest("h3 button"); if (!b) return; const t = b.textContent; open.has(t) ? open.delete(t) : open.add(t); b.setAttribute("aria-expanded", open.has(t)); fold(); });
+function card(title, note, wide) { const s = html(grid, "section", null, wide ? "wide" : ""); s.dataset.part = part; html(s, "h2", title); html(s, "p", note); return s; }
+const points = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + +Math.abs(100 * v).toFixed(Math.abs(v) < .02 ? 1 : 0);
+const phi = z => { const t = 1 / (1 + .3275911 * Math.abs(z) / Math.SQRT2), e = 1 - t * (.254829592 + t * (-.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2); return (1 + Math.sign(z) * e) / 2; };
+function headline(r, color, tall) {
+  const s = html(tall, "section"), last = r.rows[r.rows.length - 1], q = r.final || r.study || {}, n = q.pairs || 0, top = html(s, "h2"); html(top, "i").style.background = color; top.append(r.name || "This run");
+  const logged = !n && last && Number.isFinite(last.lead);         // the plain page has only log.csv
+  const lead = n ? (q.gained - q.lost) / n : logged ? last.lead : 0, se = n ? Math.sqrt(((q.gained + q.lost) / n - lead * lead) / n) : logged ? last.range / 1.96 : 0, ok = n >= 20 || logged, sure = se > 0 ? phi(lead / se) : .5;
+  const big = html(s, "div", null, "big"); html(big, "b", ok ? points(lead) : "\u2013"); html(big, "span", ok ? "points ahead of the rules" : "too few matches yet to compare");
+  if (ok) {
+    html(s, "p", `${sure > .975 ? "Clearly ahead" : sure < .025 ? "Clearly behind" : "Too close to call"}: the true lead is probably between ${points(lead - 1.96 * se)} and ${points(lead + 1.96 * se)}.`);
+    const f = html(s, "div", null, "facts"), fact = (v, t) => { const d = html(f, "div"); html(d, "b", v); html(d, "span", t); };
+    if (!r.final) fact(Math.min(99, Math.max(1, Math.round(100 * sure))) + "%", "chance it beats the rules"); if (n) { fact(q.gained, "losses turned into wins"); fact(q.lost, "wins turned into losses"); }
+  }
+  if (ok) html(s, "p", r.final ? `Final test: ${n.toLocaleString("en-US")} new matches, ${r.final.how}.` : n ? `Last ${n} matches during training, not a final test.` : "From matches during training, not a final test.");
+  html(s, "p", last ? `${last.hours.toFixed(1)} h of training, ${ms(last.moments)} moments played, ${ms(last.updates)} learning steps` : "Playing its first matches.");
+}
+function byFoe(runs, colors) {
+  const has = runs.map((r, i) => ({...r, c: colors[i]})).filter(r => r.study && r.study.recent && r.study.recent.some(x => x[0])); if (!has.length) return;
+  const foes = has[0].study.foes.map((id, f) => ({name: called(id), rules: has.reduce(([n, w], r) => [n + r.study.rules[f][0], w + r.study.rules[f][1]], [0, 0]), f})).filter(x => x.rules[0]).sort((a, b) => b.rules[1] / b.rules[0] - a.rules[1] / a.rules[0] || a.f - b.f);
+  const sec = card("Win rate by opponent", "Latest 40 matches against each, easiest first. A filled dot is probably a real change from the rules, a hollow one could be luck."); sec.className = "two";
+  const k = html(sec, "div", null, "key"), key = (c, t, w) => { const d = html(k, "span"), i = html(d, "i"); i.style.cssText = `background:${c};${w}`; d.append(t); };
+  key("var(--soft)", "the rules", "width:3px;height:14px"); has.forEach(r => key(r.c, r.name || "the network", "width:10px;height:10px;border-radius:50%"));
+  const W = Math.max(300, sec.clientWidth - 32), C = Math.max(46, ...has.map(r => has.length > 1 ? 7 * r.name.length + 10 : 0)), tight = W < 480, L = tight ? 14 : 116, R = tight ? 14 : C * has.length + 14, row = tight ? 54 : 30, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v, svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Win rate by opponent"});
+  for (const v of [0, .25, .5, .75, 1]) { if (!tight) el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": "middle"}, 100 * v + "%"); }
+  has.forEach((r, i) => el(svg, "text", {x: W - C * (has.length - 1 - i), y: 12, "text-anchor": "end"}, has.length > 1 ? r.name : "change"));
+  foes.forEach(({name, rules: [n0, w0], f}, j) => {
+    const y = T + row * j + (tight ? 37 : row / 2), label = tight ? y - 20 : y + 4, p0 = w0 / n0, said = [name, `the rules won ${w0} of ${n0}`];
+    if (tight) for (const v of [0, .25, .5, .75, 1]) el(svg, "line", {x1: x(v), x2: x(v), y1: y - 14, y2: y + 15, stroke: "var(--line)"});
+    el(svg, "text", {x: 0, y: label, style: "fill:var(--ink)"}, name);
+    has.forEach((r, i) => {
+      const [n, w] = r.study.recent[f]; if (n < 5) return;
+      // Two shares, with a match won and one lost added to each so 0 of 5 isn't certain.
+      const p = w / n, q = (a, b) => (a + 1) / (b + 2), a = q(w, n), b = q(w0, n0), clear = Math.abs(a - b) > 1.96 * Math.sqrt(a * (1 - a) / (n + 2) + b * (1 - b) / (n0 + 2)), Y = y + (i - (has.length - 1) / 2) * (has.length > 2 ? 8 : 10);
+      el(svg, "line", {x1: x(p0), x2: x(p), y1: Y, y2: Y, stroke: r.c, "stroke-width": 2}); el(svg, "circle", {cx: x(p), cy: Y, r: 4.5, stroke: r.c, "stroke-width": 2, style: `fill:${clear ? r.c : "var(--card)"}`});
+      el(svg, "text", {x: W - C * (has.length - 1 - i), y: label, "text-anchor": "end", style: clear ? "fill:var(--ink);font-weight:600" : ""}, points(p - p0)); said.push(`${r.name || "the network"} won ${w} of its last ${n}`);
+    });
+    el(svg, "line", {x1: x(p0), x2: x(p0), y1: y - 10, y2: y + 10, stroke: "var(--soft)", "stroke-width": 3, "stroke-linecap": "round"});
+    const hit = el(svg, "rect", {x: 0, y: T + row * j, width: W, height: row, fill: "transparent"}); tell(hit, e => hover(e, said));
+  });
+}
+// The rules' own settings, searched for one opponent at a time by tune.py.
+function tuned({foes, played, total, each, check, live, minutes}, into) {
+  const sec = html(into, "section", null, "wide"), n = check / 3, end = f => ["old", "new", "tuned"].every(k => f[k][1] >= n), done = foes.filter(end), num = v => v.toLocaleString("en-US");
+  // As tune.py works it out: how much further ahead a is than b, and the 95% range.
+  const gap = ([wa, na], [wb, nb]) => { const a = wa / na, b = wb / nb; return {by: a - b, sure: Math.abs(a - b) > 1.96 * Math.sqrt(a * (1 - a) / na + b * (1 - b) / nb)}; };
+  const better = (a, b) => done.filter(f => { const g = gap(f[a], f[b]); return g.sure && g.by > 0; }).length;
+  html(sec, "h2", "Tuning the driver for each opponent");
+  if (done.length) {
+    const facts = html(sec, "div", null, "facts"); facts.style.gridTemplateColumns = "1fr 1fr";
+    for (const [v, t] of [[better("new", "old"), "opponents where the new driver clearly beats the old"], [better("tuned", "new"), "where tuning clearly adds to that"]]) { const d = html(facts, "div"); html(d, "b", `${v} of ${done.length}`); html(d, "span", t); }
+  }
+  const at = foes.find(f => f.played < each), wait = minutes == null ? "" : minutes < 90 ? `, about ${Math.max(1, Math.round(minutes))} min left` : `, about ${(minutes / 60).toFixed(1)} h left`;
+  const doing = f => f.played > each - check ? `final check, ${num(f.played - each + check)} of ${num(check)} matches` : `trying settings, ${num(f.played)} of ${num(each - check)} matches`;
+  html(sec, "p", at ? `${live ? "Now on" : "Stopped at"} ${called(at.name)}: ${doing(at)}${live ? wait : ""}.` : `Finished, ${num(played)} matches played.`);
+  const bar = html(sec, "div", null, "bar"); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "Matches played"); bar.setAttribute("aria-valuenow", Math.round(100 * played / total)); html(bar, "i").style.width = 100 * played / total + "%";
+  const sides = [["old", "Old driver", "var(--soft)"], ["new", "New driver", "var(--s1)"], ["tuned", "New, tuned", "var(--s2)"]];
+  const p = html(sec, "p", `Wins in ${n} new matches each. A filled dot is probably a real change (new against old, tuned against new), a hollow one could be luck.`); p.style.marginTop = "14px";
+  const k = html(sec, "div", null, "key"); for (const [id, t, c] of sides) { const d = html(k, "span"), i = html(d, "i"); i.style.cssText = `background:${c};${id === "old" ? "width:3px;height:14px" : "width:10px;height:10px;border-radius:50%"}`; d.append(t); }
+  const W = Math.max(280, sec.clientWidth - 32), tight = W < 560, C = tight ? 52 : 76, L = tight ? 8 : 130, R = tight ? 8 : 3 * C + 20, row = tight ? 58 : 36, T = 22, H = T + row * foes.length + 22, x = v => L + (W - L - R) * v;
+  const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Wins for each opponent with the old, new and tuned driver"}), col = i => W - C * (2 - i);
+  sides.forEach(([, t], i) => el(svg, "text", {x: col(i), y: 12, "text-anchor": "end"}, tight ? t.split(" ").pop().replace("driver", i ? "New" : "Old").replace(/^t/, "T") : t));
+  for (const v of [0, .25, .5, .75, 1]) { if (!tight) el(svg, "line", {x1: x(v), x2: x(v), y1: T, y2: H - 22, stroke: "var(--line)"}); el(svg, "text", {x: x(v), y: H - 4, "text-anchor": tight && v === 0 ? "start" : tight && v === 1 ? "end" : "middle"}, 100 * v + "%"); }
+  foes.forEach((f, j) => {
+    const y = T + row * j + (tight ? 40 : row / 2), label = tight ? y - 21 : y + 4, said = [called(f.name)]; el(svg, "text", {x: 0, y: label, style: "fill:var(--ink)"}, called(f.name));
+    if (tight) for (const v of [0, .25, .5, .75, 1]) el(svg, "line", {x1: x(v), x2: x(v), y1: y - 12, y2: y + 12, stroke: "var(--line)"});
+    if (!sides.some(([id]) => f[id][1])) { el(svg, "text", {x: W, y: label, "text-anchor": "end"}, f.played ? "trying settings" : "not started"); return; }
+    sides.forEach(([id, t, c], i) => {
+      const [w, m] = f[id], from = i && f[sides[i - 1][0]]; if (!m) { el(svg, "text", {x: col(i), y: label, "text-anchor": "end"}, "\u2013"); return; }
+      const sure = from && end(f) && gap(f[id], from).sure, X = x(w / m), Y = y + (i ? 5 * (2 * i - 3) : 0);
+      if (i) { if (from[1]) el(svg, "line", {x1: x(from[0] / from[1]), x2: X, y1: Y, y2: Y, stroke: c, "stroke-width": 2}); el(svg, "circle", {cx: X, cy: Y, r: 4.5, stroke: c, "stroke-width": 2, style: `fill:${sure ? c : "var(--card)"}`}); }
+      else el(svg, "line", {x1: X, x2: X, y1: y - 11, y2: y + 11, stroke: c, "stroke-width": 3, "stroke-linecap": "round"});
+      el(svg, "text", {x: col(i), y: label, "text-anchor": "end", style: sure ? "fill:var(--ink);font-weight:600" : ""}, m < n ? `${w}/${m}` : w); said.push(`${t} won ${w} of ${m}, ${Math.round(100 * w / m)}%`);
+    });
+    const hit = el(svg, "rect", {x: 0, y: T + row * j, width: W, height: row, fill: "transparent"}); tell(hit, e => hover(e, said));
+  });
+}
+function arena({done, taken, half}, of, own) {
+  const all = m => m.flat().reduce((a, b) => a + b, 0); if (!all(done) && !all(taken)) return;
+  const sec = card("Where the damage happens" + of, "The arena from above, by where guac was. Stronger color is a bigger share. Filled in by the live matches below."), pair = html(sec, "div", null, "pair"); sec.className = "two";
+  for (const [m, name, c] of [[done, "Done by guac", own || "var(--s1)"], [taken, "Taken by guac", own || "var(--s2)"]]) {
+    const f = html(pair, "figure"), svg = el(f, "svg", {viewBox: "0 0 200 200", role: "img", "aria-label": name}), n = m.length, total = all(m) || 1, most = Math.max(...m.flat()) || 1, s = 200 / n;
+    html(f, "figcaption", name);
+    m.forEach((row, y) => row.forEach((v, x) => {
+      const r = el(svg, "rect", {x: x * s + .5, y: 200 - (y + 1) * s + .5, width: s - 1, height: s - 1, rx: 1.5, style: `fill:color-mix(in oklab, ${c} ${100 * Math.sqrt(v / most)}%, var(--mid))`});
+      tell(r, e => hover(e, [name, `${(100 * v / total).toFixed(1)}% of it here`]));
+    }));
+  }
+}
+function learned({steer, reach}, of, own = "var(--s2)") {
+  const [n, rx, ry, bx, by] = steer, ok = n.flat().filter(v => v >= 15).length; if (!ok) return;
+  const sec = card("What it has learned" + of, "The opponent is in the middle, facing up. From each place around it, what the network adds to the steering on average. Filled in by the live matches below.");
+  const add = (x, y) => [bx[y][x] - rx[y][x], by[y][x] - ry[y][x]], sizes = n.flatMap((r, y) => r.map((v, x) => v < 15 ? 0 : Math.hypot(...add(x, y)))), up = 1 / Math.max(.05, ...sizes);
+  const k = html(sec, "div", null, "key"); for (const [c, t] of [["var(--soft)", "where the rules steer"], [own, `what the network adds, drawn ${up.toFixed(0)} times as long`]]) { const d = html(k, "span"); html(d, "i").style.background = c; d.append(t); }
+  const S = 360, N = n.length, s = S / N, svg = el(sec, "svg", {viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Average steering around the opponent", style: "max-width:460px;margin-inline:auto"});
+  for (let i = 0; i <= N; i++) { el(svg, "line", {x1: i * s, x2: i * s, y1: 0, y2: S, stroke: "var(--line)"}); el(svg, "line", {y1: i * s, y2: i * s, x1: 0, x2: S, stroke: "var(--line)"}); }
+  const arrow = (x, y, dx, dy, c, w) => {
+    const L = 34, a = Math.atan2(-dy, dx), l = Math.hypot(dx, dy) * L, X = x + l * Math.cos(a), Y = y + l * Math.sin(a), h = Math.min(6, l * .6), p = t => `${X - h * Math.cos(a + t)} ${Y - h * Math.sin(a + t)}`;
+    el(svg, "path", {d: `M${x} ${y}L${X} ${Y}M${p(.5)}L${X} ${Y}L${p(-.5)}`, stroke: c, "stroke-width": w, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round"});
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (n[y][x] < 15) continue;
+    const X = (x + .5) * s, Y = S - (y + .5) * s;
+    arrow(X, Y, rx[y][x], ry[y][x], "var(--soft)", 1.25); const [ax, ay] = add(x, y); arrow(X, Y, ax * up, ay * up, own, 2.25);
+    const r = el(svg, "rect", {x: x * s, y: S - (y + 1) * s, width: s, height: s, fill: "transparent"}), size = v => v.toFixed(2);
+    tell(r, e => hover(e, [`${Math.round(n[y][x] / 10)} s of match here`, `rules ${size(Math.hypot(rx[y][x], ry[y][x]))} of full stick`, `the network adds ${size(Math.hypot(ax, ay))}`]));
+  }
+  const m = S / 2, b = S / (2 * reach) * .05; el(svg, "path", {d: `M${m - b} ${m + b}V${m - b}L${m} ${m - 2 * b}L${m + b} ${m - b}V${m + b}Z`, fill: "var(--ink)", "pointer-events": "none"});
+}
+// Draw out of sight, then swap in only what changed, so the page never shrinks and scrolls.
+let latest, across = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== across) { const now = document.getElementById("now"), said = now.textContent; across = innerWidth; show(latest); now.textContent = said; } });      // a phone turned on its side
+function show(news) {
+  const tops = document.getElementById("tops"), table = document.getElementById("table"), tune = document.getElementById("tune"), seen = grid, next = [tops, seen, table, tune].map(e => e.cloneNode(false));
+  for (const e of [next[1], next[3]]) { e.style.cssText = `position:fixed;top:0;visibility:hidden;width:${seen.clientWidth}px`; e.inert = true; document.querySelector("main").append(e); }
+  grid = next[1]; try { draw(latest = news, next[0], next[2]); if (news.tune) tuned(news.tune, next[3]); fold(); } finally { grid = seen; next[1].remove(); next[3].remove(); }
+  hide(); table.replaceChildren(...next[2].childNodes);
+  for (const [old, fresh] of [[tops, next[0]], [seen, next[1]], [tune, next[3]]]) {
+    const made = [...fresh.children];
+    made.forEach((e, i) => { const o = old.children[i]; if (!o) old.append(e); else if (!o.isEqualNode(e)) o.replaceWith(e); else e.remove(); });
+    while (old.children.length > made.length) old.lastChild.remove();
+  }
+}
+function draw({rows, tests, live, study, name, final, tune, others = []}, tops, t) {
+// Older runs to compare with come first, and each run keeps its color.
+const runs = [...others, {name, rows, tests, study, final}], many = runs.length > 1, colors = ["var(--s1)", "var(--s2)", "var(--s3)"];
+const of = r => many ? `: ${r.name}` : "";
+const lines = (pick, s) => many ? [runs.flatMap((r, i) => pick(r).map(d => ({moments: d.moments, ["v" + i]: d[s.k], ["e" + i]: d[s.e]}))).sort((a, b) => a.moments - b.moments),
+  runs.map((r, i) => ({k: "v" + i, e: s.e && "e" + i, n: r.name, c: colors[i]}))] : [pick(runs[0]), [{c: colors[0], ...s}]];
+const paced = r => r.rows.map((d, i) => { const p = r.rows[i - 5], h = p && d.hours - p.hours; return h > 0 ? {moments: d.moments, play: (d.moments - p.moments) / h, learn: (d.updates - p.updates) / h} : {moments: d.moments}; });
+runs.forEach((r, i) => headline(r, colors[i], tops));
+document.getElementById("now").textContent = (tune ? "Tuning the rules, then the trained networks against the rules they started from." : "The network against the rules it started from, on the same matches.") + (live ? " Updates by itself." : "");
+function ticks(lo, hi) {
+  const raw = (hi - lo) / 6, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].map(k => k * p).find(k => k >= raw), out = [];
+  for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + s * 1e-6; v += s) out.push(Math.abs(v) < s / 1e6 ? 0 : v);
+  return out;
+}
+function chart(title, note, data, series, o = {}) {
+  data = data.filter(r => series.some(s => Number.isFinite(r[s.k])));
+  if (!data.length) return;
+  const sec = card(title, note, o.wide);
+  if (series.length > 1) { const k = html(sec, "div", null, "key"); for (const s of series) { const d = html(k, "span"); html(d, "i").style.background = s.c; d.append(s.n); } }
+  const W = Math.max(280, sec.clientWidth - 32), H = o.h || (o.wide ? 260 : 190), R = 16, T = 10, B = 34, f = o.f || (v => +v.toPrecision(3) + "");
+  const svg = el(sec, "svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title});
+  const all = data.flatMap(r => series.flatMap(s => { const e = s.e ? r[s.e] || 0 : 0; return [r[s.k] - e, r[s.k] + e]; })).filter(Number.isFinite);
+  if (o.zero != null) all.push(o.zero);
+  let lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || Math.abs(hi) || 1) * .08; lo -= o.floor && lo <= pad ? lo : pad; hi += pad;
+  const L = Math.max(44, ...ticks(lo, hi).map(v => 7 * f(v).length + 10));
+  const x1 = Math.max(...data.map(r => r.moments)), x0 = Math.min(...data.map(r => r.moments)), sx = v => L + (W - L - R) * (x1 > x0 ? (v - x0) / (x1 - x0) : .5), sy = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  for (const v of ticks(lo, hi)) { el(svg, "line", {x1: L, x2: W - R, y1: sy(v), y2: sy(v), stroke: "var(--line)"}); el(svg, "text", {x: L - 8, y: sy(v) + 4, "text-anchor": "end"}, f(v)); }
+  if (x1 > x0) for (const v of ticks(x0, x1)) el(svg, "text", {x: sx(v), y: H - 18, "text-anchor": "middle"}, v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : ms(v));
+  el(svg, "text", {x: W - R, y: H - 2, "text-anchor": "end"}, "moments of match played");
+  if (o.zero != null) el(svg, "line", {x1: L, x2: W - R, y1: sy(o.zero), y2: sy(o.zero), stroke: "var(--soft)"});
+  for (const s of series) {
+    const d = data.filter(r => Number.isFinite(r[s.k])); if (!d.length) continue;
+    const path = (g, a) => a.map((r, i) => (i ? "L" : "M") + sx(r.moments).toFixed(1) + " " + sy(g(r)).toFixed(1)).join("");
+    if (s.e && !o.dots) el(svg, "path", {d: path(r => r[s.k] + (r[s.e] || 0), d) + path(r => r[s.k] - (r[s.e] || 0), [...d].reverse()).replace("M", "L") + "Z", fill: s.c, opacity: .15});
+    let was; const calm = new Map(d.map(r => [r, was = was == null ? r[s.k] : .8 * was + .2 * r[s.k]]));      // as W&B's smoothing slider does
+    if (o.smooth) el(svg, "path", {d: path(r => r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 1, opacity: .35});
+    el(svg, "path", {d: path(r => o.smooth ? calm.get(r) : r[s.k], d), fill: "none", stroke: s.c, "stroke-width": 2, "stroke-linejoin": "round"});
+    if (o.dots) for (const r of d) { if (s.e) el(svg, "line", {x1: sx(r.moments), x2: sx(r.moments), y1: sy(r[s.k] - r[s.e]), y2: sy(r[s.k] + r[s.e]), stroke: s.c, "stroke-width": 2}); el(svg, "circle", {cx: sx(r.moments), cy: sy(r[s.k]), r: 5, fill: s.c, stroke: "var(--card)", "stroke-width": 2}); }
+  }
+  const hair = el(svg, "line", {class: "hair", y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden"});
+  tell(svg, e => {
+    const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, r = data.reduce((a, c) => Math.abs(sx(c.moments) - x) < Math.abs(sx(a.moments) - x) ? c : a);
+    hair.setAttribute("x1", sx(r.moments)); hair.setAttribute("x2", sx(r.moments)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(); html(tip, "div", ms(r.moments) + " moments").style.color = "var(--soft)";
+    for (const s of series) {       // two runs have no moments in common, so each gives its nearest
+      const own = data.filter(q => Number.isFinite(q[s.k])); if (!own.length) continue;
+      const q = own.reduce((a, c) => Math.abs(c.moments - r.moments) < Math.abs(a.moments - r.moments) ? c : a), apart = r.moments > own[own.length - 1].moments || r.moments < own[0].moments; if (apart) continue;
+      const d = html(tip, "div"), i = html(d, "i"); i.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:${s.c}`;
+      html(d, "b", f(q[s.k]) + (s.e && q[s.e] ? " \u00b1 " + f(q[s.e]).replace("+", "") : "")); d.append(" " + s.n);
+    }
+    place(e);
+  });
+}
+const pc = v => (v * 100).toFixed(Math.abs(v) < .1 && v ? 1 : 0) + "%", blue = "var(--s1)", orange = "var(--s2)";
+const plot = (title, note, pick, line, o) => chart(title, note, ...lines(pick, line), o);
+const cols = [...new Set(runs.flatMap(r => r.rows.flatMap(Object.keys)))], apart = many ? " Runs that score differently can't be compared here." : "";
+const late = runs.map(r => { const s = r.study && r.study.score && r.study.score[0]; return s && r.study.replayed ? ` ${r.name || "This run"}'s early matches were replayed later with its saved networks.` : s && s.moments > 3e5 ? ` ${r.name || "This run"} only began recording each match at ${ms(s.moments)}.` : ""; }).join("");
+heading("Results");
+plot("Final tests, points ahead of the rules", "New matches, played by both. Bars are 95% ranges.", r => r.tests, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1, dots: 1});
+plot("Points ahead of the rules", "The last 300 matches played by both. Above zero is better than the rules. While the shading touches zero, it could be luck.", r => { const s = (r.study && r.study.score || []).filter(d => "lead" in d); return s.length ? [...r.rows.filter(d => d.moments < s[0].moments), ...s] : r.rows; }, {k: "lead", e: "range", n: "points ahead"}, {zero: 0, f: points, wide: 1});
+byFoe(runs, colors);
+plot("Running score", "Up one when it wins a match the rules lost, down one for the reverse. Climbing means it's the better driver." + late, r => r.study && r.study.score || [], {k: "score", n: "matches ahead"}, {zero: 0, h: 380});
+heading("How it drives");
+plot("How much it changes the driving", "Average correction. 0 is the rules, 1 is the most it can add.", r => r.rows, {k: "size", n: "correction"}, {floor: 1});
+if (many) plot("Damage per practice match, J", "Dealt less taken.", r => r.rows.map(d => ({moments: d.moments, net: d.dealt - d.taken})), {k: "net"}, {zero: 0});
+else chart("Damage per practice match, J", "Dealt and taken.", rows, [{k: "dealt", n: "dealt", c: blue}, {k: "taken", n: "taken", c: orange}], {floor: 1});
+plot("Practice matches won", "Last 300, not the real score: random moves are added, close opponents are picked more often, and ones it can't beat may be made weaker.", r => r.rows, {k: "won", e: "won_range", n: "won"}, {f: pc});
+runs.forEach((r, i) => { if (r.study) { const own = many ? colors[i] : undefined; learned(r.study, of(r), own); arena(r.study, of(r), own); } });
+heading("Training health");
+plot("Prediction error", "Critic loss. Should fall, then hold." + apart, r => r.rows.slice(1), {k: "critic", n: "error"}, {floor: 1, smooth: 1});
+plot("Expected score", "Mean Q value: what it thinks the rest of a match is worth. A climb that never stops is a warning." + apart, r => r.rows.slice(1), {k: "q", n: "expected"}, {smooth: 1});
+plot("Reward for trying new things", "Entropy coefficient. It sets itself, and usually settles low.", r => r.rows.slice(1), {k: "alpha", n: "coefficient"}, {floor: 1});
+// Over about five minutes. It dips where a run was stopped and carried on.
+plot("Playing speed", "Moments of match an hour.", paced, {k: "play", n: "moments an hour"}, {f: ms, floor: 1});
+plot("Learning speed", "Learning steps an hour. The aim is one for each moment played.", paced, {k: "learn", n: "steps an hour"}, {f: ms, floor: 1});
+const h = html(t, "tr"); if (many) html(h, "th", "run"); cols.forEach(c => html(h, "th", c));
+runs.forEach(run => run.rows.forEach(r => { const q = html(t, "tr"); if (many) html(q, "td", run.name); cols.forEach(c => html(q, "td", Number.isFinite(r[c]) ? String(+r[c].toPrecision(4)) : "")); }));
+}
+show(data);
+// dashboard.py answers with new numbers. The plain file can only load itself again.
+if (data.served) {
+  const now = document.getElementById("now"), said = now.textContent, clock = () => new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
+  let mouse, busy = false, good = clock();
+  for (const kind of ["pointermove", "pointerdown"]) addEventListener(kind, e => { if (e.isTrusted) mouse = e; }, true);
+  const refresh = async () => {
+    if (busy) return; busy = true;
+    try {
+      const news = await (await fetch("data.json", {signal: AbortSignal.timeout(15000)})).json();
+      if (news.page !== data.page) return location.reload();        // the dashboard itself has changed
+      const read = tip.style.display === "block" && mouse;
+      show(news); good = clock(); now.textContent += ` Last updated ${good}.`;
+      // Put back what the mouse was pointing at, on the new graph.
+      if (read) document.elementFromPoint(mouse.clientX, mouse.clientY)?.dispatchEvent(new PointerEvent("pointermove", {clientX: mouse.clientX, clientY: mouse.clientY, pointerType: mouse.pointerType, bubbles: true}));
+    } catch (e) { console.warn(e); now.textContent = `${said} Not updating since ${good}: ${e instanceof TypeError || e.name === "TimeoutError" ? "the dashboard isn't answering" : e.message}. Still trying.`; }
+    finally { busy = false; }
+  };
+  now.textContent += ` Last updated ${good}.`; setInterval(refresh, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });      // browsers slow down hidden pages
+}
+else if (data.live) setTimeout(() => location.reload(), 60000);
+</script></html>
