@@ -904,7 +904,28 @@ inertia, 75 matches each:
 | Straight at the opponent | 43 |
 
 It would need to know where the opponent is, so it could not run from the robot's own
-sensors. A longer training run on the fixed sim could still do better.
+sensors.
+
+**Correcting the rules instead, with far more training, gave no clear gain either.** A
+larger network adds to the rules' stick and brake
+([sim3d/learn](../firmware/sim3d/learn/README.md)). Five versions trained for 1 to 4 hours
+each on a Mac's GPU, up to 10 million tenths of a second of match. In the fast physics they
+trained in, the four that were tested came out 1.7 to 3.8 points ahead. With the exact physics, new matches,
+and grip and part strength varied, the best two were 1.3 ± 1.9 and 1.7 ± 2.0 points ahead
+over 1,800 matches each, which luck could explain.
+
+The rules here, in training and in every test, are the driver from before it cut the motors
+above 2,600 rpm ("Slower spin wins more", above). The networks haven't been tried on top of
+today's driver, and would need training again to correct it.
+
+![Leads over the rules in both tests](ml-driver.png)
+
+- **Test with the exact physics.** Other settings have changed order between the two as well.
+- **More hours did not help.** night3 had a quarter of night4's training and did about as well.
+- **Nobody beats the made-up wedge or DDT**: 5 wins in 600 for the networks, 2 in 300 for
+  the rules. Practising on weaker versions of them did not carry over. Driving at them in
+  car mode won 0 of 24.
+- **Small tests mislead.** A lead of 3 points needs about 1,700 matches to see.
 
 Guesses: contact hardness and bounce, tyre grip, wheel inertia, the opponent's
 shape, and the damage limits. Weapon teeth pass through the floor and walls, where a
