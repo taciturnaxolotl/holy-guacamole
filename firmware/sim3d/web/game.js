@@ -124,7 +124,7 @@ scene.add(sun);
     add(side, box(2.44, .012, i === 2 ? .025 : .075), kick, 0, 1.227, i === 2 ? .012 : .037);
     if (i === 2) continue;       // the camera looks through this side
     const g = new THREE.PlaneGeometry(2.44, 1.15); g.rotateX(Math.PI / 2);
-    add(side, g, glass, 0, 1.23, .64).castShadow = false;
+    add(side, g, glass, 0, 1.223, .64).castShadow = false;      // clear of the posts and rails, or they flicker
     add(side, box(2.46, .038, .038), rail, 0, 1.25, 1.221).castShadow = false;
     for (const x of i === 0 ? [-1.25, 0, 1.25] : []) add(side, box(.04, .04, x ? 1.24 : 1.2), rail, x, 1.25, x ? .62 : .6).castShadow = false;
   }
@@ -1096,6 +1096,8 @@ function shoot(dt, p) {
   cam.position.copy(eye);
   shake *= Math.exp(-7 * dt);
   if (shake > .01 && !calm) { const n = performance.now(); cam.position.x += .014 * shake * Math.sin(n * .09); cam.position.z += .012 * shake * Math.sin(n * .13); }
+  // Nothing comes this close, and it leaves depth to tell thin layers apart from far away.
+  cam.near = clamp(.1 * eye.distanceTo(look), .02, .8); cam.updateProjectionMatrix();
   cam.lookAt(look);
 }
 
