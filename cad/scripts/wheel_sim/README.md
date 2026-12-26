@@ -1,4 +1,4 @@
-# Wheel sims (2026-12-23)
+# Wheel sims (2026-12-23, mould filling and groove hub added 2026-12-26)
 
 Large-strain FEA of the cast tread, linear FEA of the hub, and closed-form load checks. These are simulations. Nothing here has been spun yet.
 
@@ -35,6 +35,22 @@ Those are the worst slices of the ring at a friction of 0.5. With no friction at
 | Flange alone | lets go by 2000 |
 | Flange + 5 turns of line over a smooth hub | slides off toward the motor by 2000 |
 
+### Keyhole grooves across the rim (`groove_fea.py`)
+A reference wheel that has reportedly worked well holds its tread in V-shaped grooves that are narrow at the surface and round underneath. Scaled to our Ø42 wheel and VytaFlex 40, with no bond and no friction:
+
+| Hub | Grooves (mouth / round part) | Last speed it holds | Lets go |
+|---|---|---|---|
+| Ø38, about as in the picture | 22, 1.4 / 2.2 mm | 3000 rpm | 3250 |
+| Ø35 | 20, 1.6 / 2.6 | 3000 | 3250 |
+| Ø32.4 | 18, 1.6 / 2.8 | 3000 | 3250 |
+| Ø32.4 | 18, 2.0 / 3.4 | 3250 | 3500 |
+| Ø35, big bulbs | 20, 1.4 / 3.0 | 4000 | 4250 |
+| **Ø32.4, our three hoops, same assumptions** | | **5000** | not reached |
+
+At 3000 rpm the rubber between the grooves already lifts 0.7 to 1.1 mm (hoops: 0.2). Only the wheel's own spin is applied to the grooves. The loads along the axle would lower their limits further. A slower-spinning wheel or a stiffer rubber would suit them better. We don't know the reference wheel's size, rubber or speed.
+
+![Groove hub as cast and at 3000 rpm](img/groove.png)
+
 ### Earlier treads, no bond
 | Tread | Holds to | Gone by |
 |---|---|---|
@@ -59,6 +75,21 @@ A hard landing on the wheel edge, 100 N, gives about 28–33 MPa (43–52 on the
 
 `wall_check.py` looks for walls under three lines of a 0.4 mm nozzle. The only ones left are the first and last 0.3 mm of each hoop, where the corners are cut off.
 
+## Mould: does it fill, and does it trap air
+**Air (`pour_sim.py`, OpenFOAM):** one slice through the gap, fed at a set rate. Rising from the gate, the rubber closes round each hoop and leaves no air shut in larger than a mesh cell or two (0.15 mm). Poured in from the top, it bridges the gap and shuts air in beside the hoops. A slice exaggerates that, because in the real ring air can also escape sideways.
+
+![Rubber poured from the top and rising from the gate](img/fill.png)
+
+**Time (`fill_time.py`):** the basin filled in one go, then rubber creeping both ways round the ring.
+
+| Rubber | Far side full to 9 / 10.8 of 11 mm | Near side peaks at |
+|---|---|---|
+| fresh, 2 Pa·s | 1.5 / 2.1 min | 3.7 mm over the fill line, collar is 7 |
+| 4 Pa·s | 2.9 / 4.1 min | 3.7 |
+| 10 Pa·s | 6.9 / 9.9 min | 3.7 |
+
+The pot life is 30 minutes. A gate about twice as deep overflows the collar on the near side, so the gates are small. Thickening during the fill, surface tension and the meeting line on the far side are left out.
+
 ## Limits
 - The tread was simulated as a straight Ø42 cylinder. The mould's 1° draft makes the real one up to 0.2 mm thinner toward the outboard side, so slightly lighter.
 - Only slices of the hooped tread were run, not a full ring, and the rubber is taken as filling every gap round the hoops.
@@ -75,6 +106,9 @@ Needs `cadquery gmsh scipy jax pypardiso` and `ccx`.
     python3 run_ring3d.py 40A 0 2 3000 4000      # <grade> <bonded> <cord> rpm...
     python3 hub_fea.py ../../parts/wheel/hub.step 1800 1.05 1.4 pa11   # <step> <E MPa> <g/cc> <mesh mm> <tag>
     python3 wheel_loads.py
+    python3 groove_fea.py 19 22 1.4 2.2 0.25   # <hub radius> <grooves> <mouth> <bulb> <mesh>
+    python3 fill_time.py
+    python3 pour_sim.py <work dir> run         # needs OpenFOAM (apt install openfoam), about 10 min
     python3 no_line.py channel A 0.5          # or: no_line.py holes 0.4
     python3 wall_check.py ../../parts/wheel/hub.step   # needs trimesh shapely networkx rtree
-    python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/, mould.png and section.png
+    python3 figures.py <hub_fea work dir> <old hub .step> <old tag> <new tag>   # remakes img/, mould.png and section.png; add `fill` (pour_sim output in <work dir>/pour) or `groove` for those

@@ -2,6 +2,14 @@
 
 Units and axes are as in the [CAD README](README.md).
 
+## Mould that breaks in half (2026-12-26)
+
+The first wheel cast in the one-piece cup got stuck. New mould, same hub, tread, caps and washers.
+
+- **Release:** the block splits down the middle into two identical halves, and two M3 screws push them apart. The push-out stand is gone.
+- **Fill:** two wheels at once from a shared basin, through a small gate low on each tread, so air leaves upward. In simulation it fills in 2 to 4 minutes with no trapped air. The idea is from a friend's (untested) design.
+- **Cost:** a plug to cut off each tread, and a thin seam line to trim.
+
 ## Thicker tread, open mould (2026-12-23)
 
 The first cast in the 2026-12-22 mould went badly: every path the rubber had to fill was too small. New hub, tread and mould. Same frame, bearing and Ø42.

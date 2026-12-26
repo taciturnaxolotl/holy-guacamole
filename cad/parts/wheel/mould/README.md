@@ -1,40 +1,42 @@
-# Wheel tread mould (Ø42 × 12, VytaFlex 40 on a printed hub)
+# Wheel tread mould (two Ø42 × 12 wheels, VytaFlex 40 on printed hubs)
 
-![Section through the closed mould](section.png)
+![Section along the split](section.png)
 
-The top is open: you pour into the gap all the way round the hub, and air leaves the same way. Three hoops on the hub hold the tread, so there is no fishing line to wind. **Nothing here has been cast or spun yet.**
+The block breaks in half, so nothing has to slide out of a tight bore: the first wheel cast in the old one-piece cup got stuck. You pour once, into the basin in the middle. The rubber runs through a gate low on each tread and rises round the hoops, so the air leaves through the open top. **This version hasn't been cast yet, and no wheel has been spun.**
 
-![Mould parts: cup, hub and cap, with the push-out stand in front](mould.png)
+![Mould closed, and opened with both hubs and caps lifted out](mould.png)
 
 **Print** the mould in PETG or PLA, 0.12–0.16 mm layers. Nothing needs support.
 
 | File | Qty | Which way down |
 |---|---|---|
-| `mould_cup.step` | 1 | flat bottom on the bed; sand the bore smooth, layer lines copy onto the tread |
-| `mould_cap.step` | 1 | nut pocket on the bed, plugs up |
-| `mould_washer.step` | 1 | flat side on the bed, spigot up |
-| `mould_stand.step` | 1 | plate on the bed |
+| `mould_half.step` | 2 | flat bottom (the side with the big round pockets) on the bed, basin up. Both halves are the same part. Sand the round walls smooth, layer lines grip the rubber and copy onto the tread |
+| `mould_cap.step` | 2 | nut pocket on the bed, plugs up. Same cap as before |
+| `mould_washer.step` | 2 | flat side on the bed, spigot up. Same washer as before |
 | `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 8 mm between posts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
-**Hardware:** one M3 × 25 or M3 × 30 socket-head bolt and one M3 nut. The printed washer goes under the bolt head: a standard M3 washer is Ø7, the same as the hole in the cup.
+**Hardware, all M3:** two × 25 or × 30 socket-head bolts for the wheels, three × 20 for the block, seven nuts. The printed washers go under the wheel bolts' heads: a standard M3 washer is Ø7, the same as the hole in the block.
 
-Older mould parts and hubs don't fit these.
+To cast one wheel, fit the hub and cap on that side only and block the other gate with tape or clay. Fill the basin a little over halfway.
 
 ## Cast
-1. Clear any strings from under the hoops. Scuff the hub, wipe it with isopropyl alcohol and let it dry. Keep mould release off it.
-2. Put a urethane mould release (Universal Mold Release or Ease Release 200) on the cup and the cap and let it dry for 30 minutes. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
-3. Drop the hub into the cup with the motor side up. The cone on its rim centres it, and its motor face should sit level with where the cup wall flares out. Scrape any first-layer lip off the inside of the hub's rim, then push the cap on: its six plugs drop between the hub's ribs and hold it central. The bolt is meant to be loose in its holes, it only clamps. Put the nut in the cap's pocket. Push the printed washer into the pocket under the cup, spigot first, put the bolt up through it, and tighten until you can't see light under the cap's edge.
-4. Mix 10 mL per wheel (4.7 mL is tread, the rest stays in the cups). Mix for the full 3 minutes, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky.
-5. Pour straight away: fresh VytaFlex 40 is about 2,000 cps, like thin honey, and it thickens through its 30-minute pot life. Go slowly round the gap in a few laps, so no part of it has to flow sideways.
-6. When the hoops are just covered, run a toothpick or wire down between the hoops and the hub all the way round to push rubber under and let air out. Tap the mould on the bench for a minute, then top up to where the wall flares out. Look again after 5 minutes and top up if it has settled.
+1. Clear any strings from under the hoops. Scuff the hubs, wipe them with isopropyl alcohol and let them dry. Keep mould release off them.
+2. **Put a urethane mould release** (Universal Mold Release or Ease Release 200) on every mould face the rubber can touch: round walls, basin, gates, split faces and caps. Let it dry for 30 minutes. Urethane sticks hard to bare printed plastic. Don't use petroleum jelly: Smooth-On lists it for silicone, not urethane.
+3. Push a nut into the pocket on the split face of each half. These are for opening the mould later.
+4. Close the halves. The cones at the ends line them up. Fit the three × 20 bolts, one at each end level with the wheels and one low in the middle, and tighten until the faces round the wheels touch. The gap near the bottom and at the ears is meant to be there. Run tape along the outside of the seam.
+5. Drop the hubs in with the motor side up. Push the caps on: their plugs drop between the hub's ribs. Put a nut in each cap, a printed washer in each pocket underneath, and tighten the long bolts from below until you can't see light under the cap's edge.
+6. Mix 20 mL for the pair (11 mL goes in the mould, the rest stays in the cups). Mix for the full 3 minutes, scraping the cup, then pour into a second cup and mix again. Unmixed streaks stay soft and tacky.
+7. Straight away, fill the basin to the brim in a thin stream, on a level bench, then leave it. A full basin is just enough for both wheels. The gates are small on purpose, so it can't rush in and overflow. Fresh rubber should be round the far side in about 2 minutes, or 4 to 10 if it has thickened.
+8. When the levels stop moving, top up until the rubber reaches where the wall flares out all the way round. If the far side is still low after 10 minutes, add rubber there from the top.
 
 ## Demould
 1. Wait at least 16 hours at room temperature. A soft tread tears.
-2. Undo the bolt and lift off the cap.
-3. Stand the cup on the push-out stand with the post up its middle, and press the cup down with both hands. The post pushes on the hub, not on the rubber. The bore is 1° wider at the top, so the wheel comes free as soon as it moves.
-4. Slice off anything standing above the hub's motor face, flush with it. The wheel well is only 1 mm away on that side.
+2. Take out the long bolts and washers and lift off the caps. Peel off the tape and take out the three × 20 bolts.
+3. Screw two of the × 20 bolts into the hole below the clamp hole at each end, from the side that has one. The hidden nuts are there. Their tips push on the opposite half. Turn them half a turn each in step, and the block opens. Once there is a gap, peel the halves off sideways.
+4. Cut the plug off each tread with a sharp blade, flush with the running surface, and trim the thin line where the halves met.
+5. Slice off anything standing above the hub's motor face, flush with it. The wheel well is only 1 mm away on that side.
 
-Cast a spare or two. It's easier to scrap one with bubbles than to chase them.
+**Wheel stuck in the old one-piece cup?** Sacrifice the cup: saw or snip it from the rim down on two opposite sides, stopping short of the rubber, then crack it apart with pliers.
 
 ## Check each wheel before it goes on
 At 4000 rpm the bot's spin pushes the tread outboard at about 1000 g, the wheel's own spin throws it outward at about 2600 g, and the two together add about ±1900 g along the axle that reverses every wheel turn.
