@@ -75,6 +75,38 @@ A hard landing on the wheel edge, 100 N, gives about 28–33 MPa (43–52 on the
 
 `wall_check.py` looks for walls under three lines of a 0.4 mm nozzle. The only ones left are the first and last 0.3 mm of each hoop, where the corners are cut off.
 
+## Hoops: are they strong enough (`hoop_fea.py`, 2026-12-26)
+A piece of the hub with its hoops, on a rigid rim. Spin loads come from the tread sim. The hit is 100 N on the tread, spread through the rubber.
+
+| Hoops | At 4000 rpm: peak / across layers | Per 100 N hit: peak / across layers |
+|---|---|---|
+| 12 posts, as first cast | 7.4 / 4.3 MPa | 37 / 17 MPa |
+| 12 posts, bottom 0.4 mm of each hoop lost to sagging | 10.9 / 6.4 | 44 / 19 |
+| **18 posts (now)** | **3.6 / 2.1** | **24 / 17** |
+| 18 posts, same sagging | 4.8 / 3.2 | 24 / 14 |
+
+18 posts weigh the same, because they replace rubber, and leave 4.4 mm to bridge instead of 7.6.
+
+- **Spinning, PLA+:** printed PLA breaks at about 42 MPa and its [safe repeated load is about a tenth of that](https://eprints.whiterose.ac.uk/146276/1/3D-printed%20PLA_plain%20Fatigue_IJFatigue.pdf), 4 MPa at 2 million cycles, taken as the peak in each cycle. The hoops see one cycle per wheel turn, about 11,000 a minute. With 12 posts that curve gives about 8 minutes at 4000 rpm, with 18 more than 3 hours. In PLA+ the hub's ribs are the weak part, at 27 MPa peak.
+- **Spinning, PA11:** it [breaks at about 46–51 MPa in every direction](https://pmc.ncbi.nlm.nih.gov/articles/PMC8271651). No fatigue data for MJF PA11 found; [MJF PA12](https://iris.unibs.it/bitstream/11379/556537/1/PA12%20fatigue%20-%20IJF%20-%20Revision01%20-%2020220405%20-%20IRIS.pdf) lasts a million cycles at 28 MPa, or 19 at a sharp notch. The hoops are far below that.
+- **Hits:** 18 posts reach PA11's strength at about 200 N, and 12 posts at about 130 N. The tread gives about 2.3 mm per 100 N, so 200 N is roughly the whole bot dropping 10 cm onto one wheel. Harder hits can bend or break a hoop. PA11 bends a long way before it breaks, PLA+ cracks. The ribs reach PA11's strength sooner, at about 140 N on the side of the rim or 170 N on its outer edge, so the hoops are no longer the weakest part.
+
+These are linear, and the rim is taken as rigid. The hottest 0.05 mm³ at sharp corners is left out. Repeatability between meshes is about 10%.
+
+## A thicker tread (2026-12-26)
+Hoop size as now, Ø42 wheel, friction 0.3, worst moment of each wheel turn. Rubber over the hoops is what bulges, so that sets the limit, not the total thickness.
+
+| Hub | Rubber total / over the hoops | Lean at 4000 rpm | Gap to the frame lip at 4000 | Weight for the pair |
+|---|---|---|---|---|
+| **Ø32.4 (now)** | **4.8 / 2 mm** | **0.35 mm** | **0.44 mm** | |
+| Ø31.4 | 5.3 / 2.5 | 0.50 | 0.30 | not worked out |
+| Ø30.4 | 5.8 / 3 | 0.68 | 0.12 | not worked out |
+| Ø28.4 | 6.8 / 4 | 1.14 | touches by 0.32 | about +4 g |
+| Ø24.4 | 8.8 / 6 | 2.58 | touches by 1.67, lets go by 5000 | about +6 g |
+| Ø28.4, hoops left where they are | 6.8 / 2 | 0.35 | 0.43 | about +4 g |
+
+Moving the hoops in to leave 4 mm over them makes the tread about 45% softer in a hit. A smaller hub with the hoops left where they are is no softer, only heavier.
+
 ## Mould: does it fill, and does it trap air
 **Air (`pour_sim.py`, OpenFOAM):** one slice through the gap, fed at a set rate. Rising from the gate, the rubber closes round each hoop and leaves no air shut in larger than a mesh cell or two (0.15 mm). Poured in from the top, it bridges the gap and shuts air in beside the hoops. A slice exaggerates that, because in the real ring air can also escape sideways.
 
@@ -84,16 +116,16 @@ A hard landing on the wheel edge, 100 N, gives about 28–33 MPa (43–52 on the
 
 | Rubber | Far side full to 9 / 10.8 of 11 mm | Near side peaks at |
 |---|---|---|
-| fresh, 2 Pa·s | 1.5 / 2.1 min | 3.7 mm over the fill line, collar is 7 |
-| 4 Pa·s | 2.9 / 4.1 min | 3.7 |
-| 10 Pa·s | 6.9 / 9.9 min | 3.7 |
+| fresh, 2 Pa·s | 1.4 / 1.8 min | 3.9 mm over the fill line, collar is 7 |
+| 4 Pa·s | 2.7 / 3.5 min | 3.9 |
+| 10 Pa·s | 6.5 / 8.5 min | 3.9 |
 
 The pot life is 30 minutes. A gate about twice as deep overflows the collar on the near side, so the gates are small. Thickening during the fill, surface tension and the meeting line on the far side are left out.
 
 ## Limits
 - The tread was simulated as a straight Ø42 cylinder. The mould's 1° draft makes the real one up to 0.2 mm thinner toward the outboard side, so slightly lighter.
 - Only slices of the hooped tread were run, not a full ring, and the rubber is taken as filling every gap round the hoops.
-- The 12 posts (or ribs), hub flex under the tread, floor contact and heating are left out of the tread model.
+- The 18 posts (or ribs), hub flex under the tread, floor contact and heating are left out of the tread model.
 - Rubber stiffness comes from Smooth-On's 100% modulus figures.
 - Hub peaks ignore the hottest 0.3 mm³, which sits on sharp corners.
 - Fatigue is not modelled.
@@ -107,6 +139,7 @@ Needs `cadquery gmsh scipy jax pypardiso` and `ccx`.
     python3 hub_fea.py ../../parts/wheel/hub.step 1800 1.05 1.4 pa11   # <step> <E MPa> <g/cc> <mesh mm> <tag>
     python3 wheel_loads.py
     python3 groove_fea.py 19 22 1.4 2.2 0.25   # <hub radius> <grooves> <mouth> <bulb> <mesh>
+    python3 hoop_fea.py 16.2 17.6 1.4 18       # <hub radius> <hoop inner radius> <hoop thickness> <posts> [sag]
     python3 fill_time.py
     python3 pour_sim.py <work dir> run         # needs OpenFOAM (apt install openfoam), about 10 min
     python3 no_line.py channel A 0.5          # or: no_line.py holes 0.4

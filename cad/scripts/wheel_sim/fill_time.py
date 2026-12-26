@@ -21,7 +21,7 @@ def conductance(level, post):
             if 0 <= a < s.shape[0] and 0 <= c < s.shape[1] and s[a, c]: A[k, k] += 1; A[k, ix[a, c]] -= 1
             elif not (dj == 1 and Z[i, j]+D >= level): A[k, k] += 2     # wall; the rubber's own surface is free
     return spsolve(A.tocsr(), np.full(n, D*D)).sum()*D*D*1e-12
-LV = np.r_[np.linspace(.2, 11, 16), 12, 13.5, 15.5, 18]; POST = 2/8.5     # share of the way round that is post
+LV = np.r_[np.linspace(.2, 11, 16), 12, 13.5, 15.5, 18]; POST = 2/5.65    # share of the way round that is post
 CON = np.array([1/((1-POST)/conductance(l, 0)+POST/conductance(l, 1)) for l in LV])
 VOL = np.array([(1-POST)*section(l, 0).sum()+POST*section(l, 1).sum() for l in LV])*D*D*1e-6      # m2 of rubber in the section at each height
 N = 60; DX = np.pi*.0185/N

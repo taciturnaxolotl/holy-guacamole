@@ -13,7 +13,7 @@ The block breaks in half, so nothing has to slide out of a tight bore: the first
 | `mould_half.step` | 2 | flat bottom (the side with the big round pockets) on the bed, basin up. Both halves are the same part. Sand the round walls smooth, layer lines grip the rubber and copy onto the tread |
 | `mould_cap.step` | 2 | nut pocket on the bed, plugs up. Same cap as before |
 | `mould_washer.step` | 2 | flat side on the bed, spigot up. Same washer as before |
-| `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 8 mm between posts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
+| `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 4.5 mm between posts. Hubs with 12 posts from before still fit, use them for practice casts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
 **Hardware, all M3:** two × 25 or × 30 socket-head bolts for the wheels, three × 20 for the block, seven nuts. The printed washers go under the wheel bolts' heads: a standard M3 washer is Ø7, the same as the hole in the block.
 

@@ -10,7 +10,7 @@ BORE = 2.1; BC = 6.0; M2 = 1.2; M2_CB_R, M2_CB_D, M2_PAD = 1.9, 1.4, 1.3   # M2_
 R_HP0, R_HP1, HP_W, HP_Z, HP_C = 17.6, 19.0, 1.4, (1.0, 4.1, 7.3), 0.3    # hoops: 1.4 square, 1.4 clear under them, 1.7 to 1.8 between. The rubber flows round and under, so it can't leave without breaking one
 FL_Z, FL_E, FL_R = 10.4, 11.0, 17.2                         # outboard flange: full OD from FL_Z to FL_E, then a cone down to FL_R at W. It takes the outboard push, and the cone centres the hub in the mould
 Z_EDGE = 10.3                                                # the tread's outboard face carries the cone on, FL_E at the flange to Z_EDGE at Ø42: the frame has a 1 mm lip at the top and bottom of each well that comes to 11.1 there, and the rubber leans about 0.4 at 4000 rpm
-N_POST, POST_W = 12, 2.0                                    # posts carry the hoops and the drive torque
+N_POST, POST_W = 18, 2.0                                    # posts carry the hoops and the drive torque. 18 rather than 12 halves the hoops' stress at speed and leaves only 4.4 mm to bridge (hoop_fea.py)
 BRG_ID, BRG_OD, BRG_W = 8.0, 12.0, 3.5                      # MR128 outboard support bearing on a hub stub
 STUB_Z0 = W+0.15; STUB_Z1 = STUB_Z0+BRG_W+0.2; COL_R = 4.6     # column shoulder (Ø9.2) pushes the inner race outward
 
@@ -25,7 +25,7 @@ for k in range(N_SPOKE):                                                        
     sp = cq.Workplane('XY').box(R_RIM_IN+0.3-R_SP0, SPOKE_W, WEB_T).translate(((R_RIM_IN+0.3+R_SP0)/2, 0, WEB_T/2))
     hub = hub.union(sp.rotate((0, 0, 0), (0, 0, 1), 360/N_SPOKE*k))
 hub = hub.union(rev([(R_H-0.2, FL_Z), (R_HP1, FL_Z), (R_HP1, FL_E), (FL_R, W), (R_H-0.2, W)]))                # outboard flange
-for k in range(N_POST):                                                            # posts, down to the can face so the hub prints on it without support; every other one sits on a rib
+for k in range(N_POST):                                                            # posts, down to the can face so the hub prints on it without support; every third one sits on a rib
     po = cq.Workplane('XY').box(R_HP0+0.7-R_H+0.2, POST_W, FL_Z+0.2).translate(((R_HP0+0.7+R_H-0.2)/2, 0, (FL_Z+0.2)/2))
     hub = hub.union(po.rotate((0, 0, 0), (0, 0, 1), 360/N_POST*k))
 c = HP_C
