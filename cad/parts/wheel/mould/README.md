@@ -4,7 +4,7 @@
 
 The block breaks in half, so nothing has to slide out of a tight bore: the first wheel cast in the old one-piece cup got stuck. You pour once, into the basin in the middle. The rubber runs through a gate low on each tread and rises round the hoops, so the air leaves through the open top. **This version hasn't been cast yet, and no wheel has been spun.**
 
-![Mould opened up: two identical halves, two hubs and their caps](mould.png)
+![Mould closed, and opened with both hubs and caps lifted out](mould.png)
 
 **Print** the mould in PETG or PLA, 0.12–0.16 mm layers. Nothing needs support.
 
