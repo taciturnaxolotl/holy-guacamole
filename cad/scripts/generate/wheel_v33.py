@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ø42 x 12 hub-motor wheel: MJF PA11 hub with three printed hoops standing off its rim + cast urethane tread (VytaFlex 40, 4.8 mm thick, no line), plus an open-top printed mould (cup, cap) and a push-out stand.
+"""Ø42 x 12 hub-motor wheel: MJF PA11 hub with three printed hoops standing off its rim + cast urethane tread (VytaFlex 40, 4.8 mm thick, no line), plus an open-top printed mould for two wheels (a block in two identical halves with a shared pour basin, caps, washers).
 local coords: wheel axis = +z, z=0 is the face that bolts to the motor can (3x M2 on Ø12).
-exports ../../parts/wheel/{hub,tread,bearing}.step and ../../parts/wheel/mould/mould_{cup,cap,washer,stand}.step
+exports ../../parts/wheel/{hub,tread,bearing}.step and ../../parts/wheel/mould/mould_{half,cap,washer}.step
 """
 import math, cadquery as cq
 W = 12.0; R_T = 21.0; R_H = 16.2; R_RIM_IN = 14.9          # hub width, tread OD, hub floor (= tread ID), hub rim ID
@@ -41,13 +41,20 @@ TAPER = math.tan(math.radians(1.0))                          # mould draft: Ø42
 bore = lambda z: R_T-TAPER*z
 tread = rev([(R_H-0.01, 0), (bore(0), 0), (bore(Z_EDGE), Z_EDGE), (R_HP1, FL_E), (R_H-0.01, FL_E)]).cut(hub).cut(cyl(R_H, -1, W+1))
 bearing = cyl(BRG_OD/2, STUB_Z0, STUB_Z0+BRG_W).cut(cyl(BRG_ID/2, STUB_Z0-1, STUB_Z0+BRG_W+1))
-# --- mould, used can face up (so -z is up): cup (one piece, open top), cap (keeps rubber out of the hub), one M3 x 25 or x 30 through the lot, on a printed washer, stand (pushes on the hub's stub) ---
+# --- mould for two wheels, used can face up (so -z is up): a block split down the middle into two identical halves, a cap per wheel (keeps rubber out of the hub), one M3 x 25 or x 30 per wheel through the lot, on a printed washer ---
+# Rubber goes in the basin between the wheels, runs through a gate low on each tread and rises, so air leaves upward. The cavities are open at the top all round.
+# Split because the first wheel stuck in a one-piece cup. Both halves are the same part, turned 180 deg about the basin.
 CUP_R = R_T+5.5; COLLAR = 7.0; STEP = 2.0                     # collar above the fill line; the bore flares by STEP there, and the flare marks where to stop
 F_STUB = STUB_Z1+0.25; F_SEAT = F_STUB+2.4; CUP_Z1 = F_SEAT+5.0  # floor of the stub pocket, washer seat, underside
-HOLE_R = 3.5                                                 # bigger than the stand's post; the printed washer covers it
-cup = cyl(CUP_R, -COLLAR, CUP_Z1).cut(rev([(0, -COLLAR-1), (R_T+STEP, -COLLAR-1), (R_T+STEP, -STEP), (R_T, 0), (bore(Z_EDGE), Z_EDGE), (R_HP1, FL_E), (FL_R, W), (0, W)]))
-cup = cup.cut(cyl(COL_R+0.2, W-1, STUB_Z0+0.1)).cut(cyl(BRG_ID/2+0.15, W, F_STUB))   # room for the column and stub
-cup = cup.cut(cyl(HOLE_R, W, CUP_Z1+1)).cut(cyl(6.5, F_SEAT, CUP_Z1+1))
+HOLE_R = 3.5                                                 # the printed washer covers it
+CX = 34.0                                                    # wheel axes at x = +-CX
+cav = rev([(0, -COLLAR-1), (R_T+STEP, -COLLAR-1), (R_T+STEP, -STEP), (R_T, 0), (bore(Z_EDGE), Z_EDGE), (R_HP1, FL_E), (FL_R, W), (0, W)])
+cav = cav.union(cyl(COL_R+0.2, W-1, STUB_Z0+0.1)).union(cyl(BRG_ID/2+0.15, W-1, F_STUB)).union(cyl(HOLE_R, W-1, CUP_Z1+1)).union(cyl(6.5, F_SEAT, CUP_Z1+1))   # room for the column and stub, bolt hole, washer pocket
+BAS_TOP, BAS_Z = 24.0, Z_EDGE                                # basin rim this far above the fill line, basin floor
+def rbox(x, y, z0, z1): return cq.Workplane('XY').box(2*x, 2*y, z1-z0).edges('|Z').fillet(2.5).translate((0, 0, (z0+z1)/2))
+basin = rbox(5.0, 8.0, -9.0, BAS_Z).union(cq.Workplane('XY', origin=(0, 0, -7.0)).rect(10, 16).workplane(offset=-9.0).rect(17, 30).loft()).union(cq.Workplane('XY').box(17, 30, 12).translate((0, 0, -21.99)))
+GATE_W, GATE_Z = 8.0, 6.45                                   # gate: this wide, from here down to the tread's corner. Small on purpose: it meters a full basin slowly enough that the near side can't overflow (fill_time.py). Roof slopes up to the split at 45 deg, so it prints open and pulls out sideways
+gate = cq.Workplane('YZ').polyline([(-GATE_W/2, BAS_Z), (GATE_W/2, BAS_Z), (GATE_W/2, BAS_Z-0.6), (0.75, GATE_Z), (-0.75, GATE_Z), (-GATE_W/2, BAS_Z-0.6)]).close().extrude(2*(CX-R_T+0.6)).translate((-(CX-R_T+0.6), 0, 0))
 CAP_H = 7.0; CAP_RELIEF = 0.4; PLUG_H = 2.5                   # only the rim band touches the hub, so a proud boss or rib can't hold the seal open
 PLUG_R0, PLUG_R1, PLUG_TIP = 10.0, 14.6, 14.2                # six plugs drop between the hub's ribs, inside its rim: they centre the cap, not the bolt
 cap = rev([(0, -CAP_RELIEF), (R_RIM_IN, -CAP_RELIEF), (R_RIM_IN, 0), (R_H, 0), (R_H-0.6, -CAP_H), (0, -CAP_H)])
@@ -57,15 +64,32 @@ NUT_Z = 2.0                                                  # nut seat this far
 cap = cap.union(plug).cut(cyl(1.7, -9, 9)).cut(cq.Workplane('XY').polygon(6, 5.7/math.cos(math.pi/6)).extrude(CAP_H+1-NUT_Z).translate((0, 0, -CAP_H-1)))   # M3 nut trap (5.5 AF): tighten from below with one hex key
 WASH_T = 1.8                                                 # printed washer: a standard M3 washer is Ø7 and would drop through the cup's hole. With an M3 head it stays inside the 5 mm pocket
 washer = cyl(6.2, F_SEAT, F_SEAT+WASH_T).union(cyl(HOLE_R-0.2, F_SEAT-2.0, F_SEAT+0.1)).cut(cyl(1.7, 0, 40))
-POST_H = CUP_Z1-STUB_Z1+W+1.4                               # lifts the wheel 2 mm clear of the bore's straight part
-stand = cyl(CUP_R, 0, 4.0).union(cyl(6.0, 3.9, 4.0+4.6)).union(cyl(HOLE_R-0.3, 4.0, 4.0+POST_H).faces('>Z').chamfer(0.4))
+EAR_X, EAR_T, BOLT_X, Z_CLAMP, Z_JACK, Z_PEG = CX+37.0, 8.0, CX+31.5, 3.0, 12.0, 19.5   # ears at both ends: clamp screw level with the rubber, jack below it, locating cones near the bed
+Z_MID = 17.5                                                 # a third clamp under the basin
+LAND_Z, RELIEF = 15.0, 0.25                                  # the halves touch only round the rubber (above LAND_Z, not on the ears), so the screws squeeze that seam and a first-layer lip can't hold it open
+NUT_AF = 5.7                                                 # as the cap's nut trap
+def ycyl(r, x, z, y0, y1): return cq.Workplane('XZ', origin=(x, y0, z)).circle(r).extrude(-(y1-y0))
+def ynut(x, z, y0, y1): return cq.Workplane('XZ', origin=(x, y0, z)).transformed(rotate=(0, 0, 90)).polygon(6, NUT_AF/math.cos(math.pi/6)).extrude(-(y1-y0))   # a corner points up, so it prints without a bridge
+def ycone(r0, r1, x, z, y0, y1): return cq.Workplane('XZ', origin=(x, y0, z)).circle(r0).workplane(offset=-(y1-y0)).circle(r1).loft()
+def slab(x, y, z0, z1): return cq.Workplane('XY').box(2*x, 2*y, z1-z0).translate((0, 0, (z0+z1)/2))
+block = slab(EAR_X, EAR_T, -COLLAR, CUP_Z1).edges('|Z').chamfer(1.5).union(slab(CX-8, 19.0, -COLLAR, CUP_Z1)).union(slab(11.0, 18.0, -BAS_TOP, -COLLAR+0.01).edges('|Z').fillet(3.0))
+for x in (CX, -CX): block = block.union(cyl(CUP_R, -COLLAR, CUP_Z1).translate((x, 0, 0)))
+for x in (CX, -CX): block = block.cut(cav.translate((x, 0, 0)))
+half = block.cut(basin).cut(gate).intersect(cq.Workplane('XY').box(200, 60, 100).translate((0, 30, 0)))
+half = half.cut(slab(100, RELIEF, LAND_Z, 40))
+for sx in (1, -1): half = half.cut(slab(10, RELIEF, -40, 40).translate((sx*(CX+CUP_R+10), 0, 0)))
+half = half.cut(ycyl(1.7, BOLT_X, Z_CLAMP, -1, 20)).cut(ycyl(1.7, -BOLT_X, Z_CLAMP, -1, 20)).cut(ynut(BOLT_X, Z_CLAMP, EAR_T-3.0, 20))   # clamp: M3 x 16 or x 20, nut in the outer face
+half = half.cut(ycyl(1.7, 0, Z_MID, -1, 20)).cut(ynut(0, Z_MID, EAR_T-3.0, 30))   # middle clamp: the same screw at the bottom of a hex pocket. Head and nut both fit it
+half = half.cut(ycyl(1.7, BOLT_X, Z_JACK, -1, 20)).cut(ynut(BOLT_X, Z_JACK, -1, RELIEF+2.8))   # jack: nut in the split face, the screw's tip pushes on the other half's plain ear
+half = half.union(ycone(3.0, 1.2, BOLT_X, Z_PEG, RELIEF+0.01, -1.8)).cut(ycone(3.2, 1.4, -BOLT_X, Z_PEG, RELIEF-0.01, 2.05))   # cone and socket, 45 deg so they print on end
+half2 = half.rotate((0, 0, 0), (0, 0, 1), 180)
 if __name__ == '__main__':
     import os; HERE = os.path.dirname(os.path.abspath(__file__))
     OUT = os.path.join(HERE, '..', '..', 'parts', 'wheel')
     vh, vt = hub.val().Volume()/1000, tread.val().Volume()/1000
     print(f"hub {vh:.2f} cc -> {vh*1.05:.2f} g PA11 | tread {vt:.2f} cc -> {vt*1.03:.2f} g VytaFlex 40 | wheel {vh*1.05+vt*1.03:.2f} g + 3x M2 screws")
-    print('valid', *[p.val().isValid() and p.solids().size() == 1 for p in (hub, tread, cup, cap, washer, stand)])
+    print('valid', *[p.val().isValid() and p.solids().size() == 1 for p in (hub, tread, half, cap, washer)])
     for n, v in (('hub', hub), ('tread', tread), ('bearing', bearing)):
         cq.exporters.export(v, os.path.join(OUT, n+'.step'))
-    for n, v in (('mould_cup', cup), ('mould_cap', cap), ('mould_washer', washer), ('mould_stand', stand)):
+    for n, v in (('mould_half', half), ('mould_cap', cap), ('mould_washer', washer)):
         cq.exporters.export(v, os.path.join(OUT, 'mould', n+'.step'))

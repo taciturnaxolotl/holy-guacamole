@@ -58,35 +58,62 @@ def pair(ims, titles, subs, out, bar=False, transparent=True):
     fig.savefig(os.path.join(IMG, out), dpi=180, facecolor='white'); plt.close(fig)
 
 def mould():
-    """the mould opened up, bottom to top as used: cup, hub (can face up), cap; push-out stand in front"""
+    """the mould opened: one half, two hubs (can face up) with their caps, the other half swung away"""
     sys.path.insert(0, os.path.join(H, '../generate')); import wheel_v33 as W
-    def P(w, x=0, y=0, z=0, flip=True): v, t = w.val().tessellate(.03, .15); X = np.array([p.toTuple() for p in v]); X = X*[1, -1, -1] if flip else X; return poly(X+[x, y, z], np.array(t))
-    parts = [P(W.cup), P(W.hub, z=34), P(W.cap, z=50), P(W.stand, x=44, y=-46, z=-24, flip=False)]
-    im = shot(parts, ['#7f9fc4', '#4a4c52', '#a9b4c2', '#7fae8a'], size=(1500, 1200), view=(1., -.55, .75), focus=(14, -16, 6), scale=68, up=(0, 0, 1))
-    fig, ax = plt.subplots(figsize=(9.2, 7.4)); fig.subplots_adjust(0, 0, 1, 1); ax.imshow(im); ax.axis('off'); fig.savefig(os.path.join(H, '../../parts/wheel/mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
+    def P(w, x=0, y=0, z=0): v, t = w.val().tessellate(.03, .15); return poly(np.array([p.toTuple() for p in v])*[1, -1, -1]+[x, y, z], np.array(t))
+    parts = [P(W.half, y=30), P(W.half2, y=-46)]+[P(q, x=x, z=z) for x in (W.CX, -W.CX) for q, z in ((W.hub, 0), (W.cap, 22))]
+    im = shot(parts, ['#7f9fc4', '#6b8bb0']+['#4a4c52', '#a9b4c2']*2, size=(1900, 1300), view=(.45, -1., 1.), focus=(0, -4, 0), scale=66, up=(0, 0, 1))
+    fig, ax = plt.subplots(figsize=(10, 6.84)); fig.subplots_adjust(0, 0, 1, 1); ax.imshow(im); ax.axis('off'); fig.savefig(os.path.join(H, '../../parts/wheel/mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
 
 def pour():
-    """section through the closed mould, between two posts (left) and through a post (right)"""
+    """section along the split of the closed mould"""
     import cadquery as cq; sys.path.insert(0, os.path.join(H, '../generate')); import wheel_v33 as W
     from matplotlib.path import Path; from matplotlib.patches import PathPatch
-    fig, ax = plt.subplots(figsize=(9.6, 4.6)); fig.subplots_adjust(.01, .01, .99, .87)
-    def sec(w, side, col, zo):
-        a = {1: 0, -1: 15}[side]                             # degrees: the right half cuts a post, the left half a window
-        s = cq.Workplane('XY').newObject([w.val().rotate((0, 0, 0), (0, 0, 1), -a)]).intersect(cq.Workplane('XY').box(60, .02, 90).translate((30, 0, 0)))
-        for f in s.faces('<Y').vals():
+    fig, ax = plt.subplots(figsize=(11.5, 5.4)); fig.subplots_adjust(.01, .01, .99, .9)
+    def sec(w, col, zo, y=0.):
+        for f in w.intersect(cq.Workplane('XY').box(200, .02, 120).translate((0, y, 0))).faces('<Y').vals():
             vs, cs = [], []
             for wr in [f.outerWire()]+f.innerWires():
-                p = [(side*q.x, -q.z) for q in (wr.positionAt(t) for t in np.linspace(0, 1, 900))]; vs += p+[p[0]]; cs += [Path.MOVETO]+[Path.LINETO]*(len(p)-1)+[Path.CLOSEPOLY]
+                p = [(q.x, -q.z) for q in (wr.positionAt(t) for t in np.linspace(0, 1, 1200))]; vs += p+[p[0]]; cs += [Path.MOVETO]+[Path.LINETO]*(len(p)-1)+[Path.CLOSEPOLY]
             ax.add_patch(PathPatch(Path(vs, cs), fc=col, ec=col, lw=.3, zorder=zo))
-    for sd in (1, -1):
-        for w, c, z in ((W.cup, '#7f9fc4', 1), (W.cap, '#a9b4c2', 1), (W.washer, '#7fae8a', 4), (W.tread, '#cf7440', 2), (W.hub, '#4a4c52', 3)): sec(w, sd, c, z)
-    b = '#c9c8c2'                                            # M3 x 25 and nut
-    for x0, x1, z0, z1 in ((-1.5, 1.5, -W.F_SEAT-W.WASH_T, 25-W.F_SEAT-W.WASH_T), (-2.75, 2.75, -W.F_SEAT-W.WASH_T-3, -W.F_SEAT-W.WASH_T), (-2.85, 2.85, W.NUT_Z, W.NUT_Z+2.4)): ax.add_patch(plt.Rectangle((x0, z0), x1-x0, z1-z0, fc=b, ec='#8f8e88', lw=.6, zorder=5))
+    sec(W.block.cut(W.basin).cut(W.gate), '#7f9fc4', 1)
+    rub = W.basin.union(W.gate).intersect(W.slab(60, 40, 0, 40))
+    for x in (W.CX, -W.CX): rub = rub.cut(W.cav.translate((x, 0, 0)))
+    sec(rub, '#cf7440', 2)
+    for x in (W.CX, -W.CX):
+        for w, c, z in ((W.cap, '#a9b4c2', 1), (W.washer, '#7fae8a', 4), (W.tread, '#cf7440', 2), (W.hub, '#4a4c52', 3)): sec(w.rotate((0, 0, 0), (0, 0, 1), 15).translate((x, 0, 0)), c, z)
+        for x0, x1, z0, z1 in ((-1.5, 1.5, -W.F_SEAT-W.WASH_T, 25-W.F_SEAT-W.WASH_T), (-2.75, 2.75, -W.F_SEAT-W.WASH_T-3, -W.F_SEAT-W.WASH_T), (-2.85, 2.85, W.NUT_Z, W.NUT_Z+2.4)): ax.add_patch(plt.Rectangle((x+x0, z0), x1-x0, z1-z0, fc='#c9c8c2', ec='#8f8e88', lw=.6, zorder=5))
     def note(t, xy, at, ha='left'): ax.annotate(t, xy, at, ha=ha, va='center', fontsize=10, color=INK, arrowprops=dict(arrowstyle='-', color=MUTED, lw=.9), zorder=9)
-    note('pour here, anywhere\nround the 4.8 mm gap', (18.7, 3), (30, 7.5)); note('fill to where the wall flares', (21.1, 0), (30, .6)); note('hub, motor side up', (13, -4.5), (30, -4.6)); note('post', (17.1, -6), (30, -8.6)); note('cup, one piece', (24.5, -15), (30, -15))
-    note('cap plugs into the hub,\nseals on its rim', (-15, 4.5), (-30, 7), 'right'); note('hoops: rubber flows\naround and under', (-18.3, -4.8), (-30, -3.5), 'right'); note('tread', (-20.2, -8), (-30, -9.5), 'right'); note('M3 bolt on a\nprinted washer', (-3, -22), (-30, -19), 'right')
-    ax.set_xlim(-46, 50); ax.set_ylim(-25, 11); ax.set_aspect('equal'); ax.axis('off'); ax.set_title('Section through the closed mould', fontsize=13, weight='bold', loc='left', x=.02, y=1.07); ax.text(.02, 1.02, 'left: between posts. right: through a post', transform=ax.transAxes, fontsize=10, color=MUTED)
+    note('pour in here', (4, 19), (20, 24)); note('rubber rises, air leaves\nround the open top', (W.CX+18.7, 2), (W.CX+22, 15)); note('gates: cut the plug\noff each tread', (11, -8), (-20, -30), 'right'); note('hoops', (W.CX+18.3, -4.8), (77, -6)); note('fill to where the wall flares', (-W.CX-21.1, 0), (-W.CX-16, 20), 'center'); note('M3 bolt on a\nprinted washer', (W.CX+3, -22), (77, -20)); note('cap', (-W.CX-10, 5), (-77, 9), 'right'); note('hub, motor side up', (-W.CX-14, -3), (-77, -8), 'right')
+    ax.set_xlim(-108, 108); ax.set_ylim(-35, 28); ax.set_aspect('equal'); ax.axis('off'); ax.set_title('Section along the split of the closed mould', fontsize=13, weight='bold', loc='left', x=.02)
     fig.savefig(os.path.join(H, '../../parts/wheel/mould/section.png'), dpi=170, facecolor='white'); plt.close(fig)
+
+def fill(work):
+    """rubber round the hoops, poured on from the top and rising from the gate (pour_sim.py)"""
+    from pour_sim import load, trapped; from matplotlib.colors import ListedColormap
+    fig, ax = plt.subplots(2, 4, figsize=(9.6, 8.4)); fig.subplots_adjust(.01, .02, .99, .9, wspace=.05, hspace=.22); cm = ListedColormap(['#ffffff', '#cf7440']); cm.set_bad('#7f9fc4')
+    for a, c, name, pick in ((ax[0], 'over', 'Poured in from the top', (0, 2, 5, 10)), (ax[1], 'below', 'Rising from the gate', (3, 10, 16, 24))):
+        x, y, o = load(os.path.join(work, c))
+        for q, t in zip(a, pick):
+            s, G = min(o, key=lambda v: abs(v[0]-t)); q.pcolormesh(x, y, np.ma.masked_invalid(np.where(np.isnan(G), np.nan, G > .5)), cmap=cm, vmin=0, vmax=1, rasterized=True); q.set_aspect('equal'); q.set_ylim(0, 19); q.set_xlim(16.2, 23.1); q.set_xticks([]); q.set_yticks([]); q.set_title(f'{s:.0f} s', fontsize=10, color=MUTED); q.axhline(11, color=MUTED, lw=.7, ls=':')
+            for z in (1, 4.1, 7.3): q.add_patch(plt.Rectangle((17.6, 9.6-z), 1.4, 1.4, fc='#4a4c52', ec='none'))
+            q.add_patch(plt.Rectangle((16.2, 0), 2.8, .6, fc='#4a4c52', ec='none'))
+        a[0].text(0, 1.1, name, transform=a[0].transAxes, fontsize=13, weight='bold', color=INK)
+    fig.savefig(os.path.join(IMG, 'fill.png'), dpi=150, facecolor='white'); plt.close(fig)
+
+def groove():
+    """keyhole-groove hub, cut across the axle, as cast and at 3000 rpm"""
+    from groove_fea import Groove; from matplotlib.collections import PolyCollection
+    t = Groove(17.5, 20, 1.6, 2.6, .25); u = np.zeros(2*len(t.P)); fig, ax = plt.subplots(1, 2, figsize=(9.6, 4.3)); fig.subplots_adjust(.01, .01, .99, .88)
+    for rpm in (1500, 2500, 3000): u, ok = t.solve(u, rpm); assert ok
+    for a, v, n in ((ax[0], 0*u, 'As cast'), (ax[1], u, 'At 3000 rpm')):
+        X = t.P+v.reshape(-1, 2); th = np.linspace(-.35, .35, 200); a.fill(np.r_[17.5*np.sin(th), 14*np.sin(th[::-1])], np.r_[17.5*np.cos(th), 14*np.cos(th[::-1])], color='#4a4c52', lw=0)
+        for k in (-1, 0, 1):
+            c, s = np.cos(2*t.half*k), np.sin(2*t.half*k); M = np.array([[c, -s], [s, c]])
+            q = np.linspace(0, 2*np.pi, 60); a.fill(*(np.c_[1.3*np.sin(q), t.yc+1.3*np.cos(q)] @ M).T, color='white', lw=0); a.fill(*(np.array([(-.8, t.yc), (.8, t.yc), (.8, 17.6), (-.8, 17.6)]) @ M).T, color='white', lw=0)
+            for m in (1, -1): a.add_collection(PolyCollection((X*[m, 1])[t.Q] @ M, facecolors='#cf7440', edgecolors='#cf7440', lw=.3))
+        a.set_xlim(-5, 5); a.set_ylim(14.2, 22.2); a.set_aspect('equal'); a.axis('off'); a.set_title(n, fontsize=12, weight='bold', loc='left', color=INK)
+    fig.savefig(os.path.join(IMG, 'groove.png'), dpi=150, facecolor='white'); plt.close(fig)
 
 def tread():
     """previous and current tread at 4000 rpm in the worst slice, against the frame's end wall and lip"""
@@ -124,3 +151,5 @@ if __name__ == '__main__':
     if 'tread' in pick: tread()
     if 'mould' in pick: mould()
     if 'pour' in pick: pour()
+    if 'fill' in pick: fill(os.path.join(w, 'pour'))
+    if 'groove' in pick: groove()
