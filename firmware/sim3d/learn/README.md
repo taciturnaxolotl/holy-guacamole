@@ -56,6 +56,11 @@ rules has learned the wrong game. The same goes for a change to what the
 network sees or controls in `env.c`, or to `SCALE`: test an older network with the
 commit it was trained on.
 
+The driver plays through the simulated camera here, in training and in `test`. Seen that way,
+its 2,600 rpm cap (`top_rpm`) costs it matches against the Viper lifter, though it helps when
+positions are exact: see "Slower spin wins more" in docs/driving.md. So part of a network's lead
+over today's rules could come from working round the cap.
+
 ## Why it works this way
 
 A core plays about 10 s of match a second, which is slow for learning. So:
