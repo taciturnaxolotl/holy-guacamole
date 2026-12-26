@@ -32,7 +32,7 @@ To cast one wheel, fit the hub and cap on that side only and block the other gat
 ## Demould
 1. Wait at least 16 hours at room temperature. A soft tread tears.
 2. Take out the long bolts and washers and lift off the caps. Peel off the tape and take out the three × 20 bolts.
-3. Screw two of the × 20 bolts into the hole below the clamp hole at each end, from the side that has one. The hidden nuts are there. Their tips push on the opposite half. Turn them half a turn each in step, and the block opens. Once there is a gap, peel the halves off sideways.
+3. Screw two of the × 20 bolts into the hole below the clamp hole at each end, from the side that has one. The hidden nuts are there. Their tips push on the opposite half. Turn them half a turn each in step, and the block opens. Once there is a gap, peel the halves off sideways. If it sticks, or an ear starts to bend, stop turning and help it along: put a wide flat screwdriver in the slot at the top of each end and twist, a little at each end in turn.
 4. Cut the plug off each tread with a sharp blade, flush with the running surface, and trim the thin line where the halves met.
 5. Slice off anything standing above the hub's motor face, flush with it. The wheel well is only 1 mm away on that side.
 

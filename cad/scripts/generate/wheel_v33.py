@@ -67,6 +67,7 @@ washer = cyl(6.2, F_SEAT, F_SEAT+WASH_T).union(cyl(HOLE_R-0.2, F_SEAT-2.0, F_SEA
 EAR_X, EAR_T, BOLT_X, Z_CLAMP, Z_JACK, Z_PEG = CX+37.0, 8.0, CX+31.5, 3.0, 12.0, 19.5   # ears at both ends: clamp screw level with the rubber, jack below it, locating cones near the bed
 Z_MID = 17.5                                                 # a third clamp under the basin
 LAND_Z, RELIEF = 15.0, 0.25                                  # the halves touch only round the rubber (above LAND_Z, not on the ears), so the screws squeeze that seam and a first-layer lip can't hold it open
+PRY_X, PRY_Z, PRY_T = CX+28.0, -0.7, 1.5                     # pry slot at the top of each ear: from here out, down to here, this deep in each half (3 wide closed). Above the clamp screw, outside the walls round the rubber
 NUT_AF = 5.7                                                 # as the cap's nut trap
 def ycyl(r, x, z, y0, y1): return cq.Workplane('XZ', origin=(x, y0, z)).circle(r).extrude(-(y1-y0))
 def ynut(x, z, y0, y1): return cq.Workplane('XZ', origin=(x, y0, z)).transformed(rotate=(0, 0, 90)).polygon(6, NUT_AF/math.cos(math.pi/6)).extrude(-(y1-y0))   # a corner points up, so it prints without a bridge
@@ -82,6 +83,7 @@ half = half.cut(ycyl(1.7, BOLT_X, Z_CLAMP, -1, 20)).cut(ycyl(1.7, -BOLT_X, Z_CLA
 half = half.cut(ycyl(1.7, 0, Z_MID, -1, 20)).cut(ynut(0, Z_MID, EAR_T-3.0, 30))   # middle clamp: the same screw at the bottom of a hex pocket. Head and nut both fit it
 half = half.cut(ycyl(1.7, BOLT_X, Z_JACK, -1, 20)).cut(ynut(BOLT_X, Z_JACK, -1, RELIEF+2.8))   # jack: nut in the split face, the screw's tip pushes on the other half's plain ear
 half = half.union(ycone(3.0, 1.2, BOLT_X, Z_PEG, RELIEF+0.01, -1.8)).cut(ycone(3.2, 1.4, -BOLT_X, Z_PEG, RELIEF-0.01, 2.05))   # cone and socket, 45 deg so they print on end
+for sx in (1, -1): half = half.cut(cq.Workplane('XY').box(20, 2*PRY_T, 20).translate((sx*(PRY_X+10), 0, PRY_Z-10)))
 half2 = half.rotate((0, 0, 0), (0, 0, 1), 180)
 if __name__ == '__main__':
     import os; HERE = os.path.dirname(os.path.abspath(__file__))

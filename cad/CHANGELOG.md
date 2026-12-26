@@ -6,7 +6,7 @@ Units and axes are as in the [CAD README](README.md).
 
 The first wheel cast in the one-piece cup got stuck. New mould, same tread shape, caps and washers.
 
-- **Release:** the block splits down the middle into two identical halves, and two M3 screws push them apart. The push-out stand is gone.
+- **Release:** the block splits down the middle into two identical halves, and two M3 screws push them apart, with a slot at each end for a screwdriver if it sticks. The push-out stand is gone.
 - **Fill:** two wheels at once from a shared basin, through a small gate low on each tread, so air leaves upward. In simulation it fills in 2 to 4 minutes with no trapped air. The idea is from a friend's (untested) design.
 - **Hoops:** 18 posts instead of 12, at the same weight. Half the stress at speed, a third less in a hit, and shorter bridges to print. Hubs with 12 posts still fit the mould.
 - **Cost:** a plug to cut off each tread, and a thin seam line to trim.
