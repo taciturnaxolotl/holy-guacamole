@@ -150,7 +150,7 @@ def tread():
 if __name__ == '__main__':
     os.makedirs(IMG, exist_ok=True); w, old, ot, nt = sys.argv[1:5]; new = os.path.join(H, '../../parts/wheel/hub.step')
     pick = sys.argv[5:] or ['hub', 'stress', 'tread', 'mould', 'pour']
-    if 'hub' in pick: pair([shot([step_poly(p)], ['#8a8c92'], view=(-.35, -1., .75), up=(0, 0, 1), size=(1100, 800), scale=17) for p in (old, new)], ('Previous hub', 'New hub'), ('Ø37, dovetails and line notches', 'Ø32.4, three printed hoops'), 'hub.png')
+    if 'hub' in pick: pair([shot([step_poly(p)], ['#8a8c92'], view=(-.35, -1., .75), up=(0, 0, 1), size=(1100, 800), scale=17) for p in (old, new)], ('Previous hub', 'New hub'), ('Ø37, dovetails and line notches', 'Ø32.4, three printed hoops on 18 posts'), 'hub.png')
     if 'stress' in pick: pair([shot([ccx_poly(os.path.join(w, t), 1)], cmap=SEQ, flat=True, view=(-.25, .4, -1.)) for t in (ot, nt)], ('Previous hub', 'New hub'), ('motor side, peak about 16 MPa', 'motor side, peak about 17 MPa'), 'hub_stress.png', bar=True)
     if 'tread' in pick: tread()
     if 'mould' in pick: mould()
