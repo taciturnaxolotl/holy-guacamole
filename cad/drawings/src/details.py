@@ -1,4 +1,4 @@
-"""Sheet 9: weapon ring, joint and wheel details, fastener schedule. Sheet 10: the tread mould."""
+"""Sheets 15 to 18: weapon ring, joint, wheel and screws, the tread mould and casting."""
 import math
 
 import numpy as np
@@ -6,6 +6,7 @@ import numpy as np
 from common import P, names, parts
 from hlr import FRONT, TOP, Scene, crop, iso
 from sheet import HAIR
+from steps import spread
 
 NYL, NYU, RUB = (2.2, 45), (2.2, 135), (1.6, 30, 1)
 
@@ -14,34 +15,38 @@ def pol(r, a):
     return np.array([r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), 0])
 
 
-def details(st):
-    s = st.sheet("RING, JOINT AND WHEEL DETAILS", "1:1", "HG-34H-09")
-    # ---- ring ----
-    cx, cy = 118, 164
+def ring(st):
+    s = st.sheet("WEAPON RING", "1:1")
+    cx, cy = 110, 173
     f = s.scene(Scene(parts(["ring"]), TOP, 1), cx, cy, heavy=.45)
-    s.centre(cx, cy - 95, cx, cy + 95), s.centre(cx - 84, cy, cx + 84, cy)
+    s.centre(cx, cy - 93, cx, cy + 93), s.centre(cx - 84, cy, cx + 84, cy)
     s.arc(cx, cy, 68.5, 0, 360, HAIR, (6, 1.2, 1.2, 1.2))
-    s.dim((cx + 1, cy + 90), (cx + 1, cy - 90), cx - 102, "\u00d8180", "v")
-    for a, r, t, e in ((160, 78, "\u00d8156", (-62, 74)), (197, 73, "\u00d8146", (-40, -10))):
+    s.dim((cx + 1, cy + 90), (cx + 1, cy - 90), cx - 92, "\u00d8180", "v")
+    for a, r, t, e in ((140, 78, "\u00d8156", (-66, 72)), (197, 73, "\u00d8146", (-40, -10))):
         q = f(pol(r, a))
-        s.leader(q, (cx + e[0], cy + e[1]), t, side=-1 if a == 160 else 1, land=2)
-    q = f(pol(68.5, 30) + (1.2, 1.2, 0))
-    s.leader(q, (cx + 72, cy + 62), ["6 \u00d7 \u00d83.4 THRU", "ON \u00d8137 B.C.", "60\u00b0 APART"], land=2)
+        s.leader(q, (cx + e[0], cy + e[1]), t, side=-1 if a == 140 else 1, land=2)
+    q = f(pol(68.5, 30) - (1.2, 1.2, 0))
+    s.leader(q, (cx + 22, cy + 8), ["6 \u00d7 \u00d83.4 THRU", "ON \u00d8137 B.C."], land=2, side=1)
     s.arc(cx, cy, 57, 30, 90, HAIR), s.arrow(cx, cy + 57, 180), s.arrow(*f(pol(57, 30)), -60)
     s.line(cx, cy, *f(pol(63, 30)), w=HAIR, dash=(6, 1.2, 1.2, 1.2)), s.text(*(f(pol(57, 60)) - np.array([0, 1.2])), "60\u00b0", 2.5, "c", halo=True)
     s.arc(cx, cy, 34, 150, 34, .35), s.arrow(*f(pol(34, 34)), -58, 4, .8)
-    s.text(cx, cy + 22, "ROTATION, FROM ABOVE", 2.3, "c", halo=True)
-    s.leader(f((3, 86, 0)), (cx + 20, cy + 97), "STEEP FACE LEADS", side=1, land=2)
-    s.leader(f(pol(76, -40)), (cx + 50, cy - 86), ["AR550 PLATE", "4.76 (3/16 IN) THICK"], land=2)
-    s.view_label(cx - 40, 66, "ITEM 5, WEAPON RING", "SEEN FROM ABOVE. CUT FROM ring_AR550_4.76mm.dxf", 2.8)
+    s.text(cx, cy + 22, "SPIN, FROM ABOVE", 2.3, "c", halo=True)
+    s.leader(f((3, 86, 0)), (cx + 20, cy + 91), "STEEP SIDE LEADS", side=1, land=2)
+    s.leader(f(pol(76, -40)), (cx + 56, cy - 78), ["AR550 PLATE", "3/16 IN (4.76)"], land=2, side=1)
+    s.view_label(42, 92, "RING, FROM ABOVE", None, 2.8), s.text(42, 86.5, "ring_AR550_4.76mm.dxf", 2.1, "c")
     # ---- tooth ----
-    k, tx, ty = 2, 62, -146
-    sc = crop(Scene(parts(["ring"]), TOP, k, clip=(-36 * k, 74 * k, 14 * k, 90.6 * k)))
+    k, tx, ty = 2, 74, -126
+    sc = crop(Scene(parts(["ring"]), TOP, k, clip=(-30 * k, 75 * k, 14 * k, 90.6 * k)))
     g = s.scene(sc, tx + 34, ty + 14, heavy=.45)
     s.dim(g((-1.5, 90, 0)), g((1.5, 90, 0)), g((0, 92.4, 0))[1], "3", out=True)
-    s.leader(g((3.6, 84, 0)), (tx + 56, ty + 14 + 87 * k), ["20\u00b0 RAKE"], h=2.2, land=2)
+    s.leader(g((3.6, 84, 0)), (tx + 60, ty + 14 + 87 * k), ["20\u00b0 RAKE"], h=2.2, land=2)
     s.leader(g((6.6, 78.6, 0)), (tx + 72, ty + 14 + 82 * k), "R4", h=2.2, land=2)
-    s.text(tx - 46, ty + 14 + 88 * k, "TOOTH, 2:1", 2.6), s.text(tx - 46, ty + 14 + 88 * k - 4.5, "TIP CORNERS R0.8", 1.9)
+    s.text(16, 66, "TOOTH, 2:1", 2.8), s.text(16, 61.5, "TIP CORNERS R0.8", 2.1)
+
+
+def details(st):
+    s = st.sheet("BOLT JOINT, WHEEL AND SCREWS", "NOTED")
+    s.shift(-210)
     # ---- ring bolt joint ----
     c30, s30 = math.cos(math.radians(30)), math.sin(math.radians(30))
     R = FRONT @ np.array([[c30, s30, 0], [-s30, c30, 0], [0, 0, 1]])
@@ -69,19 +74,21 @@ def details(st):
     s.dim(J(51.45, 35.5), J(63.45, 33.5), J(0, 39.3)[1], "12", h=2.3)
     s.dim(J(51.45, -6.5), J(67.3, 10), J(0, -10.5)[1], "15.9", h=2.3)
     for (x, z), y, n in (((58, 34.3), 254, 9), ((55, 27), 236, 8), ((65.4, 19.6), 222, 10)):
-        s.balloon(J(x, z), (414, y), n, r=3.2, h=2.3, dot=n != 10)
-    s.view_label(372, 145, "WHEEL, 2:1", "MOTOR FACE TO THE LEFT", 2.8)
+        s.balloon(J(x, z), (410, y), n, r=3.2, h=2.3, dot=n != 10)
+    s.view_label(372, 145, "WHEEL, 2:1", "MOTOR SIDE ON THE LEFT", 2.8)
     # ---- schedules ----
-    x = 214
-    rows = [["18, 19", "M3 \u00d7 20 BUTTON, Ti, WITH WASHER", "6", "INSERT, ITEM 20", "2", "0.3 N\u00b7m", "RING, FROM BELOW"], ["21", "M2.5 \u00d7 6 BUTTON", "8", "INSERT, ITEM 22", "1.5", "SNUG", "TOP AND BOTTOM PLATES"],
-            ["23", "M2 \u00d7 4 WAFER", "4", "INSERT, ITEM 24", "1.5", "SNUG", "CARRIER BOARD, FROM BELOW"], ["25", "M3 \u00d7 6 SOCKET HEAD CAP", "8", "MOTOR FACE", "2.5", "SNUG", "MOTORS, FROM INSIDE THE BAY"],
-            ["26", "M2 \u00d7 5 BUTTON", "6", "MOTOR CAN", "\u2013", "SNUG", "WHEEL HUBS, FROM OUTBOARD"]]
-    y = s.table(x, 132, [("ITEM", 15, "c"), ("SCREW", 57, "l"), ("QTY", 10, "c"), ("THREADS INTO", 33, "l"), ("KEY, mm", 16, "c"), ("TORQUE", 20, "c"), ("WHERE", 56, "l")], rows, h=2.0, rh=4.8)
-    s.text(x, 134.5, "FASTENER SCHEDULE", 2.6)
-    s.text(x, y - 7, "EAR LINERS, ITEM 6 (TPU)", 2.6)
-    s.table(x, y - 9.5, [("FILE", 56, "l"), ("WALL", 14, "c"), ("GAP TO EAR", 22, "c")], [["ear_liner_t0.75_gap0.30", "0.75", "0.30"], ["ear_liner_t0.90_gap0.15", "0.90", "0.15"], ["ear_liner_t1.00_gap0.05", "1.00", "0.05"]], h=2.0, rh=4.8)
-    s.notes(x + 98, y - 6.5, 105, ["PRINT ALL THREE LINER FITS. USE THE SNUGGEST SET THAT STILL SLIDES ON.", "ONLY THE RING BOLT TORQUE IS SET BY THE DESIGN. SNUG = STOP WHEN THE HEAD SEATS.",
-                                    "MEASURE THE RING STOCK BEFORE PRINTING THE FRAME. THE SLOT IS RING THICKNESS + 0.3."], h=1.9)
+    s.shift(210)
+    x = 12
+    rows = [["18", "M3 \u00d7 20 BUTTON, Ti, + WASHER", "6", "INSERT 20", "2", "0.3 N\u00b7m", "RING, FROM BELOW"], ["21", "M2.5 \u00d7 6 BUTTON", "8", "INSERT 22", "1.5", "SNUG", "TOP AND BOTTOM PLATES"],
+            ["23", "M2 \u00d7 4 WAFER", "4", "INSERT 24", "1.5", "SNUG", "BOARD, FROM BELOW"], ["25", "M3 \u00d7 6 SOCKET", "8", "MOTOR", "2.5", "SNUG", "MOTORS, FROM THE BATTERY BAY"], ["26", "M2 \u00d7 5 BUTTON", "6", "MOTOR CAN", "\u2013", "SNUG", "WHEEL HUBS, FROM OUTSIDE"]]
+    s.text(x, 134.5, "SCREWS", 2.6)
+    y = s.table(x, 132, [("NO.", 10, "c"), ("SCREW", 55, "l"), ("QTY", 11, "c"), ("INTO", 26, "l"), ("KEY, mm", 16, "c"), ("TORQUE", 18, "c"), ("WHERE", 56, "l")], rows, h=2.1, rh=5.2)
+    s.text(x, y - 8, "RING LINERS (6), TPU", 2.6)
+    s.table(x, y - 10.5, [("FILE", 46, "l"), ("WALL", 14, "c"), ("GAP", 14, "c")], [["ear_liner_t0.75_gap0.30", "0.75", "0.30"], ["ear_liner_t0.90_gap0.15", "0.90", "0.15"], ["ear_liner_t1.00_gap0.05", "1.00", "0.05"]], h=2.1, rh=5.2)
+    s.notes(x + 84, y - 8, 106, ["PRINT ALL THREE LINERS AND KEEP THE TIGHTEST ONE THAT SLIDES ON.", "MEASURE THE RING PLATE BEFORE PRINTING THE FRAME. SLOT = PLATE + 0.3."], h=2.1)
+    y -= 38
+    s.text(x, y, "TOOLS", 2.6)
+    s.lines(x, y - 5, ["HEX KEYS 1.5, 2, 2.5 (L-KEY FOR THE MOTORS) AND 3/32 IN. SOLDERING IRON WITH INSERT TIPS. 12.0 REAMER.", "TORQUE DRIVER. SCALE. MULTIMETER. EPOXY, CONFORMAL COAT, VHB, FOAM TAPE, HEAT SHRINK."], 2.1)
 
 
 # ---------------------------------------------------------------- 10
@@ -117,8 +124,8 @@ Z180 = np.diag([-1.0, -1, 1])
 HUBQ = np.array([[0, 0, -1.0], [0, 1, 0], [1, 0, 0]])           # robot axes to the wheel's own axes, as cast
 
 
-def mould(st):
-    s = st.sheet("WHEEL TREAD MOULD", "NOTED", "HG-34H-10")
+def mould_parts():
+    """the closed mould, right way up, and the wheel spacing"""
     X = 34.0
     loc = lambda n: xf(P[n], HUBQ, (14.5, 0, -51.45))
     G = {"halfA": xf(P["mould_half"], FLIP), "halfB": xf(P["mould_half"], FLIP @ Z180)}
@@ -131,24 +138,34 @@ def mould(st):
     G["clA"], G["clB"], G["clC"] = screw(20, (65.5, 8, -3), (0, -1, 0)), screw(20, (-65.5, -8, -3), (0, 1, 0)), screw(20, (0, -5, -17.5), (0, 1, 0))
     G["nA"], G["nB"], G["nC"] = nut((65.5, -5, -3), (0, -1, 0)), nut((-65.5, 5, -3), (0, 1, 0)), nut((0, 5, -17.5), (0, 1, 0))
     G["jA"], G["jB"] = nut((65.5, -.4, -12), (0, -1, 0)), nut((-65.5, .4, -12), (0, 1, 0))
-    # ---- exploded ----
+    return G, X
+
+
+def mould(st):
+    s = st.sheet("WHEEL MOULD", "NTS")
+    G, X = mould_parts()
     D = 46
     off = {"halfA": (0, -D, 0), "halfB": (0, D, 0), "clA": (0, D + 22, 0), "clB": (0, -D - 22, 0), "clC": (0, -D - 40, 0), "nA": (0, -D - 16, 0), "nB": (0, D + 16, 0), "nC": (0, D + 30, 0), "jA": (0, -D + 18, 0), "jB": (0, D - 18, 0)}
     for i in "01":
         off.update({f"hub{i}": (0, 0, 52), f"cap{i}": (0, 0, 78), f"cnut{i}": (0, 0, 100), f"wash{i}": (0, 0, -64), f"long{i}": (0, 0, -84)})
-    f = s.scene(Scene([(n, G[n], off[n]) for n in off], iso(-62, 30), .92, jump=1.5), 112, 132, heavy=.36, thin=.13)
+    f = s.scene(Scene([(n, G[n], off[n]) for n in off], iso(-62, 30), .86, jump=1.5), 108, 136, heavy=.36, thin=.13)
     q = lambda n, p: f(np.asarray(p, float) + off[n])
     for x in (-X, X):
         s.line(*f((x, 0, 112)), *f((x, 0, 104)), w=HAIR, dash=(3, .9, .9, .9))
     M_ = [("cnut1", (X + 2.7, 0, 3), "E"), ("cap1", (X + 15, 0, 5), "B"), ("hub1", (X + 17, -8, -4), "D"), ("halfB", (60, 10, -8), "A"), ("clA", (65.5, 11, -3), "G"), ("halfA", (50, -20, -14), "A"), ("nA", (65.5, -8, -3), "E"), ("jA", (65.5, -3, -12), "E")]
     L_ = [("cap0", (-X - 15, 0, 5), "B"), ("hub0", (-X - 17, -8, -4), "D"), ("jB", (-65.5, 2, -12), "E"), ("wash0", (-X - 6, 0, -18), "C"), ("long0", (-X, 0, -10), "F"), ("clB", (-65.5, -9, -3), "G"), ("clC", (0, -6, -17.5), "G")]
-    from steps import spread
-    for lst, bx in ((L_, 18), (M_, 206)):
+    for lst, bx in ((L_, 17), (M_, 199)):
         g = sorted(((q(n, p), c) for n, p, c in lst), key=lambda t: -t[0][1])
-        for (t, c), y in zip(g, spread([a[0][1] for a in g], 8.5, 20, 262)):
+        for (t, c), y in zip(g, spread([a[0][1] for a in g], 8.5, 38, 262)):
             s.balloon(t, (bx, y), c, r=3.3, h=2.4)
+    s.text(16, 259, "PARTS A TO G ARE LISTED ON SHEET 18", 2.2)
+
+
+def casting(st):
+    s = st.sheet("CASTING THE TREADS", "NOTED")
+    G, X = mould_parts()
     # ---- section ----
-    k, ox, oy = 1.3, 322, 228
+    k, ox, oy = 1.3, 108, 226
     cut = [n for n in G if n[:3] in ("hal", "hub", "tre", "cap", "was", "cnu")]
     ht = {"halfA": (1.8, 45), "halfB": (1.8, 45)}
     for i in "01":
@@ -158,23 +175,24 @@ def mould(st):
         s.centre(*e((x, 0, 13)), *e((x, 0, -30)))
     s.dim(e((-X, 0, 11)), e((X, 0, 11)), 265, "68", h=2.3)
     s.dim(e((-71, 0, -23.5)), e((71, 0, -23.5)), 185, "142", h=2.3)
-    s.leader(e((3, 0, 10)), (ox + 50, 254), "BASIN, FILL TO BRIM", h=2.0, land=2)
+    s.leader(e((3, 0, 10)), (ox + 50, 254), "BASIN", h=2.0, land=2)
     s.leader(e((10.5, 0, -9)), (ox + 4, 191), "GATE", h=2.0, land=2)
     s.leader(e((-X + 19.8, 0, -4)), (ox - 24, 191), "TREAD", h=2.0, land=2, side=-1)
     s.view_label(ox, 178, "SECTION ON THE SPLIT, 1.3:1", None, 2.6)
     # ---- parts ----
-    x = 222
-    rows = [["A", "2", "MOULD HALF", "mould_half.step, PETG OR PLA"], ["B", "2", "CAP", "mould_cap.step"], ["C", "2", "WASHER, PRINTED", "mould_washer.step"], ["D", "2", "WHEEL HUB", "ITEM 8, SHEET 3. BECOMES PART OF THE WHEEL"],
-            ["E", "7", "NUT, M3", "2 IN CAPS, 3 CLAMP, 2 HIDDEN FOR JACKING"], ["F", "2", "SCREW, M3 \u00d7 25 OR 30", "SOCKET HEAD CAP, ONE THROUGH EACH WHEEL"], ["G", "3", "SCREW, M3 \u00d7 20", "SOCKET HEAD CAP, CLAMP. TWO ARE REUSED AS JACKS"]]
-    y = s.table(x, 173, [("REF", 11, "c"), ("QTY", 10, "c"), ("PART", 48, "l"), ("FILE / NOTE", 126, "l")], rows, h=2.0, rh=4.6)
-    s.notes(x, y - 6, 195, [
-        "SCUFF THE HUBS, WIPE WITH ISOPROPYL ALCOHOL. KEEP RELEASE OFF THEM.",
-        "URETHANE MOULD RELEASE ON EVERY MOULD FACE THE RUBBER TOUCHES. DRY 30 MIN. NO PETROLEUM JELLY.",
-        "PUT THE JACKING NUTS IN THE SPLIT FACES, CLOSE THE HALVES, FIT 3 \u00d7 G, TAPE THE SEAM.",
-        "HUBS IN MOTOR SIDE UP, CAPS ON, C AND F FROM BELOW. NO LIGHT UNDER THE CAP EDGE.",
-        "MIX 20 mL VYTAFLEX 40 FOR 3 MIN, CHANGE CUPS, MIX AGAIN. FILL THE BASIN TO THE BRIM ON A LEVEL BENCH.",
-        "TOP UP UNTIL THE RUBBER REACHES THE FLARE ALL ROUND. CURE 16 H OR MORE.",
-        "OPEN: F, C AND B OFF, 3 \u00d7 G OUT. TURN TWO G INTO THE JACKING HOLES HALF A TURN EACH IN STEP.",
-        "TRIM FLUSH. NOTHING MAY STAND ABOVE THE MOTOR FACE. MATCH THE PAIR WITHIN 0.2 g.",
-        "THIS MOULD HAD NOT BEEN CAST WHEN THIS SHEET WAS DRAWN.",
-    ], head="CASTING", h=1.95)
+    x = 13
+    rows = [["A", "2", "MOULD HALF", "mould_half.step, PETG OR PLA"], ["B", "2", "CAP", "mould_cap.step"], ["C", "2", "PRINTED WASHER", "mould_washer.step"], ["D", "2", "WHEEL HUB", "PART 8. THE TREAD STAYS ON IT"],
+            ["E", "7", "M3 NUT", "2 IN THE CAPS, 3 ON THE CLAMP SCREWS, 2 IN THE SPLIT FOR JACKING"], ["F", "2", "M3 \u00d7 25 OR 30 SOCKET", "ONE THROUGH EACH WHEEL"], ["G", "3", "M3 \u00d7 20 SOCKET", "CLAMP SCREWS. TWO ALSO JACK IT OPEN"]]
+    y = s.table(x, 170, [("", 10, "c"), ("QTY", 11, "c"), ("PART", 47, "l"), ("", 122, "l")], rows, h=2.2, rh=5.4)
+    y = s.notes(x, y - 8, 190, [
+        "SCUFF THE HUBS AND WIPE WITH ALCOHOL. NO RELEASE ON THEM.",
+        "URETHANE RELEASE ON EVERY MOULD FACE THE RUBBER TOUCHES, 30 MIN TO DRY. NOT PETROLEUM JELLY.",
+        "TWO NUTS IN THE SPLIT, CLOSE THE HALVES, FIT THE G SCREWS, TAPE THE SEAM.",
+        "HUBS IN, MOTOR SIDE UP. CAPS ON. WASHERS AND F SCREWS FROM BELOW UNTIL THE CAPS SEAT.",
+        "MIX 20 mL OF VYTAFLEX 40 FOR 3 MIN, POUR INTO A CLEAN CUP, MIX AGAIN.",
+        "FILL THE BASIN TO THE BRIM ON A LEVEL BENCH. TOP UP UNTIL THE RUBBER REACHES THE FLARE ALL ROUND.",
+        "LEAVE IT 16 HOURS.",
+        "TAKE OFF F, B, C AND G. PUT TWO G SCREWS IN THE JACKING HOLES AND TURN THEM HALF A TURN AT A TIME.",
+        "TRIM FLUSH WITH THE MOTOR SIDE. THE PAIR SHOULD WEIGH WITHIN 0.2 g OF EACH OTHER.",
+    ], head="CASTING", h=2.2)
+    s.text(x, y - 4, "NOT CAST YET AS OF 2026-12-27.", 2.2)

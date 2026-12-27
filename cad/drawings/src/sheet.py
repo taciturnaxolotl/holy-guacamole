@@ -1,4 +1,4 @@
-"""Drawing sheet: ANSI B, black on white, border with zones, title block, dimensions, leaders, balloons, tables. Units are paper mm."""
+"""Drawing sheet: US letter, black on white, border, title block, dimensions, leaders, balloons, tables. Units are paper mm."""
 import math
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 MM = 72 / 25.4
-W, H = 431.8, 279.4                      # 17 x 11 in
+W, H = 215.9, 279.4                      # 8.5 x 11 in
 M = 9.5                                  # border
 FD = Path(__file__).resolve().parent / "fonts"
 for n, f in (("RG", "routed-gothic.ttf"), ("RGN", "routed-gothic-narrow.ttf"), ("RGI", "routed-gothic-italic.ttf")):
@@ -26,23 +26,30 @@ class Set:
         self.c.setAuthor(meta.get("author", ""))
         self.total, self.meta, self.n, self.live = total, meta, 0, False
 
-    def sheet(self, title, scale, dwg):
+    def sheet(self, title, scale, wide=False):
         if self.live:
             self.c.showPage()
         self.live = True
         self.n += 1
-        return Sheet(self.c, self, title, scale, dwg, self.n)
+        return Sheet(self.c, self, title, scale, self.n, wide)
 
     def save(self):
         self.c.save()
 
 
 class Sheet:
-    def __init__(self, c, st, title, scale, dwg, n):
+    def __init__(self, c, st, title, scale, n, wide=False):
         self.c, self.st = c, st
+        self.W, self.H = (H, W) if wide else (W, H)
+        c.setPageSize((self.W * MM, self.H * MM))
         c.setLineCap(1), c.setLineJoin(1)
         c.setStrokeGray(0), c.setFillGray(0)
-        self.frame(), self.title(title, scale, dwg, n)
+        self.rect(M, M, self.W - 2 * M, self.H - 2 * M, 0.7)
+        self.title(title, scale, n)
+
+    def shift(self, dx, dy=0):
+        """move the origin for everything drawn after this"""
+        self.c.translate(dx * MM, dy * MM)
 
     # ---- primitives ----
     def pen(self, w=THIN, dash=None):
@@ -107,14 +114,14 @@ class Sheet:
 
     def wrap(self, t, w, h=2.5, font="RG"):
         out, cur = [], ""
-        for k in t.split():
+        for k in t.replace(" \u00d7 ", "\u00a0\u00d7\u00a0").split(" "):
             q = (cur + " " + k).strip()
             if self.width(q, h, font) > w and cur:
                 out.append(cur)
                 cur = k
             else:
                 cur = q
-        return out + [cur]
+        return [l.replace("\u00a0", " ") for l in out + [cur]]
 
     def notes(self, x, y, w, items, head="NOTES", h=2.3, lead=None, start=1):
         lead = lead or h * 1.7
@@ -129,58 +136,31 @@ class Sheet:
             y -= lead * 0.28
         return y
 
-    # ---- border and title block ----
-    def frame(self):
-        self.rect(M, M, W - 2 * M, H - 2 * M, 0.7)
-        nx, ny = 8, 4
-        for i in range(nx):
-            x0 = M + (W - 2 * M) * i / nx
-            for y0, y1, yt in ((M - 4.5, M, M - 3.4), (H - M, H - M + 4.5, H - M + 1.2)):
-                if i:
-                    self.line(x0, y0, x0, y1, w=0.25)
-                self.text(x0 + (W - 2 * M) / nx / 2, yt, str(nx - i), 2.2, "c")
-        for j in range(ny):
-            y0 = M + (H - 2 * M) * j / ny
-            for x0, x1, xt in ((M - 4.5, M, M - 2.6), (W - M, W - M + 4.5, W - M + 2.6)):
-                if j:
-                    self.line(x0, y0, x1, y0, w=0.25)
-                self.text(xt, y0 + (H - 2 * M) / ny / 2 - 1.1, "ABCD"[j], 2.2, "c")
-        for x, y, dx, dy in ((W / 2, M, 0, 5), (W / 2, H - M, 0, -5), (M, H / 2, 5, 0), (W - M, H / 2, -5, 0)):
-            self.line(x - dx, y - dy, x, y, w=0.5)
+    # ---- title block ----
+    TBH = 22.0
 
-    TBW, TBH = 150.0, 36.0
-
-    def title(self, title, scale, dwg, n):
-        x, y, w, h = W - M - self.TBW, M, self.TBW, self.TBH
-        self.tb = (x, y, w, h)
-        m = self.st.meta
-        self.rect(x, y, w, h, 0.7, fill=1)
-        xc = x + 52
-        self.line(xc, y, xc, y + h, w=MED)
-        # left: tolerance and projection
-        for i, t in enumerate(("DIMENSIONS ARE IN MILLIMETERS", "DO NOT SCALE DRAWING", "THIRD ANGLE PROJECTION")):
-            self.text(x + 2, y + h - 4.2 - i * 3.6, t, 1.7)
-        self.third_angle(x + 40, y + h - 10.4, 0.85)
-        self.line(x, y + h - 14, xc, y + h - 14)
-        for i, (k, v) in enumerate((("DESIGN", m["design"]), ("CHK'D", ""), ("DATE", m["date"]))):
-            yy = y + h - 14 - (i + 1) * 22 / 3
-            self.line(x, yy, xc, yy)
-            self.text(x + 2, yy + 4.5, k, 1.5)
-            self.text(x + 16, yy + 2.3, v, 2.3)
-        self.line(x + 14, y, x + 14, y + h - 14)
-        # right
-        self.line(xc, y + h - 11, x + w, y + h - 11, w=MED)
-        self.text(xc + 3, y + h - 7.8, m["project"], 4.6)
-        self.text(x + w - 2.5, y + h - 7.8, m["sub"], 1.9, "r")
-        self.text(xc + 2, y + h - 14, "TITLE", 1.4)
-        self.text(xc + 3, y + 14.6, title, 3.6 if self.width(title, 3.6) < w - 58 else 3.6 * (w - 58) / self.width(title, 3.6))
-        self.line(xc, y + 10.5, x + w, y + 10.5, w=MED)
-        xs = [xc, xc + 12, xc + 48, xc + 58, xc + 78, x + w]
-        for a, k, v in zip(xs, ("SIZE", "DWG NO.", "REV", "SCALE", "SHEET"), ("B", dwg, m["rev"], scale, f"{n} OF {self.st.total}")):
-            if a > xc:
-                self.line(a, y, a, y + 10.5)
-            self.text(a + 1.2, y + 8.1, k, 1.4)
-            self.text(a + 2, y + 2.6, v, 3.0 if self.width(v, 3.0) < 17 or k == "DWG NO." else 2.2)
+    def title(self, title, scale, n):
+        w, h, m = self.W - 2 * M, self.TBH, self.st.meta
+        x, y = M, M
+        a, b = x + 46, x + w - 62
+        self.line(x, y + h, x + w, y + h, w=0.7), self.line(a, y, a, y + h, w=MED), self.line(b, y, b, y + h, w=MED)
+        for i, s in enumerate(("DIMENSIONS IN MILLIMETERS", "DO NOT SCALE", "THIRD ANGLE")):
+            self.text(x + 2.5, y + h - 6 - i * 5.2, s, 1.8)
+        self.third_angle(x + 32, y + h - 15.4, 0.85)
+        self.line(a, y + h / 2, b, y + h / 2, w=THIN)
+        self.text(a + 3, y + h / 2 + 3.4, m["project"], 4), self.text(b - 2.5, y + h / 2 + 3.4, m["sub"], 1.9, "r")
+        f = min(3.4, 3.4 * (b - a - 6) / self.width(title, 3.4))
+        self.text(a + 3, y + 3.8, title, f)
+        r = h / 3
+        for i, cells in enumerate(((("DESIGN", m["design"], 36), ("DATE", m["date"], 26)), (("CHASSIS", m["chassis"], 36), ("BOARD", m["board"], 26)), (("SCALE", scale, 36), ("SHEET", f"{n} OF {self.st.total}", 26)))):
+            yy, xx = y + h - (i + 1) * r, b
+            if i < 2:
+                self.line(b, yy, x + w, yy)
+            for k, v, cw in cells:
+                if xx > b:
+                    self.line(xx, yy, xx, yy + r)
+                self.text(xx + 1.2, yy + r - 2.2, k, 1.2), self.text(xx + 1.6, yy + 1.4, v, 2.4 if self.width(v, 2.4) < cw - 3 else 2.0)
+                xx += cw
 
     def third_angle(self, x, y, s):
         self.circle(x, y, 2.1 * s, 0.2), self.circle(x, y, 1.15 * s, 0.2)
@@ -299,16 +279,16 @@ class Sheet:
         self.arrow(x + d[0] * L, y + d[1] * L, math.degrees(math.atan2(d[1], d[0])), 3.6, 0.8)
 
     # ---- tables ----
-    def table(self, x, y, cols, rows, head=None, h=2.1, rh=4.6, up=False, font="RG", title=None):
+    def table(self, x, y, cols, rows, head=True, h=2.1, rh=4.6, up=False, font="RG", title=None):
         """cols = [(name, width, align)]. (x, y) = top left, or bottom left with up=True (parts lists grow upwards)"""
         w = sum(c[1] for c in cols)
-        n = len(rows) + 1
+        n = len(rows) + bool(head)
         top = y + n * rh if up else y
-        order = ([[c[0] for c in cols]] + rows) if not up else (rows[::-1] + [[c[0] for c in cols]])
+        order = list(rows) if not head else ([[c[0] for c in cols]] + rows) if not up else (rows[::-1] + [[c[0] for c in cols]])
         self.rect(x, top - n * rh, w, n * rh, MED)
         for i, r in enumerate(order):
             yy = top - (i + 1) * rh
-            hd = (i == 0) if not up else (i == n - 1)
+            hd = head and ((i == 0) if not up else (i == n - 1))
             if i < n - 1:
                 self.line(x, yy, x + w, yy, w=MED if (hd or (up and i == n - 2)) else HAIR)
             xx = x

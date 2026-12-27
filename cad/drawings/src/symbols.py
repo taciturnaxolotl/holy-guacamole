@@ -117,14 +117,16 @@ def flag(s, x, y, t, d="r", h=2.0):
     s.text(x + k * (w / 2 + .5), y - h / 2, t, h, "c")
 
 
-def pinconn(s, x, ys, nums, ref, plug, side, vertical=False, kind=""):
+def pinconn(s, x, ys, nums, ref, plug, side, vertical=False, kind="", half=False):
     """mated connector across the board edge at x. side = -1 board to the right of the edge, +1 to the left (outside is on side)"""
     lo, hi = min(ys) - 3.6, max(ys) + 3.6
     r = (lambda a, b, w, h, **k: s.rect(b, a, h, w, **k)) if vertical else (lambda a, b, w, h, **k: s.rect(a, b, w, h, **k))
     c = (lambda a, b, *k: s.circle(b, a, *k)) if vertical else (lambda a, b, *k: s.circle(a, b, *k))
-    r(x - 6, lo, 6, hi - lo, lw=MED, fill=1), r(x, lo, 6, hi - lo, lw=MED, fill=1)
+    A = (x - side * 3,) if half else (x - 3, x + 3)          # half: only the board's side
+    for a in A:
+        r(a - 3, lo, 6, hi - lo, lw=MED, fill=1)
     for y, n in zip(ys, nums):
-        for a in (x - 3, x + 3):
+        for a in A:
             c(a, y, 1.9, THIN, 1)
             q = (y, a) if vertical else (a, y)
             s.text(q[0], q[1] - .85, n, 1.7, "c")
