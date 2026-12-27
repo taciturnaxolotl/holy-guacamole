@@ -15,6 +15,7 @@ Units are mm. The spin axis is z, and the origin is the centre of the frame's bo
 | path | what |
 |---|---|
 | [`parts/`](parts) | everything you make or order, with the ordering guide: `frame/` (both halves and the plates, with cut DXFs), `ring/`, `liners/`, `wheel/` (hub, tread, bearing, and the casting mould) |
+| [`drawings/`](drawings) | printable drawing set (PDF): dimensions, sections, parts list, wiring, assembly steps, mould |
 | [`reference/`](reference) | bodies for fit checks and renders: motors, wheels, hubs and bearings in place, TPU liners in place, battery, ESC envelope, PCB + parts, receiver, switch, LEDs, USB-C, XT30 courtyards. `vendor/` has the bought-part models the generator imports |
 | [`board/`](board) | the rev 2 carrier's outline and keepouts (`board_outline.dxf`, `keepout.dxf`) and the placement notes the board scripts follow |
 | [`harness/`](harness) | `harness.js` (route source of truth), the sampler and the collision checker, sampled points |
