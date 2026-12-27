@@ -1,4 +1,4 @@
-"""Sheets 12 to 14: the assembly sequence, twelve steps."""
+"""Sheets 13 to 15: the assembly sequence, twelve steps."""
 import numpy as np
 
 from common import P, names, parts
@@ -80,15 +80,15 @@ def steps_a(st):
     step(s, 0, TOP2, 3, "MOTORS AND WHEELS", ["SCREW THE HUB (8) TO THE MOTOR (7) WITH THREE M2 \u00d7 5 (26) AND PUSH THE BEARING (10) ON.", "SET IT IN THE FRAME WITH THE LEADS IN THEIR CHANNEL. PUT IN FOUR M3 \u00d7 6 (25) FROM THE INSIDE. SAME ON THE OTHER SIDE."],
          UP, [(("lower", "motorL", "hubL", "wheelL", "brgL", "wsL*"), Z), (("msL*",), (14, 0, 0)), (("motorR",), (0, 0, 52)), (("hubR", "wheelR"), (24, 0, 52)), (("wsR*",), (42, 0, 52)), (("brgR",), (46, 0, 52))],
          [("motorR", (40, -12, 20), 7), ("wsR0", (55, 6, 14.5), 26), ("brgR", (67, -4, 18), 10), ("hubR", (56, -9, 14.5), 8), ("wheelR", (57, -19, 8), 9), ("msL0", (-20.5, -6.7, 21), 25), ("lower", (30, -66, 8), 1)])
-    step(s, 1, TOP2, 4, "BOTTOM LED", ["STICK 0.3 FOAM (33) TO THE BACK OF THE LED (16) AND PRESS IT INTO ITS SLOT FROM BELOW, FACING OUT.", "RUN THE LEAD UP THE SW CHANNEL."],
+    step(s, 1, TOP2, 4, "BOTTOM LED", ["STICK 0.3 FOAM (33) TO THE BACK OF THE LED (16) AND PRESS IT INTO ITS SLOT FROM BELOW, FACING OUT.", "RUN THE LEAD OUT THROUGH THE SW CHANNEL."],
          DN, [(("lower",), Z), (WHEELS, Z), (("ledB",), (0, 0, -36))], [("ledB", (-40, -40, .6), 16), ("lower", (20, -68, 4), 1)], [((-34.5, -34.5, 0), (0, 0, -34))])
 
 
 def steps_b(st):
     s = page(st, "ASSEMBLY, STEPS 5 TO 8")
-    step(s, 0, TOP1, 5, "LINERS AND RING", ["PUT A LINER (6) IN EACH OF THE SIX NOTCHES. THE FITS ARE ON SHEET 16.", "SET THE RING (5) ON. SEEN FROM ABOVE, THE STEEP SIDE OF EACH TOOTH POINTS CLOCKWISE."],
+    step(s, 0, TOP1, 5, "LINERS AND RING", ["PUT A LINER (6) IN EACH OF THE SIX NOTCHES. THE FITS ARE ON SHEET 17.", "SET THE RING (5) ON. SEEN FROM ABOVE, THE STEEP SIDE OF EACH TOOTH POINTS CLOCKWISE."],
          UP, [(("lower",), Z), (WHEELS, Z), (("liner",), (0, 0, 40)), (("ring",), (0, 0, 74))], [("ring", (76, -14, 14), 5), ("liner", (60, -40, 14), 6), ("lower", (30, -66, 8), 1), ("liner", (-60, -40, 14), 6)])
-    step(s, 1, TOP1, 6, "UPPER HALF", ["FEED THE LED LEAD THROUGH AND CLOSE THE UPPER HALF (2). PUT IN SIX M3 \u00d7 20 (18) WITH WASHERS (19) FROM BELOW.", "TIGHTEN IN A CROSS PATTERN TO 0.3 N\u00b7m. CHECK THAT BOTH WHEELS TURN FREELY."],
+    step(s, 1, TOP1, 6, "UPPER HALF", ["KEEP THE LED LEAD CLEAR AND CLOSE THE UPPER HALF (2). PUT IN SIX M3 \u00d7 20 (18) WITH WASHERS (19) FROM BELOW.", "TIGHTEN IN A CROSS PATTERN TO 0.3 N\u00b7m. CHECK THAT BOTH WHEELS TURN FREELY."],
          (-58, 20), [(("lower", "liner", "ring"), Z), (WHEELS, Z), (("upper",), (0, 0, 48)), (("washer*",), (0, 0, -34)), (("bolt*",), (0, 0, -40))],
          [("upper", (40, -58, 24), 2), ("ring", (75, -20, 14), 5), ("bolt5", (59.3, -34.3, 8), 18), ("washer3", (-59.3, -37, 3), 19), ("lower", (-30, -66, 8), 1)])
     step(s, 0, TOP2, 7, "TOP LED AND RECEIVER", ["FOAM (33) AND LED (16) IN THE TOP SLOT, LEAD DOWN THE SW CORNER. BOTH LEDS SHARE ONE 2 PIN PLUG (29).", "SOLDER WIRES 11 TO 14 TO THE RECEIVER (15). STICK IT DOWN WITH VHB (34), ANTENNA END TO THE S."],
@@ -102,10 +102,10 @@ def steps_c(st):
     step(s, 0, TOP1, 9, "BOARD AND ESC", ["SOLDER WIRES 5 TO 10 AND THE BULLETS (30) FIRST. SLIDE THE ESC (12) DOWN ITS SLOT WHILE THE BOARD (11) COMES UP FROM BELOW.", "SCREW THE BOARD IN WITH FOUR M2 \u00d7 4 (23). EPOXY OVER BOTH J1 JOINTS."],
          (-58, 22), [(FR, Z), (names("switch", "usbf", "ledT", "rx"), Z), (("esc",), (0, 0, 42)), (BOARD, (0, 0, -78)), (("pcs*",), (0, 0, -100))],
          [("esc", (10, -38, 20), 12), ("c_J6", (16, -14, 9), 11), ("pcs3", (17, -34.5, 0), 23), ("upper", (40, -58, 24), 2)], [((0, -37.7, 27), (0, 0, 21))])
-    step(s, 1, TOP1, 10, "PLUGS AND BOTTOM PLATE", ["PLUG IN J5, J2, USB AND THE SIX MOTOR BULLETS.", "CHECK WITH A METER THAT VBUS ISN'T SHORTED TO GND. SCREW ON THE BOTTOM PLATE (4) WITH FOUR M2.5 \u00d7 6 (21)."],
+    step(s, 1, TOP1, 10, "PLUGS AND BOTTOM PLATE", ["PLUG IN J2, J4, J5, USB AND THE SIX MOTOR BULLETS.", "CHECK WITH A METER THAT VBUS ISN'T SHORTED TO GND. SCREW ON THE BOTTOM PLATE (4) WITH FOUR M2.5 \u00d7 6 (21)."],
          DN, [(FR, Z), (BOARD + names("pcs*", "ledB", "esc"), Z), (("bot",), (0, 0, -36)), (("psb*",), (0, 0, -58))], [("bot", (45, -30, 0), 4), ("psb2", (-51.5, -29.7, -1), 21), ("psb3", (51.5, -29.7, -1), 21)],
          [((x * 51.5, y * 29.7, -1), (0, 0, -54)) for x in (1, -1) for y in (1, -1)])
-    BAY = names("ledT", "rx", "switch", "usbf", "esc", "g_B*", "w_ph*", "w_rx*", "w_sw*", "plug7", "w_escpwr*") + BOARD
+    BAY = names("ledT", "rx", "switch", "usbf", "esc", "w_sw*", "plug7", "w_escpwr*") + BOARD
     step(s, 0, TOP2, 11, "BATTERY", ["SWITCH OFF, WEAPON LOCK ON. PLUG THE SWITCH (27) INTO J7 ON THE W SIDE.", "DROP THE BATTERY (13) IN AND PLUG IT INTO J6 ON THE E SIDE. TUCK THE BALANCE PLUG IN S OF IT."],
          UP, [(FR, Z), (BAY, Z), (("battery", "plug6", "w_bat*"), (0, 0, 42))], [("battery", (8.5, 5, 18), 13), ("plug7", (-14, -18.6, 20), 27), ("upper", (40, -58, 24), 2)], [((0, 10, 27), (0, 0, 22))])
     step(s, 1, TOP2, 12, "TOP PLATE", ["PUT FOAM ON THE BATTERY (31) AND ESC (32). SCREW ON THE TOP PLATE (3) WITH FOUR M2.5 \u00d7 6 (21). WEIGH IT AND BALANCE IT.", "THE SWITCH TURNS ON WITH A 3/32 KEY, HALF A TURN. KEEP THE WHEELS OFF THE FLOOR THE FIRST TIME."],

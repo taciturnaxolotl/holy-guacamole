@@ -1,6 +1,6 @@
 # Drawings
 
-[`holy-guacamole-drawings.pdf`](holy-guacamole-drawings.pdf): 18 letter-size pages, black on white. Print at 100%.
+[`holy-guacamole-drawings.pdf`](holy-guacamole-drawings.pdf): 19 letter-size pages, black on white. Print at 100%.
 
 | Sheet | What's on it |
 |---|---|
@@ -10,10 +10,10 @@
 | 6 | wiring diagram (landscape) |
 | 7, 8 | board circuit, where the connectors are |
 | 9 | wire list, connector pins |
-| 10, 11 | where the wires run |
-| 12 to 14 | assembly, 12 steps |
-| 15, 16 | weapon ring, bolt joint, wheel, screws, tools |
-| 17, 18 | wheel mould and casting |
+| 10 to 12 | where the wires run |
+| 13 to 15 | assembly, 12 steps |
+| 16, 17 | weapon ring, bolt joint, wheel, screws, tools |
+| 18, 19 | wheel mould and casting |
 
 ## Rebuild
 The views come from the STEP files, so rerun this after a CAD change. Text, tables and the wiring are typed in and need editing by hand. `check.py` catches the main numbers that no longer match.

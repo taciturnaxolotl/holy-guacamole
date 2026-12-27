@@ -1,10 +1,11 @@
-"""Sheets 4 to 6: wiring diagram, carrier connectors with the wire schedule, harness routing."""
+"""Sheets 6 to 12: wiring diagram, board circuit, connectors, wire list, wire routes."""
 import json
 
 import numpy as np
 
 import symbols as y_
 from common import BUILD, P, names, parts
+from cables import SAMPLES, Cables, bundle
 from hlr import BOTTOM, TOP, Scene, crop, view
 from sheet import H, HAIR, M, MED, THIN, W
 from symbols import antenna, battery, cap, coil, diode, dot, flag, ground, mosfet, pinconn, resistor, switch, tagno, tvs, wire
@@ -27,12 +28,13 @@ def wiring(st):
     for n, y, t in ((4, 240, "20 AWG"), (3, 226, "20 AWG"), (1, 205, "RED"), (2, 191, "BLK")):
         tagno(s, 45, y, n), s.text(49.5, y + 1.3, t, 1.9)
     s.text(66, 232, "TWISTED", 1.9, "c")
-    # ---- heading LEDs ----
-    wire(s, B0 - 3, 142, 74, 142, 74, 114), wire(s, B0 - 3, 128, 20, 128), wire(s, 20, 142, 20, 114)
-    for y, t in ((142, "E1  TOP LED"), (114, "E2  BOTTOM LED")):
-        wire(s, 74, y, 62, y), resistor(s, 62, y, 50, y), diode(s, 50, y, 34, y, led=True), wire(s, 34, y, 20, y)
-        s.rect(31, y - 3.4, 33.5, 10.4, THIN, dash=(2, 1)), s.text(31, y + 8.4, t, 2.3)
-    dot(s, 74, 142), dot(s, 20, 128), tagno(s, 81, 142, 15), tagno(s, 81, 128, 16), s.text(40, 129.2, "26-28 AWG", 1.9)
+    # ---- heading LEDs, side by side between two rails ----
+    wire(s, B0 - 3, 142, 31, 142, 31, 137), wire(s, B0 - 3, 128, 75, 128, 75, 112, 31, 112, 31, 115)
+    wire(s, 59, 142, 59, 137), wire(s, 59, 112, 59, 115), dot(s, 59, 142), dot(s, 59, 112)
+    for x, t in ((59, "E1  TOP LED"), (31, "E2  BOTTOM LED")):
+        resistor(s, x, 138, x, 127), diode(s, x, 127, x, 115, led=True)
+        s.rect(x - 5, 115.4, 13, 23.2, THIN, dash=(2, 1)), s.text(x + 1.5, 107.4, t, 2.2, "c")
+    tagno(s, 81, 142, 15), tagno(s, 81, 128, 16), s.text(62, 143.3, "26-28 AWG", 1.9)
     # ---- the same on the other side: ESC, motors, receiver, USB. Drawn with the board edge at x 292 ----
     s.shift(B1 - 292)
     s.rect(338, 160, 38, 90, MED), s.text(357, 208, "A2", 3.2, "c"), s.text(357, 203, "DUAL ESC", 2.3, "c"), s.text(357, 199.4, "REPEAT AM32", 1.9, "c")
@@ -104,7 +106,7 @@ def board(st):
     ground(s, 205, 214)
     wire(s, 217, 222.5, 219, 222.5), coil(s, 219, 227, 222.5), wire(s, 227, 222.5, 256, 222.5), s.text(223, 225.6, "L1", 1.9, "c"), s.text(223, 218.6, "5.6\u00b5H", 1.9, "c")
     s.text(244.5, 224, "5V", 1.9)
-    dot(s, 242, 222.5), cap(s, 242, 222.5, 212), ground(s, 242, 212), s.lines(245.6, 217.6, ["C4 C5", "22\u00b5F"], 1.9)
+    dot(s, 242, 222.5), cap(s, 242, 222.5, 212), ground(s, 242, 212), s.lines(245.6, 217.6, ["C4 C5", "2 \u00d7 22\u00b5F"], 1.9)
     dot(s, 232, 222.5), diode(s, 232, 222.5, 232, 197, schottky=True), s.lines(224.6, 212.4, ["D7"], 1.9)
     # ---- U1 ----
     U = (192, 98, 46, 99)
@@ -121,7 +123,7 @@ def board(st):
         wire(s, 238, y, 264, y), resistor(s, 264, y, 274, y), wire(s, 274, y, 289, y), s.text(269, y + 2, r, 1.9, "c"), s.text(240, y + 1.2, t, 1.9)
     for y in (226, 196, 169, 150):
         wire(s, 289, y, 284, y), ground(s, 284, y, "l")
-    wire(s, 256, 222.5, 256, 141, 289, 141)
+    wire(s, 256, 222.5, 260, 222.5, 260, 141, 289, 141)
     wire(s, 238, 132, 289, 132), wire(s, 238, 123, 289, 123), s.text(262, 133.2, "CRSF_RX", 1.9), s.text(262, 124.2, "CRSF_TX", 1.9), s.text(262, 142.2, "5V", 1.9)
     # ---- latch and sensors ----
     s.rect(150, 147, 24, 33, MED), s.text(150, 182, "U11  74HC595, CS LATCH", 1.9)
@@ -141,14 +143,13 @@ def board(st):
         for yy, dx in ((SC, 3), (MO, 9), (MI, 15)):
             if i:
                 dot(s, x + dx, yy)
+        s.text(x + 21.2, 111, "CS_" + "ABC"[i], 1.6)
         s.text(x + 13, 113.6, rr, 1.7, "r"), s.text(x + 13, 110.6, "33", 1.7, "r")
-    wire(s, 150, 174, 125.4, 174, 125.4, 104), wire(s, 150, 167, 141, 167, 141, 143.5, 153.4, 143.5, 153.4, 104), wire(s, 150, 160, 145.5, 160, 145.5, 146, 148, 146, 148, 141, 181.4, 141, 181.4, 104)
-    s.text(137, 175, "CS_A", 1.7, "c")
-    s.text(140, 156, "CS_B", 1.7, rot=90, a="c"), s.text(149, 153.4, "CS_C", 1.7, rot=90, a="c")
-    s.text(103, 143, "SPI0", 1.9)
+    wire(s, 150, 174, 125.4, 174, 125.4, 104), wire(s, 150, 167, 141, 167, 141, 141.6, 153.4, 141.6, 153.4, 104), wire(s, 150, 160, 145.5, 160, 145.5, 144.4, 181.4, 144.4, 181.4, 104)
+    s.text(171.6, MO + 1, "MOSI", 1.7), s.text(171.6, SC + 1, "SCK", 1.7), s.text(182.6, MI + 1, "MISO", 1.7)
     # ---- heading LEDs ----
     wire(s, 210, 98, 210, 84), s.text(210, 100, "D1", 1.9, "c")
-    resistor(s, 210, 84, 221, 84), s.text(217, 86.4, "R16  100", 1.9, "c"), dot(s, 223, 84), wire(s, 221, 84, 226, 84), wire(s, 223, 84, 223, 80), resistor(s, 223, 80, 223, 70), ground(s, 223, 70)
+    resistor(s, 210, 84, 221, 84), s.text(218.4, 86.6, "R16  100", 1.9, "c"), dot(s, 223, 84), wire(s, 221, 84, 226, 84), wire(s, 223, 84, 223, 80), resistor(s, 223, 80, 223, 70), ground(s, 223, 70)
     s.text(220.8, 75.4, "R17", 1.9, "r"), s.text(220.8, 72.2, "100k", 1.9, "r")
     mosfet(s, 226, 84), ground(s, 232, 78), s.text(229.6, 91.4, "Q1  AO3402", 1.9, "r")
     wire(s, 232, 90, 243, 90, 243, 63), s.text(244.4, 75, "HEAD_SW", 1.7)
@@ -159,7 +160,7 @@ def board(st):
     pinconn(s, X0, (240, 226), "12", "J7", "", -1, **H_), pinconn(s, X0, (205, 191), "21", "J6", "", -1, **H_)
     pinconn(s, X1, (240, 226), "12", "J1", "", 1, **H_), pinconn(s, X1, (196, 187, 178, 169), "1234", "J4", "", 1, **H_), pinconn(s, X1, (150, 141, 132, 123), "1234", "J5", "", 1, **H_)
     pinconn(s, Y0, (243, 259), "21", "J2", "", -1, vertical=True, **H_)
-    s.notes(102, 286, 188, ["SIMPLIFIED FROM hardware/guac.kicad_sch. IF THEY DISAGREE, GO BY KICAD.", "LEFT OUT: D3 TO D6 (ESD DIODES AT J4 AND J5), R1 R4 R5 R11 R18 R22 (PULL-UPS AND PULL-DOWNS), R25 TO R28 (BUCK DIVIDERS), DECOUPLING CAPS."], h=2.0)
+    s.notes(102, 286, 188, ["SIMPLIFIED FROM hardware/guac.kicad_sch. IF THEY DISAGREE, GO BY KICAD.", "LEFT OUT: D3 TO D6 (ESD DIODES AT J4 AND J5), R1 R4 R5 R11 R18 R22 (PULL-UPS AND PULL-DOWNS), R25 TO R28 (BUCK DIVIDERS), C1 C3 C18 C19 C20 (BUCK CAPS), DECOUPLING CAPS.", "U4, U5, U6 AND U11 RUN ON 3V3."], h=2.0)
 
 
 LW_ = 0.3
@@ -188,7 +189,7 @@ def connectors(st):
         x, y = f((p["x"], p["y"], 0))
         s.rect(x - 2.6, y - 4, 5.2, 8, MED)
     B = lambda ref, tip, side, y, *t: s.leader(f((*tip, 2.5)), (ox + side * 52, y), [ref, *t], h=2.2, side=side, land=2, lead=3.6)
-    B("J2  HEADING LEDS", (-17.2, 26.5), -1, 236, "JST-GH, 2 PIN"), B("L1  STAKE WITH EPOXY", (-19, 11.5), -1, 204), B("U4  IMU", (-13, 3), -1, 186, "LSM6DSV320X")
+    B("J2  HEADING LEDS", (P["c_J2"]["V"][:, 0].min(), 26), -1, 236, "JST-GH, 2 PIN"), B("L1  STAKE WITH EPOXY", (-19, 11.5), -1, 204), B("U4  IMU", (-13, 3), -1, 186, "LSM6DSV320X")
     B("J7  SWITCH LOOP", (-16.6, -12), -1, 160, "XT30 FEMALE"), B("U5  IMU", (-5.6, -17), -1, 140, "H3LIS331DL"), B("J5  RECEIVER", (-5, -27.8), -1, 118, "JST-GH, 4 PIN")
     B("U1  XIAO RP2350", (14, 22), 1, 230, "HAND SOLDERED,", "USB-C TO THE N"), B("U6  IMU", (18.6, 5), 1, 194, "H3LIS331DL"), B("D2  TVS", (18, -3.4), 1, 177), B("J6  BATTERY", (16.6, -12), 1, 161, "XT30 MALE")
     B("J1  ESC POWER", (19.5, -27), 1, 137, "SOLDER PADS"), B("J4  ESC SIGNAL", (12, -28.5), 1, 118, "JST-GH, 4 PIN")
@@ -211,9 +212,9 @@ def wires(st):
     x = 11.5
     s.table(x, 263, [("WIRE", 15, "c"), ("FROM", 33, "l"), ("TO", 30, "l"), ("NET", 28, "l"), ("AWG", 22, "l"), ("COLOR", 22, "l"), ("LENGTH, mm", 22, "l"), ("ROUTE", 20, "c")],
             [r + (q,) for r, q in zip(SCHED, "AABBCCDDDDEEEEFFGGH")], h=2.05, rh=4.7)
-    s.lines(x, 165, ["LENGTHS ARE MEASURED ALONG THE CAD ROUTE. CUT LONG AND TRIM. 3 AND 4 ARE CUT LENGTHS.", "NO COLOR SHOWN: USE WHAT YOU HAVE AND WRITE IT IN. ROUTES ARE ON SHEETS 10 AND 11."], 2.0)
+    s.lines(x, 165, ["LENGTHS ARE MEASURED ALONG THE CAD ROUTE. CUT LONG AND TRIM. 3 AND 4 ARE CUT LENGTHS.", "15 AND 16: TOP LED / BOTTOM LED, SPLICED CLOSE TO P2. 17 TO 22 ARE THE MOTORS' OWN LEADS.", "NO COLOR SHOWN: USE WHAT YOU HAVE AND WRITE IT IN. ROUTES ARE ON SHEETS 10 TO 12."], 2.0)
     # connector faces, from above
-    s.text(x, 153, "CONNECTOR PINS, FROM ABOVE, N UP", 2.6)
+    s.text(x, 151.6, "CONNECTOR PINS, FROM ABOVE, N UP", 2.6)
     cells = [("J6", "BATTERY", 3, {"1": "GND", "2": "VBAT_RAW"}), ("J7", "SWITCH LOOP", 3, {"1": "VBUS", "2": "VBAT_RAW"}), ("J1", "ESC POWER", 3, {"1": "VBUS", "2": "GND"}),
              ("J2", "LEDS", 3.4, {"1": "VBUS", "2": "HEAD_SW"}), ("J4", "ESC SIGNAL", 3.4, {"1": "GND", "2": "DSHOT1", "3": "DSHOT2", "4": "GND"}), ("J5", "RECEIVER", 3.4, {"1": "GND", "2": "5V", "3": "CRSF_RX", "4": "CRSF_TX"})]
     for i, (r, t, k, pn) in enumerate(cells):
@@ -252,41 +253,95 @@ def wires(st):
                 s.line(px, my - 10.9, px, my - 13, tx, my - 18, w=HAIR), s.text(tx, my - 21.6 - (3.4 if n > 2 and j % 2 else 0), pn[p["num"]], 1.9, "c")
 
 
-def harness(st):
-    s = st.sheet("WIRE ROUTES, PLAN", "1.2:1")
-    ox, oy, k = 108, 152, 1.2
-    base = names("lower", "motor*", "hub*", "wheel*", "brg*", "ms*", "pcb", "c_*", "esc", "switch", "usbf", "rx", "ledB")
-    wr = [n for n in names("w_*", "g_*", "plug*") if "bal" not in n and n != "g_XH"]
-    f = s.scene(Scene(parts(base + wr), TOP, k, jump=1.8, light=("c_small", "lower")), ox, oy, heavy=.42, thin=.13, weights={"lower": (.13, .13), **{n: (.18, .1) for n in names("motor*", "hub*", "wheel*", "ms*", "c_*", "pcb", "brg*")}})
-    s.rect(*f((-8.5, -23.25, 0)), 17 * k, 54.9 * k, .25, dash=(5, 1, 1, 1, 1, 1)), s.text(ox, oy + 8, "BATTERY", 2.1, "c", halo=True), s.text(ox, oy + 4.6, "(REMOVED)", 1.8, "c", halo=True)
-    L = [("A", (15, -20.7, 24), 1, 100, "BATTERY TO J6"), ("B", (-13.5, 12, 24.3), -1, 178, "SWITCH TO J7"), ("C", (18.2, -31, 8), 1, 76, "J1 TO ESC POWER"), ("D", (9, -36.2, 4), 1, 60, "J4 TO ESC SIGNAL"),
-         ("E", (-1, -42, 27.8), -1, 48, "J5 TO RECEIVER"), ("F", (-19.4, -6, 3.4), -1, 152, "LEDS TO J2"), ("G", (-15.6, -26, 16), -1, 84, "MOTOR LEADS"), ("H", (6.7, 45, 5), 1, 222, "USB RIBBON")]
-    for c, p, side, y, t in L:
-        tip = f(p)
-        e = (ox + side * 92, oy + (y - 139.5) * .86)
-        s.line(*tip, *e, w=HAIR), s.arrow(*tip, np.degrees(np.arctan2(tip[1] - e[1], tip[0] - e[0])), 2.4, .4)
-        s.circle(*e, 3.4, .3, 1), s.text(e[0], e[1] - 1.3, c, 2.6, "c")
-    for t, x, y in (("N", 0, 91), ("S", 0, -94)):
-        s.text(ox + x, oy + y, t, 3.2, "c")
-    s.notes(16, 52, 184, ["DRAWN WITHOUT THE UPPER HALF, RING, TOP LED AND BATTERY.", "THE TOP LED LEAD COMES DOWN THE SW CORNER AND JOINS F.", "KEEP WIRES OFF THE WHEELS AND MOTOR CANS."], h=2.2)
+def plan(s, k, ox, oy, show, wires, cover):
+    """the battery bay from above: parts light, wires on top"""
+    box = (-35 * k, -53.5 * k, 35 * k, 58 * k)
+    light = names("lower", "motor*", "ms*", "pcb", "c_*")
+    sc = crop(Scene(parts(light + show), TOP, k, jump=1.8, light=("c_small", "lower", *names("motor*")), clip=box))
+    f = s.scene(sc, ox, oy, heavy=.32, thin=.13, weights={n: (.15, .1) for n in light})
+    c = Cables(s, TOP, k, ox, oy, box, cover)
+    for w in wires:
+        c.add(*w)
+    c.draw(.32)
+    for x in (box[0], box[2]):                             # long break lines
+        z = [(x, box[1] - 2)] + [(x + a, y + b) for y in (-30 * k, 38 * k) for a, b in ((0, -2.4), (1.6, -.8), (-1.6, .8), (0, 2.4))] + [(x, box[3] + 2)]
+        s.poly(np.array(z) + (ox, oy), THIN)
+    s.text(ox, oy + box[3] + 2, "N", 3, "c"), s.text(ox, oy + box[1] - 5, "S", 3, "c")
+    return f
 
 
-def routes(st):
+def route(s, f, L, ox, reach):
+    """route letter and its wire numbers in the margin, arrow on the wire"""
+    for c, w, tip, side, y, t in L:
+        e = (ox + side * reach, y)
+        a, b = f(tip), (e[0] - side * 3.2, y)
+        s.line(*a, *b, w=THIN), s.arrow(*a, np.degrees(np.arctan2(a[1] - b[1], a[0] - b[0])), 2.6, .45)
+        s.circle(*e, 3.2, .3, 1), s.text(e[0], y - 1.25, c, 2.5, "c")
+        x = e[0] + side * 4.6
+        for i, q in enumerate([("WIRES " if "," in w or "-" in w else "WIRE ") + w, *t]):
+            s.text(x, y - 1 - i * 3.5, q, 2.0, "l" if side > 0 else "r")
+
+
+def pick(*n, e="oo"):
+    return [(*SAMPLES[i], False, e) for i in n]
+
+
+def routes_power(st):
+    k, ox, oy = 1.7, 108, 158
+    sw = [(p[p[:, 1] < 37.4], r, False, "ro") for p, r in (SAMPLES["sw0"], SAMPLES["sw1"])]
+    s = st.sheet("WIRE ROUTES, POWER", "1.7:1")
+    f = plan(s, k, ox, oy, names("esc", "switch", "plug*", "usbf", "rx"), pick("bat0", "bat1", "escpwr0", "escpwr1", e="or") + sw, ())
+    s.rect(*f((-8.5, -23.25, 0)), 17 * k, 54.9 * k, .25, dash=(5, 1, 1, 1, 1, 1))
+    s.leader(f((8.5, 24, 0)), (ox + 63, f((0, 28, 0))[1]), ["BATTERY", "(LIFTED OUT)"], h=2.0, land=1.5, lead=3.5)
+    route(s, f, [("A", "1, 2", (16.9, -19, 24), 1, 134, ["BATTERY", "TO J6"]), ("B", "3, 4", (-16.6, 4, 24), -1, 172, ["SWITCH", "TO J7"]), ("C", "5, 6", (18.8, -30.5, 8), 1, 104, ["J1 TO", "ESC POWER"])], ox, 67)
+    s.notes(14, 56, 188, ["SEEN FROM ABOVE, WITHOUT THE UPPER HALF.", "MOTOR AND SIGNAL WIRES ARE ON SHEET 11.", "TWIST 3 AND 4 TOGETHER. THEY ARE DRAWN APART."], h=2.1)
+
+
+def routes_signal(st):
+    k, ox, oy = 1.7, 108, 158
+    s = st.sheet("WIRE ROUTES, SIGNAL AND MOTORS", "1.7:1")
+    sig = pick(*(f"escsig{i}" for i in range(4)), *(f"rx{i}" for i in range(4)), "ledT0", "ledB0", *(f"ph{e}{i}" for e in "EW" for i in range(3)))
+    f = plan(s, k, ox, oy, names("esc", "switch", "usbf", "rx", "ledB", "g_B*", "g_J*", "g_SPL", "g_USBp", "g_U*"), sig + [(np.vstack([[4.5 * e, -32.1, 16.3], [3.6 * e, -31.8, 16.3], [2.9 * e, -31.1, 16.3], [2.6 * e, -30.2, 16.2], bundle(q, -29.2), [28.4 * e, -20.6, 14.5]]), 1.2, True) for e, q in ((1, "E"), (-1, "W"))],
+             names("esc", "g_B*", "g_J*"))
+    route(s, f, [("D", "7-10", (6, -37.6, 4), 1, 84, ["J4 TO ESC"]), ("E", "11-14", (-2.4, -41.5, 27.8), -1, 82, ["J5 TO", "RECEIVER"]), ("F", "15, 16", (-19.9, -6, 3.4), -1, 160, ["LEDS TO J2"]),
+                 ("G", "17-19", (-16.8, -25, 16), -1, 110, ["M1 (W)", "TO ESC"]), ("G", "20-22", (16.8, -25, 16), 1, 110, ["M2 (E)", "TO ESC"]), ("H", "23", (10.5, 42, 5), 1, 238, ["USB", "RIBBON"])], ox, 67)
+    for x in (2.9, 10.5):
+        s.line(*f((x, 31, 0)), *f((x, 46.6, 0)), w=.16, dash=(1.3, .7))
+    s.text(*f((-34, -32.4, 0)), "TO LEDS", 1.9, halo=True)
+    s.notes(14, 56, 188, ["SEEN FROM ABOVE, WITHOUT THE UPPER HALF. DASHED WHERE A WIRE RUNS UNDER A PART.", "POWER WIRES ARE ON SHEET 10.", "KEEP WIRES OFF THE WHEELS AND MOTOR CANS."], h=2.1)
+
+
+def esc_bay(st):
     s = st.sheet("ESC BAY AND WIRE ROUTES", "NOTED")
     # elevation of the ESC bay
     R = view([-1, 0, 0], [0, 0, 1])
     vx, vy, q = 108, 210, 3.3
-    b = names("lower", "upper", "esc", "w_ph*", "g_B*", "w_escpwr*", "w_escsig*", "w_rx*", "g_J4p", "g_J5p", "pcb", "top", "bot")
-    b = [n for n in b]
-    sc = Scene(parts(b), R, q, dmax=-29.95, cut=("lower", "upper", "pcb", "top", "bot"), whole=names("esc", "w_*", "g_*"), clip=(-24.5 * q, -1.5 * q, 24.5 * q, 30.5 * q), jump=1.2)
+    b = names("lower", "upper", "esc", "g_B*", "g_J4p", "g_J5p", "pcb", "top", "bot")
+    clip = (-24.5 * q, -1.5 * q, 24.5 * q, 30.5 * q)
+    sc = Scene(parts(b), R, q, dmax=-29.95, cut=("lower", "upper", "pcb", "top", "bot"), whole=names("esc", "g_*"), clip=clip, jump=1.2)
     crop(sc)
-    f2 = s.scene(sc, vx, vy - 14.5 * q, heavy=.32, thin=.14, hatches={"lower": (2.2, 45), "upper": (2.2, 135), "pcb": (.9, 45)}, solid=("top", "bot"), thick_cap=.3)
+    f2 = s.scene(sc, vx, vy - 14.5 * q, heavy=.3, thin=.12, hatches={"lower": (2.2, 45), "upper": (2.2, 135), "pcb": (.9, 45)}, solid=("top", "bot"), thick_cap=.3)
+    c = Cables(s, R, q, vx, vy - 14.5 * q, clip, names("esc", "g_B*", "g_J4p", "g_J5p"))
+    for e in "EW":
+        for i in range(3):
+            c.add(*SAMPLES[f"ph{e}{i}"], ends="or")
+        for i in (3, 4, 5):
+            p, r = SAMPLES[f"ph{e}{i}"]
+            c.add(p[:26], r, ends="or")
+        c.add(bundle(e, -29.4), 1.27, True, ends="ro")
+    for n in ("escpwr0", "escpwr1", *(f"escsig{i}" for i in range(4)), *(f"rx{i}" for i in range(4))):
+        c.add(*SAMPLES[n], ends="rr" if n[0] == "r" else "or")
+    c.draw(.32)
     s.text(vx - 90, vy - 1, "E", 3, "c"), s.text(vx + 90, vy - 1, "W", 3, "c")
-    s.leader(f2((14, -31, 20.1)), (vx - 50, vy + 53), "2 mm BULLETS, 3 PER MOTOR", h=2.1, land=2, side=1)
-    s.view_label(vx, 150, "ESC BAY, LOOKING S", "BATTERY OUT, 3.3:1", 2.8)
+    for q_, x, up, t in (((14.6, 0, 20), -62, 1, "20-22  M2 (E)"), ((-1.1, 0, 25.5), -20, 1, "11-14  RECEIVER"), ((-19.4, 0, 17.6), 64, 1, "17-19  M1 (W)"),
+                        ((18.3, 0, 5.4), -76, 0, "5, 6  ESC POWER"), ((8.5, 0, 3.6), -30, 0, "J4 AND 7-10"), ((-1.1, 0, 3.4), 6, 0, "J5"), ((-9, 0, 20.6), 14, 1, "2 mm BULLETS, 3 PER MOTOR")):
+        a, y = f2(q_), vy + (55 if up else -58)
+        b = (vx + x + 4, y - 1.2 if up else y + 2.8)
+        s.line(*a, *b, w=THIN), s.arrow(*a, np.degrees(np.arctan2(a[1] - b[1], a[0] - b[0])), 2.6, .45), s.text(vx + x, y, t, 2.1)
+    s.view_label(vx, 142, "ESC BAY, LOOKING S", "BATTERY OUT, 3.3:1", 2.8)
     rows = [["A", "1, 2", "BATTERY LEADS COME OFF THE S END, UP AND OVER TO J6."], ["B", "3, 4", "TWISTED. THROUGH THE N NOTCH, DOWN THE W SIDE NEAR THE TOP PLATE, INTO J7."],
             ["C", "5, 6", "OVER THE S LEDGE IN THE TWO SNAP CHANNELS, RED OUTSIDE."], ["D", "7-10", "OFF THE BOTTOM OF THE ESC, THROUGH THE GROOVE IN THE S LEDGE."],
             ["E", "11-14", "OVER THE TOP OF THE ESC AND DOWN ITS N FACE TO J5. TWIST, 60 MAX."], ["F", "15, 16", "OUT OF THE SW CHANNEL, N ALONG THE W BOARD EDGE, BETWEEN L1 AND U2 TO J2."],
             ["G", "17-22", "TWIST EACH SET OF THREE. SLACK FOLDS BESIDE THE BATTERY, BULLETS N OF THE ESC."], ["H", "23", "UNDER THE N LEDGE AND UP TO THE PORT."]]
-    y = s.table(14, 134, [("ROUTE", 15, "c"), ("WIRES", 18, "c"), ("", 154, "l")], rows, h=2.2, rh=6)
+    y = s.table(14, 128, [("ROUTE", 15, "c"), ("WIRES", 18, "c"), ("", 154, "l")], rows, h=2.2, rh=6)
     s.text(14, y - 7, "THE BALANCE PLUG TUCKS IN HIGH, S OF THE BATTERY.", 2.2)

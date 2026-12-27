@@ -158,7 +158,7 @@ def mould(st):
         g = sorted(((q(n, p), c) for n, p, c in lst), key=lambda t: -t[0][1])
         for (t, c), y in zip(g, spread([a[0][1] for a in g], 8.5, 38, 262)):
             s.balloon(t, (bx, y), c, r=3.3, h=2.4)
-    s.text(16, 259, "PARTS A TO G ARE LISTED ON SHEET 18", 2.2)
+    s.text(16, 259, "PARTS A TO G ARE LISTED ON SHEET 19", 2.2)
 
 
 def casting(st):
