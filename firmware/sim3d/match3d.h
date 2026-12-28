@@ -45,6 +45,7 @@ typedef struct {
     double strength;          /* of every part, times the default; 0 = nothing breaks */
     double foe_ease;          /* below 1, a weaker opponent to practise on: its parts, push and weapon speed */
     double tyre_mu;
+    double floor;           /* grip of the floor for both robots' tyres, times normal */
     double head_start_s;      /* the opponent waits while we spin up in place */
     double contact_s, contact_damping;   /* hard contacts: see world3d_contacts() */
     double stun_s_per_j;      /* the opponent stops driving this long after a hit */

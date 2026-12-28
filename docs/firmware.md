@@ -284,7 +284,7 @@ this table; change here and in the struct together.
 | Moment of inertia | 1.39e-3 kg·m² | CAD; the 126 g ring dominates |
 | Wheel centre `r_w` | 0.05745 m | v3.4h CAD |
 | Wheel | Ø42 × 12 mm | chassis rpm = 0.366 × motor rpm without slip |
-| Wheel + rotor inertia | 5.7e-6 kg·m² | **estimate** from part masses |
+| Wheel + rotor inertia | 5.7e-6 kg·m² | **estimate** from part masses; the wheel is 2.7e-6 of it by the CAD |
 | Motor | 1100 KV | datasheet |
 | Motor + ESC resistance | 0.20 Ω | **guess**; no maker publishes it |
 | No-load current | 0.6 A | **guess** |

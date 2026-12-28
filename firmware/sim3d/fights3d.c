@@ -6,7 +6,8 @@
  * Settings: opponent (rammer, vertical, wedge, bar, drum, or a real
  * robot: viper_wedge, viper_bar, viper_drum, ddt, forked_vert, viper_lifter,
  * helix), blade_z (m), tactic (number, from
- * sim/pilot.c), seed, strength, flat (rpm), mu, tread, camera (0 or 1), step (s),
+ * sim/pilot.c), seed, strength, flat (rpm), mu (our tyres), floor (grip for both robots, times
+ * normal), tread, camera (0 or 1), step (s),
  * head_start (s), contact (s), damping, stun (s/J), amps (per motor), throttle
  * (when attacking),
  * steer (stop steering past this wheelspin, 0 = never), wobble (calm wobbles
@@ -57,6 +58,7 @@ static bool set(match3d_config_t *c, const char *arg) {
     else if (IS("seed") && x >= 0) c->seed = (unsigned)x;
     else if (IS("strength") && x >= 0) c->strength = x;
     else if (IS("mu") && x > 0) c->tyre_mu = x;
+    else if (IS("floor") && x > 0) c->floor = x;
     else if (IS("blade_z")) c->blade_z = x;
     else if (IS("step") && x > 0 && x <= 1e-4) c->step_s = x;
     else if (IS("head_start") && x >= 0) c->head_start_s = x;
