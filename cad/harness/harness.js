@@ -56,10 +56,16 @@ const ledTop=[{c:0x3cc46a, r:.55, pts:[...LP(27.59,-.05),[-23.2,-26.95,26.9],[-1
 const ledBot=[{c:0x2ea456, r:.55, pts:[...LP(1.41,.15),[-23.2,-26.95,3.1],[-21.2,-26.95,3.3],[-19.9,-26.6,3.35],[-19.4,-24.0,3.4],[-19.4,-12.0,3.4],[-19.4,0.0,3.4],[-18.8,4.8,3.6],[-16.4,6.8,4.0],[-12.6,6.9,4.2],[-11.4,7.6,4.2],[-11.4,13.5,4.2],[-11.9,14.8,4.3],[-12.9,SPL.y0,SPL.z]]},
   {c:0x34b85e, r:.55, pts:[[SPL.x,SPL.y1,SPL.z],[SPL.x,18.35,SPL.z],[SPL.x,18.5,SPL.z]]}];   // splice -> J2 plug S face
 
+// balance wires, bottom slot of the plug first: the low ones dive early through the 3 mm gap between the pack and J6
+const XHZ=[18.3,20.8,23.3,25.8];
+const BALP=XHZ.map((z,i)=>{ const x=2.8+1.38*i, h=[26.0,26.5,26.8,26.8][i];
+  return [[x,-23.25,24.5],[x+.1,-24.0,25.4],[x+.5,-23.0,h],[x+1.3+.03*i,-19.0,h],[6.5+1.85*i,-14.0,h],[8.9+1.6*i,-10.6,[25.5,26.4,26.8,26.8][i]],[[10.6,11.1,12.6,14.0][i],-8.3,[22.4,25.0,26.5,26.7][i]],[[12.9,13.2,14.2,15.0][i],-7.1,[19.3,21.9,24.3,26.1][i]],[15.45,-6.0,z]]; });
 const HARNESS = [
-  {id:'bat', l:'Battery → J6 (XT30, 20 AWG)', sw:[RED,BLK], wires:[
-    {c:RED, r:.8, pts:[[-0.6,-23.25,22.4],[-0.6,-25.4,22.6],[1.6,-28.4,23.4],[13.6,-28.4,23.6],[16.2,-26.4,23.8],[16.6,-21.0,24.2],[16.7,-14.6,24.4],[15.6,-11.6,24.5],[13.8,-10.8,24.3],[13.8,-10.8,XT_CUP]]},
-    {c:BLK, r:.8, pts:[[2.4,-23.25,22.4],[2.4,-24.6,22.6],[4.6,-26.6,23.4],[9.6,-26.6,23.6],[11.6,-24.6,23.8],[11.8,-21.0,24.2],[13.0,-18.4,24.4],[13.8,-16.6,24.3],[13.8,-15.8,XT_CUP]]}]},
+  // measured pack (2026-12-30): 16 x 18 x 55, power leads 45 mm, balance lead 28 mm. Balance lead at the top edge of the S end, power leads near the bottom.
+  // The 45 mm leads climb the S gap between the two motor bundles; black takes the outer turn, which uses up its slack.
+  {id:'bat', l:'Battery → J6 (XT30, 20 AWG, 45 mm)', sw:[RED,BLK], wires:[
+    {c:RED, r:.8, pts:[[-5.2,-23.25,11.2],[-6.9,-24.35,11.8],[-7.2,-24.5,15.2],[-1.0,-24.5,20.8],[1.4,-25.6,22.8],[4.6,-26.6,23.4],[9.6,-26.6,23.6],[11.6,-24.6,23.8],[11.9,-21.0,24.2],[12.2,-15.0,24.4],[12.8,-11.9,24.5],[13.8,-10.8,24.3],[13.8,-10.8,XT_CUP]]},
+    {c:BLK, r:.8, pts:[[0,-23.25,11.2],[0,-24.8,11.2],[0,-26.4,12.6],[0,-26.6,20.0],[1.4,-28.8,22.9],[4.6,-29.8,23.5],[13.6,-29.6,23.6],[16.2,-26.4,23.8],[16.6,-21.0,24.2],[16.2,-17.4,24.4],[14.8,-15.8,24.4],[13.8,-15.8,XT_CUP]]}]},
   {id:'sw', l:'J7 (SW) ↔ switch loop, twisted pair up the W corridor (v3.4g)', sw:[0xff7a1a], wires:[
     {c:0xff7a1a, r:.75, pts:[[-13.8,-10.8,XT_CUP],[-13.8,-10.1,24.3],[-13.5,-7.0,24.3],[-13.5,10.0,24.3],[-13.5,24.0,24.3],[-13.8,30.2,24.3],[-13.6,32.6,24.0],[-12.6,35.0,22.8],[-10,36.6,21.9],[-7.2,37.1,21.6],[-5.9,37.5,21.5],[-5.9,38.6,21.5]]},
     {c:0xe0601a, r:.75, pts:[[-13.8,-15.8,XT_CUP],[-14.3,-15.2,24.3],[-15.9,-12.6,24.4],[-15.9,-7.0,24.4],[-15.9,10.0,24.4],[-16.2,24.0,24.4],[-16.6,27.6,24.2],[-16.6,30.6,23.6],[-15.4,33.4,22.2],[-12.6,35.6,20.4],[-9,36.2,19.7],[-5.4,36.3,19.9],[-4.1,36.9,20.3],[-4.1,38.6,20.5]]}]},
@@ -75,8 +81,8 @@ const HARNESS = [
   {id:'ledB', l:'Bottom LED → along the W board edge → Y-splice → J2 (NW)', sw:[0x2ea456], wires:ledBot},
   {id:'usb', l:'XIAO USB-C → port (FPC under the N ledge)', sw:[0xc9cdd3], wires:[
     {c:0xc9a64a, r:.12, w:7.6, pts:[[6.7,37.4,4.6],[6.7,42,4.6],[6.7,47.2,4.7],[6.7,50.6,5.6],[6.7,52.4,8.5],[6.7,52.9,14],[6.7,52.9,21.4]]}]},
-  {id:'bal', l:'Balance lead (XH-4P), tucked high in the S gap', sw:[0xf2f2f2], wires:[-10.7,-8.2,-5.7,-3.2].map((x,i)=>({c:[RED,BLK,0xf2f2f2,0xf0c02e][i], r:.3,
-    pts:[[-6.9+(i-1.5)*1.1,-23.25,19.6],[-6.9+(i-1.5)*1.6,-23.9,20.6],[x,-24.4,22.8],[x,-24.75,23.5],[x,-25.25,23.5]]}))},
+  // up off the top edge, over the pack's SE corner (3.2 mm under the plate), between the SE rib and J6, plug in the E corridor N of J6
+  {id:'bal', l:'Balance lead (XH-4P, 28 mm), over the pack corner to the E corridor', sw:[0xf2f2f2], wires:BALP.map((pts,i)=>({c:[RED,BLK,0xf2f2f2,0xf0c02e][i], r:.6, pts}))},
 ];
 
 // plug / connector bodies drawn with the harness (the CAD box for the XT30s is replaced by these)
@@ -92,7 +98,7 @@ const PLUGS = [
   {k:'box', id:'J2h', b:[-17.48,-10.52,23.0,29.4,2.5,6.75], c:0x1b1b1b, hidden:1},
   {k:'sleeve', id:'SPL', of:'ledB', ay:1, x:SPL.x, y0:SPL.y0, y1:SPL.y1, z:SPL.z, r:.95, c:0x1c1c1e},
   {k:'box', id:'J1p', b:[13.7,19.5,-29.3,-25.3,2.5,2.55], c:0xc9a64a, hidden:1},
-  {k:'box', id:'XH', b:[-11.9,-2.0,-29.45,-25.25,20.5,26.5], c:0xf3efe4},
+  {k:'box', id:'XH', b:[12.6,18.3,-6.0,3.8,15.9,28.2], c:0xf3efe4},   // JST XHP-4: 12.3 x 5.7 x 9.8, on edge, wires out of the S face
   ...[1,-1].flatMap(s=>[0,1,2].map(k=>({k:'bullet', id:'B'+(s>0?'E':'W')+k, of:s>0?'phE':'phW', y:BUL.y, z:BUL.z[k], x0:s*BUL.x0, xm:s*BUL.xm, x1:s*BUL.x1, r:BUL.r, c:PH[k]}))),
   {k:'box', id:'USBp', b:[2.5,10.9,30.9,37.4,3.3,5.9], c:0x9aa0a8},
 ];
