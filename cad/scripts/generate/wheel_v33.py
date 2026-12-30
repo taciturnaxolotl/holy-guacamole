@@ -59,7 +59,9 @@ GATE_W, GATE_Z = 8.0, 6.45                                   # gate: this wide, 
 gate = cq.Workplane('YZ').polyline([(-GATE_W/2, BAS_Z), (GATE_W/2, BAS_Z), (GATE_W/2, BAS_Z-0.6), (0.75, GATE_Z), (-0.75, GATE_Z), (-GATE_W/2, BAS_Z-0.6)]).close().extrude(2*(CX-R_T+0.6)).translate((-(CX-R_T+0.6), 0, 0))
 CAP_H = 11.0; CAP_RELIEF = 0.4; PLUG_H = 2.5; CAP_POCK = 9.7   # CAP_POCK: room for the hub's boss, which stands BELL_H above the rim                   # only the rim band touches the hub, so a proud boss or rib can't hold the seal open
 PLUG_R0, PLUG_R1, PLUG_TIP = 10.0, 14.6, 14.2                # six plugs drop between the hub's ribs, inside its rim: they centre the cap, not the bolt
-cap = rev([(0, -CAP_RELIEF), (R_RIM_IN, -CAP_RELIEF), (R_RIM_IN, 0), (R_H, 0), (R_H-0.6, -CAP_H), (0, -CAP_H)])
+LID_GAP, LID_R = 0.25, 22.5                                  # the cap is also a lid on the tread, so extra rubber stays in the basin instead of spreading over the wheel. Air leaves through LID_GAP, all round the lid's edge along the flare; rubber that follows makes a thin fin there
+_e = lambda z: R_T-z-LID_GAP*math.sqrt(2)                    # the lid's edge, parallel to the flare
+cap = rev([(0, -CAP_RELIEF), (R_RIM_IN, -CAP_RELIEF), (R_RIM_IN, 0), (R_H, 0), (R_H, -0.1), (_e(-0.25), -0.25), (LID_R, R_T-LID_GAP*math.sqrt(2)-LID_R), (LID_R, -2.3), (15.0, -2.3-(LID_R-15.0)), (15.0, -CAP_H), (0, -CAP_H)])   # underside rises 0.15 toward the edge, so air runs out to the gap; the 45 deg back prints without support and leaves a gutter
 plug = rev([(PLUG_R0, -CAP_RELIEF-0.1), (PLUG_R1, -CAP_RELIEF-0.1), (PLUG_R1, 0.3), (PLUG_TIP, PLUG_H), (PLUG_R0, PLUG_H)])
 for k in range(N_SPOKE//2): plug = plug.cut(cq.Workplane('XY').box(60, SPOKE_W+1.0, 20).rotate((0, 0, 0), (0, 0, 1), 360/N_SPOKE*k))
 NUT_Z = BELL_H+CAP_RELIEF+2.0                                # nut seat this far above the rim: takes an M3 x 30
