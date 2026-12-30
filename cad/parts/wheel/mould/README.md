@@ -11,11 +11,11 @@ The block breaks in half, so nothing has to slide out of a tight bore: the first
 | File | Qty | Which way down |
 |---|---|---|
 | `mould_half.step` | 2 | flat bottom (the side with the big round pockets) on the bed, basin up. Both halves are the same part. Sand the round walls smooth, layer lines grip the rubber and copy onto the tread |
-| `mould_cap.step` | 2 | nut pocket on the bed, plugs up. Same cap as before |
+| `mould_cap.step` | 2 | nut pocket on the bed, plugs up. New on 2026-12-30: the pocket in its middle clears the hub's boss, so older caps don't fit the new hub |
 | `mould_washer.step` | 2 | flat side on the bed, spigot up. Same washer as before |
-| `../hub.step` | 2 + spares | motor side on the bed. The hoops bridge about 4.5 mm between posts. Hubs with 12 posts from before still fit, use them for practice casts. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
+| `../hub.step` | 2 + spares | motor side on the bed. The boss that sits on the motor sticks out 4 mm, so an FDM print needs support under the rim and ribs. The hoops bridge about 4.5 mm between posts. Hubs without the boss stand 4 mm off the motor's bell: use them, with the old caps, for practice casts only. PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
-**Hardware, all M3:** two × 25 or × 30 socket-head bolts for the wheels, three × 20 for the block, seven nuts. The printed washers go under the wheel bolts' heads: a standard M3 washer is Ø7, the same as the hole in the block.
+**Hardware, all M3:** two × 30 socket-head bolts for the wheels, three × 20 for the block, seven nuts. The printed washers go under the wheel bolts' heads: a standard M3 washer is Ø7, the same as the hole in the block.
 
 To cast one wheel, fit the hub and cap on that side only and block the other gate with tape or clay. Fill the basin a little over halfway.
 
@@ -34,9 +34,14 @@ To cast one wheel, fit the hub and cap on that side only and block the other gat
 2. Take out the long bolts and washers and lift off the caps. Peel off the tape and take out the three × 20 bolts.
 3. Screw two of the × 20 bolts into the hole below the clamp hole at each end, from the side that has one. The hidden nuts are there. Their tips push on the opposite half. Turn them half a turn each in step, and the block opens. Once there is a gap, peel the halves off sideways. If it sticks, or an ear starts to bend, stop turning and help it along: put a wide flat screwdriver in the slot at the top of each end and twist, a little at each end in turn.
 4. Cut the plug off each tread with a sharp blade, flush with the running surface, and trim the thin line where the halves met.
-5. Slice off anything standing above the hub's motor face, flush with it. The wheel well is only 1 mm away on that side.
+5. Slice off any rubber standing above the hub's rim on the motor side, flush with it. The wheel well is only 1 mm away on that side.
 
 **Wheel stuck in the old one-piece cup?** Sacrifice the cup: saw or snip it from the rim down on two opposite sides, stopping short of the rubber, then crack it apart with pliers.
+
+## Fit it to the motor
+![The hub on the motor, before and now](seat.png)
+
+The hub goes over the raised boss round the motor's shaft and sits flat on the bell. Three M2 × 8 button-head screws, with thread lock, reach 2.8 mm into the bell, which is 3 mm thick there. Longer ones could reach the windings. Before tightening, check that no light shows between hub and bell. If it does, the recess needs clearing out.
 
 ## Check each wheel before it goes on
 At 4000 rpm the bot's spin pushes the tread outboard at about 1000 g, the wheel's own spin throws it outward at about 2600 g, and the two together add about ±1900 g along the axle that reverses every wheel turn.

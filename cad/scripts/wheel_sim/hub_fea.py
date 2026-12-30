@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Linear ccx FEA of the wheel hub. Units mm, N, MPa, tonne, s. Unit load cases, combined afterwards.
-Fixed: can face of the boss under the 3 screws, and the bearing stub held radially by the MR128 (NOSTUB=1 frees it).
+Fixed: the boss's face on the motor bell, under the 3 screws, and the bearing stub held radially by the MR128 (NOSTUB=1 frees it).
 cases: spin4000 (own spin + tread pull on the rim), cor4000 (reversing Coriolis load, hub + tread), land_r (100 N radial, patch at mid width),
 land_o (100 N radial at the outboard edge), side (100 N axial at one rim spot, inboard push)."""
 import sys, os, subprocess, numpy as np, gmsh, math
@@ -18,14 +18,14 @@ C = X[T[:, :4]]; V = np.abs(np.einsum('ij,ij->i', np.cross(C[:, 1]-C[:, 0], C[:,
 r = np.hypot(X[:, 0], X[:, 1]); th = np.arctan2(X[:, 1], X[:, 0]); z = X[:, 2]
 wb = 4000*math.pi/30; w = wb*57.45/21; Mn = np.zeros(len(X)); np.add.at(Mn, T[:, 4:].ravel(), np.repeat(V*rho/6, 6))
 fix = np.zeros(len(X), bool)
-for k in range(3): a = math.radians(120*k+90); fix |= (np.abs(z) < 1e-6) & (np.hypot(X[:, 0]-6*math.cos(a), X[:, 1]-6*math.sin(a)) < 2.0)
+for k in range(3): a = math.radians(120*k+90); fix |= (np.abs(z-z.min()) < 1e-6) & (np.hypot(X[:, 0]-6*math.cos(a), X[:, 1]-6*math.sin(a)) < 2.0)
 RH = float(os.environ.get('RH', 17.55)); mt = float(os.environ.get('MT', 4.9e-6))   # where the tread pulls: everything outside RH (hoops and flange), tread mass (line-wound wheel: RH=18.5 MT=4.2e-6 GAP=30)
 HOOP = float(os.environ.get('HOOP', 1.))                # share of the tread's outward pull the hub carries (on the line-wound wheel, the line took the rest)
 GAP = float(os.environ.get('GAP', 15.))                  # angle midway between two posts
 rim = (r > RH-.05) & (z > -1e-6) & (z < 12.001); rt = (RH+21)/2; F = {}
 def dist(mask, vec): f = np.zeros((len(X), 3)); f[mask] = np.asarray(vec)/mask.sum(); return f
 er = np.stack([np.cos(th), np.sin(th), 0*th], 1); ez = np.array([0, 0, 1.])
-f = Mn[:, None]*w*w*r[:, None]*er+Mn[:, None]*wb*wb*(51.5+z)[:, None]*ez; n = rim.sum(); f[rim] += HOOP*mt*w*w*rt*er[rim]/n; f[rim] += mt*wb*wb*57.45*ez/n; F['spin4000'] = f
+f = Mn[:, None]*w*w*r[:, None]*er+Mn[:, None]*wb*wb*(51.45+z)[:, None]*ez; n = rim.sum(); f[rim] += HOOP*mt*w*w*rt*er[rim]/n; f[rim] += mt*wb*wb*57.45*ez/n; F['spin4000'] = f
 f = 2*wb*w*(Mn*r*np.sin(th))[:, None]*ez; f[rim] += 2*wb*w*mt*rt*(np.sin(th[rim]))[:, None]*ez/n; F['cor4000'] = f
 def patch(a, z0, z1): d = np.abs((np.degrees(th)-a+180) % 360-180); return rim & (d < 12) & (z >= z0) & (z <= z1)
 for a, nm in ((0, 'spoke'), (GAP, 'gap')):
