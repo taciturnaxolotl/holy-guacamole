@@ -690,6 +690,26 @@ wheel and rotor inertia, about the foam tread:
 Grip hardly changes driving speed, but at 0.5 it takes 3.0 s to reach 2,600 rpm
 instead of 1.5, and at 0.3 it never gets there. After each hit it has to do that again.
 
+**A wider wheel, 16 mm instead of 12,** is not worth a new frame by itself. It would fill
+the 4 mm between the motor's bell and the tread, with the wheel wells 4 mm further in.
+
+| | 12 mm | 16 mm |
+|---|---|---|
+| Wheel | 10.4 g | 13.5 g; the pair adds 6.2 g and the bigger wells save about 4.8 g |
+| Wheel + rotor | 5.7e-6 kg·m² | 6.7e-6 |
+| Full stick | 0.70 m/s | 0.60 m/s |
+| 0 to 2,600 rpm | 1.5 s | 1.5 s |
+| Hub stress, 100 N on the side of the rim | 36 MPa | 27 MPa |
+| Tread lean at 4,000 rpm | 0.35 mm | 0.35 mm |
+| Won, normal floor | 50 of 60 | 45 of 60 |
+| Won, slippery floor | 16 of 72 | 16 of 72, or 24 if width gives 10% more grip |
+
+Those win counts are within luck of each other. Width barely changes grip on a clean rough
+floor, because [rubber's friction hardly depends on pressure there](https://arxiv.org/abs/1512.01359);
+on a dusty floor it is not known. The gain is a third more rubber to wear through and a hub
+that takes side hits better. So it belongs in the next frame if treads wear out or
+shred too soon. Its frame has not been drawn or stress tested.
+
 What is not known: the real grip of any of these rubbers on an arena floor, and so whether
 40% more can be had. The rotor's share is a difference between an estimate and the CAD.
 
