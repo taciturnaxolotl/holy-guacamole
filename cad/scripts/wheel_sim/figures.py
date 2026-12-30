@@ -64,7 +64,7 @@ def mould():
     wheels = lambda up: [P(q, x=x, z=z) for x in (W.CX, -W.CX) for q, z in ((W.hub, up), (W.cap, 2.3*up))]     # after the flip, half lies on the -y side and half2 on the +y side
     cols = ['#7f9fc4', '#6b8bb0']+['#4a4c52', '#c3ccd6']*2; kw = dict(size=(1900, 1000), scale=58, up=(0, 0, 1))
     a = shot([P(W.half), P(W.half2)]+wheels(0), cols, view=(.35, -1., .95), focus=(0, 0, 0), **kw)
-    b = shot([P(W.half, y=-38), P(W.half2, y=38)]+wheels(14), cols, view=(.35, -1., 1.25), focus=(0, 0, 0), **{**kw, 'size': (1900, 1300), 'scale': 76})
+    b = shot([P(W.half, y=-38), P(W.half2, y=38)]+wheels(22), cols, view=(.35, -1., 1.25), focus=(0, 0, 0), **{**kw, 'size': (1900, 1300), 'scale': 84})
     fig, ax = plt.subplots(2, 1, figsize=(10, 12.6), height_ratios=(1000, 1300)); fig.subplots_adjust(0, 0, 1, .97, hspace=.05)
     for q, im, t in zip(ax, (a, b), ('Closed, ready to pour', 'Opened: the halves pull apart sideways')): q.imshow(im); q.axis('off'); q.set_title(t, fontsize=14, weight='bold', loc='left', x=.04, color=INK)
     fig.savefig(os.path.join(H, '../../parts/wheel/mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
@@ -73,7 +73,7 @@ def pour():
     """section along the split of the closed mould"""
     import cadquery as cq; sys.path.insert(0, os.path.join(H, '../generate')); import wheel_v33 as W
     from matplotlib.path import Path; from matplotlib.patches import PathPatch
-    fig, ax = plt.subplots(figsize=(11.5, 5.4)); fig.subplots_adjust(.01, .01, .99, .9)
+    fig, ax = plt.subplots(figsize=(12, 6.7)); fig.subplots_adjust(.01, .01, .99, .9)
     def sec(w, col, zo, y=0.):
         for f in w.intersect(cq.Workplane('XY').box(200, .02, 120).translate((0, y, 0))).faces('<Y').vals():
             vs, cs = [], []
@@ -87,9 +87,13 @@ def pour():
     for x in (W.CX, -W.CX):
         for w, c, z in ((W.cap, '#a9b4c2', 1), (W.washer, '#7fae8a', 4), (W.tread, '#cf7440', 2), (W.hub, '#4a4c52', 3)): sec(w.rotate((0, 0, 0), (0, 0, 1), 15).translate((x, 0, 0)), c, z)
         for x0, x1, z0, z1 in ((-1.5, 1.5, -W.F_SEAT-W.WASH_T, 30-W.F_SEAT-W.WASH_T), (-2.75, 2.75, -W.F_SEAT-W.WASH_T-3, -W.F_SEAT-W.WASH_T), (-2.85, 2.85, W.NUT_Z, W.NUT_Z+2.4)): ax.add_patch(plt.Rectangle((x+x0, z0), x1-x0, z1-z0, fc='#c9c8c2', ec='#8f8e88', lw=.6, zorder=5))
+    LEV = 4.0; full = W.basin.intersect(W.slab(60, 40, -LEV, 0))                                                # where one pour to the mark settles
+    sec(full, '#cf7440', 2)
+    for x in (W.CX, -W.CX): sec(W.cav.intersect(W.cyl(40, -LEV, -.1)).cut(W.cap).cut(W.cyl(16.2, -40, 1)).translate((x, 0, 0)), '#cf7440', 2)
+    ax.plot([-8.3, 8.3], [W.BAS_FILL+.4]*2, color='#b0302a', lw=1.6, ls=(0, (4, 2)), zorder=6)
     def note(t, xy, at, ha='left'): ax.annotate(t, xy, at, ha=ha, va='center', fontsize=10, color=INK, arrowprops=dict(arrowstyle='-', color=MUTED, lw=.9), zorder=9)
-    note('pour in here', (4, 19), (20, 24)); note('gutter for\nextra rubber', (W.CX+18.7, 2), (W.CX+22, 15)); note('gates: cut the plug\noff each tread', (11, -8), (-20, -30), 'right'); note('hoops', (W.CX+18.3, -4.8), (77, -6)); note('air leaves round the lid;\nextra rubber stays out here', (-W.CX-21.1, 0), (-W.CX-16, 20), 'center'); note('M3 bolt on a\nprinted washer', (W.CX+3, -22), (77, -20)); note('cap and lid', (-W.CX-10, 5), (-77, 9), 'right'); note('hub, motor side up', (-W.CX-14, -3), (-77, -8), 'right')
-    ax.set_xlim(-108, 108); ax.set_ylim(-35, 28); ax.set_aspect('equal'); ax.axis('off'); ax.set_title('Section along the split of the closed mould', fontsize=13, weight='bold', loc='left', x=.02)
+    note('pour once,\nup to the mark', (4, W.BAS_FILL+.4), (13, 34)); note('extra rubber settles level\nhere, 21 mm below the rim', (W.CX+18.7, 3), (77, 12)); note('gates: cut the plug\noff each tread', (11, -8), (-20, -30), 'right'); note('hoops', (W.CX+18.3, -4.8), (77, -6)); note('air leaves round the lid', (-W.CX-21.1, 0), (-W.CX-10, 34), 'center'); note('M3 bolt on a\nprinted washer', (W.CX+3, -22), (77, -20)); note('cap and lid', (-W.CX-10, 5), (-77, 9), 'right'); note('hub, motor side up', (-W.CX-14, -3), (-77, -8), 'right')
+    ax.set_xlim(-108, 116); ax.set_ylim(-35, 40); ax.set_aspect('equal'); ax.axis('off'); ax.set_title('Section along the split of the closed mould, after the pour has settled', fontsize=13, weight='bold', loc='left', x=.02)
     fig.savefig(os.path.join(H, '../../parts/wheel/mould/section.png'), dpi=170, facecolor='white'); plt.close(fig)
 
 def fill(work):
