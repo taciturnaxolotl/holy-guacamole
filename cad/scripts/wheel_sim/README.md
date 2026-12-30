@@ -123,15 +123,17 @@ Moving the hoops in to leave 4 mm over them makes the tread about 45% softer in 
 
 ![Rubber poured from the top and rising from the gate](img/fill.png)
 
-**Time (`fill_time.py`):** the basin filled in one go, then rubber creeping both ways round the ring.
+**Time (`fill_time.py`):** 14.2 mL poured into the basin in 20 s, up to its mark, then rubber creeping both ways round the ring under the lid.
 
-| Rubber | Far side full to 9 / 10.8 of 11 mm | Near side peaks at |
+| Rubber | Far side full to 9 / 10.9 of 11 mm | Past the lids by then |
 |---|---|---|
-| fresh, 2 Pa·s | 1.4 / 1.8 min | 3.9 mm over the fill line, collar is 7 |
-| 4 Pa·s | 2.7 / 3.5 min | 3.9 |
-| 10 Pa·s | 6.5 / 8.5 min | 3.9 |
+| fresh, 2 Pa·s | 1.6 / 1.8 min | 0.1 mL |
+| 4 Pa·s | 3.0 / 3.5 min | 0.1 |
+| 10 Pa·s | 7.4 / 8.5 min | 0.1 |
 
-Those runs used 11.7 mL and an open top. The pair needs 11 mL up to the fill line, so a refilled basin overflowed when it was cast (2026-12-30); the caps are now lids with a 0.25 mm gap. By a slot-flow estimate, 2 mL too much puts 1.5 to 2 mL past the two lids, whose gutters hold 2 mL each, and 8 mL too much spills over the block. The pot life is 30 minutes. A gate about twice as deep overflows the collar on the near side, so the gates are small. Thickening during the fill, surface tension and the meeting line on the far side are left out.
+The treads, gates and basin take 11.0 mL up to the lids (from the CAD). The rest creeps through the 0.25 mm gap and settles level: 14.2 mL ends 4 mm above the tread and 20 mL ends 8 mm above it, with the rim at 25. The pot life is 30 minutes. Thickening during the fill, surface tension and the meeting line on the far side are left out.
+
+The first casts (2026-12-30) used an older block with an open top, walls only 7 mm above the tread, and 11.7 mL at first. They overflowed when the basin was refilled.
 
 ## Limits
 - The tread was simulated as a straight Ø42 cylinder. The mould's 1° draft makes the real one up to 0.2 mm thinner toward the outboard side, so slightly lighter.
