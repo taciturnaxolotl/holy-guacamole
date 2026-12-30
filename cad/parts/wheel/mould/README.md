@@ -2,7 +2,7 @@
 
 ![Section along the split](section.png)
 
-The block breaks in half, so nothing has to slide out of a tight bore: the first wheel cast in the old one-piece cup got stuck. You pour once, into the basin in the middle. The rubber runs through a gate low on each tread and rises round the hoops. The caps are lids over the treads: air leaves through a 0.25 mm gap round each lid's edge, and rubber you pour past full stays in the basin or in the gutter on top of the lid, not on the wheel. The first casts in this block used caps without a lid, and overflowed. **The lids haven't been cast with yet, and no wheel has been spun.**
+The block breaks in half, so nothing has to slide out of a tight bore: the first wheel cast in the old one-piece cup got stuck. You pour once, into the basin in the middle. The rubber runs through a gate low on each tread and rises round the hoops. The caps are lids over the treads: air leaves through a 0.25 mm gap round each lid's edge, and rubber you pour past full stays in the basin or in the gutter on top of the lid, not on the wheel. The first casts in this block filled under the hoops and came out fairly easily, but the caps had no lid then and the rubber overflowed. **The lids haven't been cast with yet, and no wheel has been spun.**
 
 ![Mould closed, and opened with both hubs and caps lifted out](mould.png)
 
