@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 from numba import njit
-from shapely.geometry import LineString, MultiPolygon, Polygon, box
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
 PXMM = 18.0  # depth buffer pixels per paper mm
@@ -349,6 +349,26 @@ class Scene:
     def at(self, p):
         """model point -> paper mm"""
         return (self.R[:2] @ np.asarray(p, float)) * self.s
+
+
+def thin_out(sc, gap=0.5, minlen=0.9, keep=()):
+    """drop what a printer would smear: crumbs, and light lines that run closer than gap to a line already kept. Outlines stay."""
+    from shapely import STRtree
+    L = [(kind, n, p, LineString(p)) for kind, n, p in sc.lines]
+    out = [l for l in L if l[0] == "outline" and l[3].length > .5]
+    ends = STRtree([Point(q.coords[e]) for _, _, _, q in L for e in (0, -1)])
+    for l in sorted((l for l in L if l[0] != "outline"), key=lambda l: -l[3].length):
+        q, g = l[3], gap * (.4 if l[1] in keep else 1)
+        loose = sum(len(ends.query(Point(q.coords[e]).buffer(.12), predicate="intersects")) < 2 for e in (0, -1))
+        if q.length < ((0, .3, .5) if l[1] in keep else (0, minlen, 4.5))[loose]:
+            continue
+        # compare in the middle of the line, so meeting another line at a corner doesn't count
+        near = [o[3] for o in out if o[3].distance(q) < g] if q.length > .01 else []
+        if near and q.difference(unary_union(near).buffer(g, cap_style=2)).length < .3 * q.length:
+            continue
+        out.append(l)
+    sc.lines = [l[:3] for l in out]
+    return sc
 
 
 def crop(sc):

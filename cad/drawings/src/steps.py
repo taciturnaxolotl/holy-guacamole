@@ -2,7 +2,7 @@
 import numpy as np
 
 from common import P, inset, names, parts
-from hlr import Scene, crop, iso
+from hlr import Scene, crop, iso, thin_out
 from sheet import H, HAIR, M, THIN, W
 
 CW, X0 = (W - 2 * M) / 2, M
@@ -44,8 +44,10 @@ def step(s, col, top, n, title, text, view, sets, marks, axes=(), light=(), box=
     if near:
         crop(sc)
         s.rect(cx - box[0] / 2, cy - box[1] / 2, *box, THIN)
-    fresh = names(*new)
-    f = s.scene(sc, ox, oy, heavy=.42, thin=.16, back=[q for q, o in off.items() if not np.any(o) and q not in fresh])
+    fresh = [q for q, o in off.items() if np.any(o)] + names(*new)
+    thin_out(sc, keep=fresh)
+    size = {q: np.ptp(P[q]["V"] @ R.T, axis=0)[:2].max() * k for q in fresh}
+    f = s.scene(sc, ox, oy, heavy=.5, thin=.22, weights={q: (.32, .2) for q in fresh if size[q] < 6}, back=[q for q in off if q not in fresh])
     for p, o in axes:
         a, b = f(p), f(np.asarray(p, float) + o)
         s.line(*a, *b, w=THIN, dash=(3, .9, .9, .9))
@@ -90,8 +92,8 @@ def steps_a(st):
          UP, [(("upper",), Z), (("int*", "nut*"), (0, 0, 34))], [("upper", (30, -65, 24), 2), ("int3", (51.5, -29.7, 26), 22), ("nut5", (59.3, -34.3, 22), 20), ("nut4", (0, -68.5, 22), 20), ("int2", (-51.5, -29.7, 26), 22)],
          [((x, y, 25), (0, 0, 28)) for x, y in RING_BOLTS + [(0, -68.5), (0, 68.5)]] + [((x * 51.5, y * 29.7, 28.4), (0, 0, 29)) for x in (1, -1) for y in (1, -1)])
     step(s, 0, TOP2, 3, "MOTORS AND WHEELS", ["SCREW THE HUB (8) TO THE MOTOR (7) WITH THREE M2 \u00d7 5 (26) AND PUSH THE BEARING (10) ON.", "SET IT IN THE FRAME WITH THE LEADS IN THEIR CHANNEL. PUT IN FOUR M3 \u00d7 6 (25) FROM THE INSIDE. SAME ON THE OTHER SIDE."],
-         UP, [(("lower", "motorL", "hubL", "wheelL", "brgL", "wsL*"), Z), (("msL*",), (14, 0, 0)), (("motorR",), (0, 0, 52)), (("hubR", "wheelR"), (24, 0, 52)), (("wsR*",), (42, 0, 52)), (("brgR",), (46, 0, 52))],
-         [("motorR", (40, -12, 20), 7), ("wsR0", (55, 6, 14.5), 26), ("brgR", (67, -4, 18), 10), ("hubR", (56, -9, 14.5), 8), ("wheelR", (57, -19, 8), 9), ("msL0", (-20.5, -6.7, 21), 25), ("lower", (30, -66, 8), 1)])
+         UP, [(("lower", "motorL", "hubL", "wheelL", "brgL", "wsL*"), Z), (("motorR",), (-6, 0, 44)), (("msR*",), (-22, 0, 44)), (("hubR", "wheelR"), (20, 0, 44)), (("wsR*",), (42, 0, 44)), (("brgR",), (54, 0, 44))],
+         [("motorR", (34, -13, 6), 7), ("wsR0", (55, 6, 14.5), 26), ("brgR", (67, -4, 18), 10), ("hubR", (57, -4, 6), 8), ("wheelR", (57, -19, 8), 9), ("msR1", (20.5, 6.7, 21), 25), ("lower", (30, -66, 8), 1)], near=((62, -4, 34), .6))
     step(s, 1, TOP2, 4, "BOTTOM LED", ["STICK 0.3 FOAM (33) TO THE BACK OF THE LED (16) AND PRESS IT INTO ITS SLOT FROM BELOW, FACING OUT.", "RUN THE LEAD OUT THROUGH THE SW CHANNEL."],
          (-112, -42), [(("lower",), Z), (WHEELS, Z), (("ledB",), (0, 0, -26))], [("ledB", (-37.5, -31.5, .6), 16), ("lower", (-8, -68, 2), 1)], [((-34.5, -34.5, 0), (0, 0, -24))], near=((-26, -40, -6), .95))
 
@@ -119,7 +121,7 @@ def steps_c(st):
          [((x * 51.5, y * 29.7, -1), (0, 0, -54)) for x in (1, -1) for y in (1, -1)])
     BAY = names("ledT", "rx", "switch", "usbf", "esc", "w_sw*", "plug7", "w_escpwr*") + BOARD
     step(s, 0, TOP2, 11, "BATTERY", ["SWITCH OFF, WEAPON LOCK ON. PLUG THE SWITCH (27) INTO J7 ON THE W SIDE.", "DROP THE BATTERY (13) IN AND PLUG IT INTO J6 ON THE E SIDE. TUCK THE BALANCE PLUG IN S OF IT."],
-         UP, [(FR, Z), (BAY, Z), (("battery", "plug6", "w_bat*"), (0, 0, 42))], [("battery", (8.5, 5, 18), 13), ("plug7", (-14, -18.6, 20), 27), ("upper", (40, -58, 24), 2)], [((0, 10, 27), (0, 0, 22))], new=("plug7", "w_sw*"))
+         (-72, 42), [(FR, Z), (BAY, Z), (("battery", "plug6", "w_bat*"), (0, 0, 30))], [("battery", (8.5, 5, 18), 13), ("plug7", (-16, -13, 22), 27), ("upper", (20, -66, 24), 2)], [((8, -21, 24), (0, 0, 14))], new=("plug7", "w_sw*"), near=((0, -8, 30), .68))
     step(s, 1, TOP2, 12, "TOP PLATE", ["PUT FOAM ON THE BATTERY (31) AND ESC (32). SCREW ON THE TOP PLATE (3) WITH FOUR M2.5 \u00d7 6 (21). WEIGH IT AND BALANCE IT.", "THE SWITCH TURNS ON WITH A 3/32 KEY, HALF A TURN. KEEP THE WHEELS OFF THE FLOOR THE FIRST TIME."],
          UP, [(FR, Z), (BAY + names("battery", "plug6", "w_bat*"), Z), (("batfoam", "escfoam"), (0, 0, 32)), (("top",), (0, 0, 62)), (("pst*",), (0, 0, 80))],
          [("top", (48, -30, 29.2), 3), ("pst3", (51.5, -29.7, 30), 21), ("batfoam", (8.5, 0, 28), 31), ("escfoam", (-14, -38, 28), 32), ("pst2", (-51.5, -29.7, 30), 21)], [((x * 51.5, y * 29.7, 29.2), (0, 0, 80)) for x, y in ((1, -1), (-1, -1))])

@@ -19,7 +19,7 @@
 The views come from the STEP files, so rerun this after a CAD change. Text, tables and the wiring are typed in and need editing by hand. `check.py` catches the main numbers that no longer match.
 
 ```sh
-pip install cadquery numba shapely reportlab pillow
+pip install cadquery numba shapely reportlab pillow pymupdf
 cd src
 python geom.py     # reads the STEP files and the board, about a minute
 python check.py    # sizes, quantities and wire lengths against the CAD

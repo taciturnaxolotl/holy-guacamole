@@ -16,7 +16,8 @@ for n, f in (("RG", "routed-gothic.ttf"), ("RGN", "routed-gothic-narrow.ttf"), (
 CAPH = 0.72                              # cap height / em, set from the font below
 _f = TTFont("RG", str(FD / "routed-gothic.ttf")).face
 CAPH = _f.capHeight / 1000 if getattr(_f, "capHeight", 0) else CAPH
-HEAVY, MED, THIN, HAIR = 0.5, 0.35, 0.18, 0.13
+HEAVY, MED, THIN, HAIR = 0.5, 0.35, 0.22, 0.2
+FINE = 0.2                               # nothing thinner: finer lines, and gray ones, break up on an office printer
 
 
 class Set:
@@ -53,7 +54,7 @@ class Sheet:
 
     # ---- primitives ----
     def pen(self, w=THIN, dash=None):
-        self.c.setLineWidth(w * MM)
+        self.c.setLineWidth((max(w, FINE) if w else 0) * MM)
         self.c.setDash([d * MM for d in dash] if dash else [])
 
     def line(self, *p, w=THIN, dash=None):
@@ -191,11 +192,10 @@ class Sheet:
                 for r in [p.exterior, *p.interiors]:
                     self.poly(np.array(r.coords) + (ox, oy), thick_cap, close=True)
         L = sorted(sc.lines, key=lambda l: l[0] == "outline")
-        if back:                                          # what is already there: light and gray, with a white gap around the new parts
-            self.c.setStrokeGray(.38)
+        if back:                                          # what is already there: light, with a white gap around the new parts
             for kind, n, p in L:
                 if n in back:
-                    self.poly(p + (ox, oy), .2 if kind == "outline" else .11)
+                    self.poly(p + (ox, oy), FINE)
             self.c.setStrokeGray(1)
             for kind, n, p in L:
                 if n not in back and kind == "outline":

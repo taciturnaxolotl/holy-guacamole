@@ -5,7 +5,7 @@ import sys
 import numpy as np
 
 from common import P, inset, names, parts
-from hlr import BOTTOM, FRONT, RIGHT, TOP, Scene, iso, view
+from hlr import BOTTOM, FRONT, RIGHT, TOP, Scene, iso, thin_out, view
 from sheet import HAIR, H, HEAVY, M, MED, THIN, W, Set
 
 META = dict(design="K. KLUKAS", date="2026-12-30", project="HOLY GUACAMOLE", sub="1 LB MELTYBRAIN", chassis="V3.4H", board="REV 2", title="Holy Guacamole drawing set", author="Kieran Klukas")
@@ -176,7 +176,7 @@ def exploded(st):
     z["escfoam"] = (0, 0, 200)
     put(244, "top"), put(260, "pst*")
     ns = list(z)
-    sc = Scene([(n, P[n], z[n]) for n in ns], R, 0.52, jump=2)
+    sc = thin_out(Scene([(n, P[n], z[n]) for n in ns], R, 0.52, jump=2), gap=.4, keep=[n for n in ns if n not in ("board", "lower", "upper")])
     ox, oy = 108, 119
     f0 = s.scene(sc, ox, oy, heavy=.36, thin=.13)
     f = lambda n, q: f0(np.asarray(q, float) + z[n])
@@ -229,4 +229,17 @@ def main(pick, out):
 if __name__ == "__main__":
     pick = [int(a) for a in sys.argv[1:] if a.isdigit()]
     out = next((a for a in sys.argv[1:] if a.endswith(".pdf")), "build/set.pdf")
-    main(pick, out)
+    if pick:
+        main(pick, out)
+    else:  # the whole set: a few sheets at a time, then joined in order
+        import tempfile
+        from concurrent.futures import ProcessPoolExecutor
+        import pymupdf
+        with tempfile.TemporaryDirectory() as d, ProcessPoolExecutor(4) as ex:
+            fs = [f"{d}/{i}.pdf" for i in range(1, len(SHEETS) + 1)]
+            list(ex.map(main, [[i] for i in range(1, len(SHEETS) + 1)], fs))
+            doc = pymupdf.open()
+            for f in fs:
+                doc.insert_pdf(pymupdf.open(f))
+            doc.set_metadata(pymupdf.open(fs[0]).metadata)
+            doc.save(out, garbage=4, deflate=True)
