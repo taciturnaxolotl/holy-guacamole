@@ -81,21 +81,26 @@ block = slab(EAR_X, EAR_T, -COLLAR, CUP_Z1).edges('|Z').chamfer(1.5).union(slab(
 for x in (CX, -CX): block = block.union(cyl(CUP_R, -COLLAR, CUP_Z1).translate((x, 0, 0)))
 for x in (CX, -CX): block = block.cut(cav.translate((x, 0, 0)))
 half = block.cut(basin).cut(gate).intersect(cq.Workplane('XY').box(200, 60, 100).translate((0, 30, 0)))
-half = half.cut(slab(100, RELIEF, LAND_Z, 40))
+half = half.cut(slab(100, RELIEF, LAND_Z, 40).cut(ycyl(5.0, 0, Z_MID, -1, 1)))   # ...except round the middle clamp: with a gap there, it levered the top of the seam open
 for sx in (1, -1): half = half.cut(slab(10, RELIEF, -40, 40).translate((sx*(CX+CUP_R+10), 0, 0)))
 half = half.cut(ycyl(1.7, BOLT_X, Z_CLAMP, -1, 20)).cut(ycyl(1.7, -BOLT_X, Z_CLAMP, -1, 20)).cut(ynut(BOLT_X, Z_CLAMP, EAR_T-3.0, 20))   # clamp: M3 x 16 or x 20, nut in the outer face
 half = half.cut(ycyl(1.7, 0, Z_MID, -1, 20)).cut(ynut(0, Z_MID, EAR_T-3.0, 30))   # middle clamp: the same screw at the bottom of a hex pocket. Head and nut both fit it
 half = half.cut(ycyl(1.7, BOLT_X, Z_JACK, -1, 20)).cut(ynut(BOLT_X, Z_JACK, -1, RELIEF+2.8))   # jack: nut in the split face, the screw's tip pushes on the other half's plain ear
 half = half.union(ycone(3.0, 1.2, BOLT_X, Z_PEG, RELIEF+0.01, -1.8)).cut(ycone(3.2, 1.4, -BOLT_X, Z_PEG, RELIEF-0.01, 2.05))   # cone and socket, 45 deg so they print on end
 for sx in (1, -1): half = half.cut(cq.Workplane('XY').box(20, 2*PRY_T, 20).translate((sx*(PRY_X+10), 0, PRY_Z-10)))
+# clamp: a ring that drops over the basin and squeezes the top of the seam shut. The block's own screws are all lower down, and the first casts leaked up there
+CL_Z0, CL_Z1, CL_X, CL_T = -22.0, -9.0, 15.8, 6.0            # clears the lids and the top of the block
+clamp = slab(CL_X, 18.0+CL_T, CL_Z0, CL_Z1).edges('|Z').chamfer(2.0).cut(cq.Workplane('XY').box(22.8, 36.8, 60).translate((0, 0.4, 0)))   # bears on the basin's -y wall, 0.8 clear on the +y side
+clamp = clamp.cut(slab(6.0, 18.5, -40, 0))                   # bears near the basin's side walls, not mid-wall
+for x in (7.0, -7.0): clamp = clamp.cut(ycyl(1.7, x, -15.5, 10, 40)).cut(ynut(x, -15.5, 10, 18.8+2.8))   # two M3 x 16 or x 20 push on the basin wall; the nuts sit on the inside, so pushing seats them
 half2 = half.rotate((0, 0, 0), (0, 0, 1), 180)
 if __name__ == '__main__':
     import os; HERE = os.path.dirname(os.path.abspath(__file__))
     OUT = os.path.join(HERE, '..', '..', 'parts', 'wheel')
     vh, vt = hub.val().Volume()/1000, tread.val().Volume()/1000
     print(f"hub {vh:.2f} cc -> {vh*1.05:.2f} g PA11 | tread {vt:.2f} cc -> {vt*1.03:.2f} g VytaFlex 40 | wheel {vh*1.05+vt*1.03:.2f} g + 3x M2 screws")
-    print('valid', *[p.val().isValid() and p.solids().size() == 1 for p in (hub, tread, half, cap, washer)])
+    print('valid', *[p.val().isValid() and p.solids().size() == 1 for p in (hub, tread, half, cap, washer, clamp)])
     for n, v in (('hub', hub), ('tread', tread), ('bearing', bearing)):
         cq.exporters.export(v, os.path.join(OUT, n+'.step'))
-    for n, v in (('mould_half', half), ('mould_cap', cap), ('mould_washer', washer)):
+    for n, v in (('mould_half', half), ('mould_cap', cap), ('mould_washer', washer), ('mould_clamp', clamp)):
         cq.exporters.export(v, os.path.join(OUT, 'mould', n+'.step'))

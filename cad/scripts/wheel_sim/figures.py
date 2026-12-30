@@ -63,8 +63,8 @@ def mould():
     def P(w, x=0, y=0, z=0): v, t = w.val().tessellate(.03, .15); return poly(np.array([p.toTuple() for p in v])*[1, -1, -1]+[x, y, z], np.array(t))
     wheels = lambda up: [P(q, x=x, z=z) for x in (W.CX, -W.CX) for q, z in ((W.hub, up), (W.cap, 2.3*up))]     # after the flip, half lies on the -y side and half2 on the +y side
     cols = ['#7f9fc4', '#6b8bb0']+['#4a4c52', '#c3ccd6']*2; kw = dict(size=(1900, 1000), scale=58, up=(0, 0, 1))
-    a = shot([P(W.half), P(W.half2)]+wheels(0), cols, view=(.35, -1., .95), focus=(0, 0, 0), **kw)
-    b = shot([P(W.half, y=-38), P(W.half2, y=38)]+wheels(14), cols, view=(.35, -1., 1.25), focus=(0, 0, 0), **{**kw, 'size': (1900, 1300), 'scale': 76})
+    a = shot([P(W.half), P(W.half2)]+wheels(0)+[P(W.clamp)], cols+['#cf7440'], view=(.35, -1., .95), focus=(0, 0, 0), **kw)
+    b = shot([P(W.half, y=-38), P(W.half2, y=38)]+wheels(14)+[P(W.clamp, z=36)], cols+['#cf7440'], view=(.35, -1., 1.25), focus=(0, 0, 0), **{**kw, 'size': (1900, 1300), 'scale': 76})
     fig, ax = plt.subplots(2, 1, figsize=(10, 12.6), height_ratios=(1000, 1300)); fig.subplots_adjust(0, 0, 1, .97, hspace=.05)
     for q, im, t in zip(ax, (a, b), ('Closed, ready to pour', 'Opened: the halves pull apart sideways')): q.imshow(im); q.axis('off'); q.set_title(t, fontsize=14, weight='bold', loc='left', x=.04, color=INK)
     fig.savefig(os.path.join(H, '../../parts/wheel/mould/mould.png'), dpi=150, facecolor='white'); plt.close(fig)
