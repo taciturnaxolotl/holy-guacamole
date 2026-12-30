@@ -1,7 +1,7 @@
 """Sheets 13 to 15: the assembly sequence, twelve steps."""
 import numpy as np
 
-from common import P, names, parts
+from common import P, inset, names, parts
 from hlr import Scene, iso
 from sheet import H, HAIR, M, THIN, W
 
@@ -86,8 +86,8 @@ def steps_a(st):
 
 def steps_b(st):
     s = page(st, "ASSEMBLY, STEPS 5 TO 8")
-    step(s, 0, TOP1, 5, "LINERS AND RING", ["PUT A LINER (6) IN EACH OF THE SIX NOTCHES. THE FITS ARE ON SHEET 17.", "SET THE RING (5) ON. SEEN FROM ABOVE, THE STEEP SIDE OF EACH TOOTH POINTS CLOCKWISE."],
-         UP, [(("lower",), Z), (WHEELS, Z), (("liner",), (0, 0, 40)), (("ring",), (0, 0, 74))], [("ring", (76, -14, 14), 5), ("liner", (60, -40, 14), 6), ("lower", (30, -66, 8), 1), ("liner", (-60, -40, 14), 6)])
+    step(s, 0, TOP1, 5, "LINERS AND RING", ["SLIDE A LINER (6) ONTO EACH OF THE SIX RING TABS. THE FITS ARE ON SHEET 17.", "SET THE RING (5) ON. SEEN FROM ABOVE, THE STEEP SIDE OF EACH TOOTH POINTS CLOCKWISE."],
+         UP, [(("lower",), Z), (WHEELS, Z), (("ring",), (0, 0, 70)), *(((f"liner_{i}",), inset(i, 11) + (0, 0, 70)) for i in range(6))], [("ring", (76, -14, 14), 5), ("liner_3", (-57.5, -33.2, 14), 6), ("lower", (30, -66, 8), 1)])
     step(s, 1, TOP1, 6, "UPPER HALF", ["KEEP THE LED LEAD CLEAR AND CLOSE THE UPPER HALF (2). PUT IN SIX M3 \u00d7 20 (18) WITH WASHERS (19) FROM BELOW.", "TIGHTEN IN A CROSS PATTERN TO 0.3 N\u00b7m. CHECK THAT BOTH WHEELS TURN FREELY."],
          (-58, 20), [(("lower", "liner", "ring"), Z), (WHEELS, Z), (("upper",), (0, 0, 48)), (("washer*",), (0, 0, -34)), (("bolt*",), (0, 0, -40))],
          [("upper", (40, -58, 24), 2), ("ring", (75, -20, 14), 5), ("bolt5", (59.3, -34.3, 8), 18), ("washer3", (-59.3, -37, 3), 19), ("lower", (-30, -66, 8), 1)])

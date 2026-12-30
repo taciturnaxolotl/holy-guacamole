@@ -4,16 +4,16 @@ import sys
 
 import numpy as np
 
-from common import P, names, parts
+from common import P, inset, names, parts
 from hlr import BOTTOM, FRONT, RIGHT, TOP, Scene, iso, view
 from sheet import HAIR, H, HEAVY, M, MED, THIN, W, Set
 
-META = dict(design="K. KLUKAS", date="2026-12-27", project="HOLY GUACAMOLE", sub="1 LB MELTYBRAIN", chassis="V3.4H", board="REV 2", title="Holy Guacamole drawing set", author="Kieran Klukas")
+META = dict(design="K. KLUKAS", date="2026-12-30", project="HOLY GUACAMOLE", sub="1 LB MELTYBRAIN", chassis="V3.4H", board="REV 2", title="Holy Guacamole drawing set", author="Kieran Klukas")
 NYL, NYU = (1.6, 45), (1.6, 135)
 
 OUTSIDE = names("lower", "upper", "top", "bot", "ring", "wheel*", "hub*", "motor*", "brg*", "bolt*", "washer*", "nut*", "pst*", "psb*", "int*", "inb*", "switch", "usbf", "ledT", "ledB", "esc",
                 "escfoam", "rx", "liner", "batfoam", "pcs*", "pcb")
-ALL = [n for n in P if not n.startswith("mould")]
+ALL = [n for n in P if not n.startswith(("mould", "liner_"))]
 WIRES = names("w_*")
 
 
@@ -165,7 +165,9 @@ def exploded(st):
             z[k] = (dx, dy, dz)
     put(0, "lower"), put(-26, "inb*", "inp*"), put(-52, "pcb", "c_*"), put(-80, "ledB"), put(-104, "bot"), put(-122, "psb*"), put(-72, "pcs*")
     put(-140, "bolt*"), put(-136, "washer*")
-    put(30, "liner"), put(52, "ring")
+    put(52, "ring")
+    for i in range(6):
+        z[f"liner_{i}"] = tuple(inset(i, 11) + (0, 0, 52))
     for a, k in ((1, "R"), (-1, "L")):
         put(88, f"motor{k}"), put(88, f"hub{k}", f"wheel{k}", dx=a * 24), put(88, f"brg{k}", dx=a * 42), put(88, f"ws{k}*", dx=a * 40), put(88, f"ms{k}*", dx=-a * 14)
     put(140, "upper"), put(166, "nut*", "int*")
@@ -182,7 +184,7 @@ def exploded(st):
     def b(n, q, c, no, dot=False):
         s.balloon(f(n, q), c, no, dot=dot, r=3.3, h=2.4)
     rt = [("pst3", (51.5, -29.8, 30), 21), ("top", (45, -36, 29.2), 3), ("batfoam", (8, 0, 28.4), 31), ("usbf", (11, 53, 26), 17), ("switch", (-2, 52, 28), 14), ("wsR0", (55, 6, 14.5), 26), ("battery", (8.5, 5, 14), 13), ("int0", (51.5, 29.7, 25), 22), ("nut0", (59.3, 34, 25), 20),
-          ("upper", (68, -20, 26), 2), ("brgR", (66, -5, 11), 10), ("wheelR", (57, -20, 11), 9), ("ring", (76, -14, 14), 5), ("liner", (60, -34, 14), 6), ("lower", (70, -22, 9), 1), ("inp3", (17, -34.5, 4), 24),
+          ("upper", (68, -20, 26), 2), ("brgR", (66, -5, 11), 10), ("wheelR", (57, -20, 11), 9), ("ring", (76, -14, 14), 5), ("liner_5", (57.5, -33.2, 14), 6), ("lower", (70, -22, 9), 1), ("inp3", (17, -34.5, 4), 24),
           ("c_U1", (14, 20, 5), 11), ("bot", (40, -45, 0), 4), ("bolt5", (59.3, -34, 1.5), 18)]
     lf = [("ledT", (-40, -40, 28), 16), ("esc", (-14, -37, 18), 12), ("rx", (-5.5, -52, 26), 15), ("escfoam", (-14, -38, 28), 32), ("hubL", (-57, -12, 14), 8), ("motorL", (-40, -12, 12), 7),
           ("msR0", (21, -6.7, 8), 25), ("inb2", (-53, -29.7, 3), 22), ("pcs2", (-17, -34.5, 0), 23), ("ledB", (-40, -40, 1), 16), ("psb2", (-51.5, -29.7, -1), 21), ("washer3", (-61, -36, 3), 19)]
