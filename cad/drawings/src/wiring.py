@@ -166,7 +166,7 @@ def board(st):
 LW_ = 0.3
 
 SCHED = [
-    ("1", "BT1 +", "J6-2", "VBAT_RAW", "PACK", "RED", "40"), ("2", "BT1 \u2013", "J6-1", "GND", "PACK", "BLK", "22"),
+    ("1", "BT1 +", "J6-2", "VBAT_RAW", "PACK", "RED", "45"), ("2", "BT1 \u2013", "J6-1", "GND", "PACK", "BLK", "45"),
     ("3", "J7-2", "S1", "VBAT_RAW", "20", "", "85 CUT"), ("4", "S1", "J7-1", "VBUS", "20", "", "85 CUT"),
     ("5", "J1-1", "ESC BAT +", "VBUS", "20", "RED", "21"), ("6", "J1-2", "ESC BAT \u2013", "GND", "20", "BLK", "21"),
     ("7", "J4-1", "ESC GND", "GND", "28", "BLK", "15"), ("8", "J4-2", "ESC CH1", "DSHOT1", "28", "WHT", "15"), ("9", "J4-3", "ESC CH2", "DSHOT2", "28", "YEL", "15"), ("10", "J4-4", "ESC GND", "GND", "28", "BLK", "15"),
@@ -278,7 +278,7 @@ def route(s, f, L, ox, reach):
         s.line(*a, *b, w=THIN), s.arrow(*a, np.degrees(np.arctan2(a[1] - b[1], a[0] - b[0])), 2.6, .45)
         s.circle(*e, 3.2, .3, 1), s.text(e[0], y - 1.25, c, 2.5, "c")
         x = e[0] + side * 4.6
-        for i, q in enumerate([("WIRES " if "," in w or "-" in w else "WIRE ") + w, *t]):
+        for i, q in enumerate(([("WIRES " if "," in w or "-" in w else "WIRE ") + w] if w else []) + t):
             s.text(x, y - 1 - i * 3.5, q, 2.0, "l" if side > 0 else "r")
 
 
@@ -290,10 +290,10 @@ def routes_power(st):
     k, ox, oy = 1.7, 108, 158
     sw = [(p[p[:, 1] < 37.4], r, False, "ro") for p, r in (SAMPLES["sw0"], SAMPLES["sw1"])]
     s = st.sheet("WIRE ROUTES, POWER", "1.7:1")
-    f = plan(s, k, ox, oy, names("esc", "switch", "plug*", "usbf", "rx"), pick("bat0", "bat1", "escpwr0", "escpwr1", e="or") + sw, ())
-    s.rect(*f((-8.5, -23.25, 0)), 17 * k, 54.9 * k, .25, dash=(5, 1, 1, 1, 1, 1))
+    f = plan(s, k, ox, oy, names("esc", "switch", "plug*", "usbf", "rx", "g_XH"), pick("bat0", "bat1", e="rr") + pick("bal0", "bal1", "bal2", "bal3", "escpwr0", "escpwr1", e="or") + sw, ())
+    s.rect(*f((-8, -23.25, 0)), 16 * k, 54.9 * k, .25, dash=(5, 1, 1, 1, 1, 1))
     s.leader(f((8.5, 24, 0)), (ox + 63, f((0, 28, 0))[1]), ["BATTERY", "(LIFTED OUT)"], h=2.0, land=1.5, lead=3.5)
-    route(s, f, [("A", "1, 2", (16.9, -19, 24), 1, 134, ["BATTERY", "TO J6"]), ("B", "3, 4", (-16.6, 4, 24), -1, 172, ["SWITCH", "TO J7"]), ("C", "5, 6", (18.8, -30.5, 8), 1, 104, ["J1 TO", "ESC POWER"])], ox, 67)
+    route(s, f, [("A", "1, 2", (16.9, -19, 24), 1, 134, ["BATTERY", "TO J6"]), ("B", "3, 4", (-16.6, 4, 24), -1, 172, ["SWITCH", "TO J7"]), ("C", "5, 6", (18.8, -30.5, 8), 1, 104, ["J1 TO", "ESC POWER"]), ("I", "", (15.5, 1, 24), 1, 160, ["BALANCE", "LEAD, PLUG"])], ox, 67)
     s.notes(14, 56, 188, ["SEEN FROM ABOVE, WITHOUT THE UPPER HALF.", "MOTOR AND SIGNAL WIRES ARE ON SHEET 11.", "TWIST 3 AND 4 TOGETHER. THEY ARE DRAWN APART."], h=2.1)
 
 
@@ -339,9 +339,10 @@ def esc_bay(st):
         b = (vx + x + 4, y - 1.2 if up else y + 2.8)
         s.line(*a, *b, w=THIN), s.arrow(*a, np.degrees(np.arctan2(a[1] - b[1], a[0] - b[0])), 2.6, .45), s.text(vx + x, y, t, 2.1)
     s.view_label(vx, 142, "ESC BAY, LOOKING S", "BATTERY OUT, 3.3:1", 2.8)
-    rows = [["A", "1, 2", "BATTERY LEADS COME OFF THE S END, UP AND OVER TO J6."], ["B", "3, 4", "TWISTED. THROUGH THE N NOTCH, DOWN THE W SIDE NEAR THE TOP PLATE, INTO J7."],
+    rows = [["A", "1, 2", "LOW OFF THE S END OF THE PACK, UP THE S GAP AND OVER TO J6. 45 LONG."], ["B", "3, 4", "TWISTED. THROUGH THE N NOTCH, DOWN THE W SIDE NEAR THE TOP PLATE, INTO J7."],
             ["C", "5, 6", "OVER THE S LEDGE IN THE TWO SNAP CHANNELS, RED OUTSIDE."], ["D", "7-10", "OFF THE BOTTOM OF THE ESC, THROUGH THE GROOVE IN THE S LEDGE."],
             ["E", "11-14", "OVER THE TOP OF THE ESC AND DOWN ITS N FACE TO J5. TWIST, 60 MAX."], ["F", "15, 16", "OUT OF THE SW CHANNEL, N ALONG THE W BOARD EDGE, BETWEEN L1 AND U2 TO J2."],
-            ["G", "17-22", "TWIST EACH SET OF THREE. SLACK FOLDS BESIDE THE BATTERY, BULLETS N OF THE ESC."], ["H", "23", "UNDER THE N LEDGE AND UP TO THE PORT."]]
+            ["G", "17-22", "TWIST EACH SET OF THREE. SLACK FOLDS BESIDE THE BATTERY, BULLETS N OF THE ESC."], ["H", "23", "UNDER THE N LEDGE AND UP TO THE PORT."],
+            ["I", "BALANCE", "OVER THE SE CORNER OF THE PACK. PLUG STANDS BESIDE THE PACK, N OF J6."]]
     y = s.table(14, 128, [("ROUTE", 15, "c"), ("WIRES", 18, "c"), ("", 154, "l")], rows, h=2.2, rh=6)
-    s.text(14, y - 7, "THE BALANCE PLUG TUCKS IN HIGH, S OF THE BATTERY.", 2.2)
+    s.text(14, y - 7, "THE BALANCE LEAD IS 28 LONG AND JUST REACHES. KEEP THE TOP FOAM (31) OFF IT.", 2.2)

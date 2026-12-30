@@ -78,9 +78,9 @@ def sections(st):
     s = st.sheet("SECTIONS A-A AND B-B", "1:1")
     whole = names("motor*", "battery", "bolt*", "ms*", "ws*", "pst*", "psb*", "pcs*", "w_*", "c_*", "g_*", "plug*", "switch", "esc", "rx", "usbf")
     pp = [n for n in ALL if n not in ("mould",)]
-    ht = {"lower": NYL, "upper": NYU, "ring": (.8, 45), "hubL": (1, 135), "hubR": (1, 135), "wheelL": (1, 30, 1), "wheelR": (1, 30, 1), "pcb": (.7, 45), "liner": (.6, 20, 1), "brgL": (.5, 45), "brgR": (.5, 45),
+    ht = {"lower": NYL, "upper": NYU, "ring": (.8, 45), "hubL": (1, 135), "hubR": (1, 135), "wheelL": (1, 30, 1), "wheelR": (1, 30, 1), "pcb": (.7, 45), "batfoam": (.9, 20, 1), "liner": (.6, 20, 1), "brgL": (.5, 45), "brgR": (.5, 45),
           **{n: (.6, 60) for n in names("nut*", "int*", "inb*", "inp*")}}
-    solid = ("top", "bot", "batfoam", "escfoam", "ledT", "ledB")
+    solid = ("top", "bot", "escfoam", "ledT", "ledB")
     cut = [n for n in pp if n not in whole]
     # A-A, from the S
     ox, oy, mid = 108, 214, lambda x: 108 + (x - 216) * .53
@@ -89,7 +89,7 @@ def sections(st):
     s.centre(ox, oy - 25, ox, oy + 25), s.centre(ox - 82, oy, ox + 82, oy)
     B = lambda q, c, n, **k: s.balloon(f(q), (mid(c[0]), c[1]), n, r=3.2, h=2.3, **k)
     T, Bm = 250, 180
-    for q, x, n in (((-70.6, 0, 21.8), 62, 2), ((-59, 0, 34), 88, 9), ((-65.3, 0, 19.9), 113, 10), ((-49.5, 0, 14.6), 138, 7), ((-24.5, 0, 24), 166, 2), ((-3, 0, 28.8), 205, 3), ((8.6, 0, 27.8), 226, 31), ((5, 0, 20), 246, 13),
+    for q, x, n in (((-70.6, 0, 21.8), 62, 2), ((-59, 0, 34), 88, 9), ((-65.3, 0, 19.9), 113, 10), ((-49.5, 0, 14.6), 138, 7), ((-24.5, 0, 24), 166, 2), ((-3, 0, 28.8), 205, 3), ((6.5, 0, 27), 226, 31), ((5, 0, 20), 246, 13),
                     ((59, 0, 5), 318, 8)):
         if n == 8:
             continue
@@ -140,13 +140,13 @@ def item_rows():
          ("4", "1", "PLATE, BOTTOM", "MJF PA11, 0.8", f"{v('bot', 1.05):.1f}"), ("5", "1", "WEAPON RING", "AR550 PLATE, 3/16 IN (4.76)", f"{v('ring', 7.85):.0f}"), ("6", "6", "EAR LINER", "TPU, PRINTED. 3 FITS, SEE SHEET 17", "0.1"),
          ("7", "2", "MOTOR, BRUSHLESS OUTRUNNER", "PALM BEACH BOTS D2822 1100KV", "44"), ("8", "2", "WHEEL HUB", "MJF PA11", "5.3"), ("9", "2", "TREAD", "VYTAFLEX 40, CAST ON 8, SEE SHEET 19", "4.8"),
          ("10", "2", "BEARING", "MR128, 8 \u00d7 12 \u00d7 3.5", "1.3"), ("11", "1", "CARRIER BOARD ASSEMBLY", "REV 2, 40 \u00d7 76 \u00d7 1.6, WITH XIAO RP2350", "12"), ("12", "1", "ESC, DUAL BRUSHLESS", "REPEAT ROBOTICS AM32", "6"),
-         ("13", "1", "BATTERY", "GNB 3S 380 mAh LiHV, 55 \u00d7 17 \u00d7 20, XT30-F", "32"), ("14", "1", "POWER SWITCH", "FINGERTECH MINI, 3/32 IN HEX", "2.2"), ("15", "1", "RECEIVER", "BETAFPV ELRS LITE 2.4 GHz, FLAT ANTENNA", "0.5"),
+         ("13", "1", "BATTERY", "GNB 3S 380 mAh LiHV, 55 \u00d7 16 \u00d7 18, XT30-F", "32"), ("14", "1", "POWER SWITCH", "FINGERTECH MINI, 3/32 IN HEX", "2.2"), ("15", "1", "RECEIVER", "BETAFPV ELRS LITE 2.4 GHz, FLAT ANTENNA", "0.5"),
          ("16", "2", "HEADING LED", "TINYSLED, ORANGE", "0.4"), ("17", "1", "USB-C EXTENSION", "FLAT RIBBON, SLIM MALE END, PANEL SOCKET", "1.5"),
          ("18", "6", "SCREW, BUTTON HEAD", "M3 \u00d7 20, TITANIUM", ""), ("19", "6", "WASHER", "M3, \u00d87 \u00d7 0.5, DIN 125", ""), ("20", "6", "INSERT, HEAT-SET", "M3 \u00d7 5.7, BRASS", ""),
          ("21", "8", "SCREW, BUTTON HEAD", "M2.5 \u00d7 6", ""), ("22", "8", "INSERT, HEAT-SET", "M2.5 \u00d7 5, BRASS", ""), ("23", "4", "SCREW, WAFER HEAD", "M2 \u00d7 4", ""), ("24", "4", "INSERT, HEAT-SET", "M2 \u00d7 3, BRASS", ""),
          ("25", "8", "SCREW, SOCKET HEAD CAP", "M3 \u00d7 6", ""), ("26", "6", "SCREW, BUTTON HEAD", "M2 \u00d7 5", ""), ("27", "1", "PLUG, SWITCH LOOP", "XT30 MALE, CABLE", ""), ("28", "2", "PLUG AND LEADS", "JST-GH, 4 PIN", ""),
-         ("29", "1", "PLUG AND LEADS", "JST-GH, 2 PIN", ""), ("30", "6", "BULLET CONNECTOR, PAIR", "2 mm", ""), ("31", "1", "PAD, BATTERY", "FOAM, 1.2 \u00d7 17 \u00d7 55", ""), ("32", "1", "PAD, ESC TOP EDGE", "FOAM, 1.1", ""),
-         ("33", "2", "PAD, HEADING LED", "FOAM, 0.3", ""), ("34", "1", "PAD, RECEIVER", "VHB TAPE, 0.4", ""), ("35", "\u2013", "BALANCE WEIGHT", "ABOUT 3.2 g AT R 44", "")]
+         ("29", "1", "PLUG AND LEADS", "JST-GH, 2 PIN", ""), ("30", "6", "BULLET CONNECTOR, PAIR", "2 mm", ""), ("31", "1", "PAD, BATTERY TOP", "FOAM, 3.2 \u00d7 16 \u00d7 42", ""), ("32", "1", "PAD, ESC TOP EDGE", "FOAM, 1.1", ""),
+         ("33", "2", "PAD, HEADING LED", "FOAM, 0.3", ""), ("34", "1", "PAD, RECEIVER", "VHB TAPE, 0.4", ""), ("35", "\u2013", "BALANCE WEIGHT", "ABOUT 3.2 g AT R 44", ""), ("36", "2", "PAD, BATTERY SIDE", "FOAM, 0.9 \u00d7 18 \u00d7 55", "")]
     return r
 
 
@@ -205,7 +205,7 @@ def exploded(st):
 def partslist(st):
     s = st.sheet("PARTS LIST", "NONE")
     y = s.table(M + 4, 262, [("NO.", 10, "c"), ("QTY", 10, "c"), ("PART", 60, "l"), ("MATERIAL / TYPE", 92, "l"), ("g EACH", 17, "r")], item_rows(), h=2.2, rh=5.6)
-    s.text(M + 4, y - 6, "27 TO 30 ARE ON SHEETS 6 TO 12. 33 AND 34 ARE IN STEPS 4 AND 7. WEIGHTS ARE FROM THE CAD.", 2.1)
+    s.text(M + 4, y - 6, "27 TO 30 ARE ON SHEETS 6 TO 12. 33, 34 AND 36 ARE IN STEPS 4, 7 AND 11. WEIGHTS ARE FROM THE CAD.", 2.1)
 
 
 from details import casting, details, mould, ring  # noqa: E402

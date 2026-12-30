@@ -35,6 +35,8 @@ eq("hub length", ext("hubR", 0), 15.9)
 eq("wheel centers", 2 * 57.45, 114.9)
 eq("tread middle", (P["hubR"]["V"][:, 0].min() + 6), 57.45)
 eq("board width", ext("pcb", 0), 40), eq("board length", ext("pcb", 1), 76)
+eq("battery width", ext("battery", 0), 16), eq("battery height", ext("battery", 2), 18), eq("battery length", ext("battery", 1), 55, .15)
+eq("battery foam", ext("batfoam", 2), 3.2), eq("battery foam length", ext("batfoam", 1), 42, .3)
 eq("mould length", ext("mould_half", 0), 142)
 for i in range(6):
     V = P[f"bolt{i}"]["V"]

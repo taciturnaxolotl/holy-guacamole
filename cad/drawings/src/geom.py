@@ -232,7 +232,7 @@ def esc():
 
 
 def battery():
-    b = box(-8.5, 8.5, -23.25, 31.65, 7.25, 27.25)
+    b = box(-8, 8, -23.25, 31.65, 7.25, 25.25)
     return b.edges("|Y").fillet(1.6)
 
 
@@ -406,7 +406,7 @@ def main():
     json.dump(fps, open(BUILD / "footprints.json", "w"))
     shapes = {**fasteners(), "esc": esc(), "battery": battery(), "ledT": led(26.8), "ledB": led(0.62).mirror("XY").translate((0, 0, 2.82)), "rx": receiver(), "usbf": usb_port(),
               "plug6": xt30_plug(-13.3, 1).translate((13.8, -13.3, 0)), "plug7": xt30_plug(-13.3, -1).translate((-13.8, -13.3, 0)),
-              "batfoam": box(-8.5, 8.5, -23.2, 31.6, 27.25, 28.4), "escfoam": box(-14, 14, -38.7, -36.7, 27.25, 28.35)}
+              "batfoam": box(-8, 8, -10.2, 31.6, 25.25, 28.4), "escfoam": box(-14, 14, -38.7, -36.7, 27.25, 28.35)}
     bd = board(fps)
     x = bent(bd.pop("_xiao"))
     bb = x.BoundingBox()
