@@ -130,6 +130,7 @@ typedef struct {
 
 /* Returns false, with a message on stderr, if the model does not load. */
 bool world3d_init(world3d_t *w, const char *xml, double tyre_mu);
+void world3d_foe_grip(world3d_t *w, double scale);     /* the opponent's tyres, times normal */
 void world3d_free(world3d_t *w);
 
 /* Everything back to its start and switched on. */

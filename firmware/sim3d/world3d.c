@@ -275,6 +275,13 @@ void world3d_raise_weapon(world3d_t *w, double z) {
     world3d_reset(w);
 }
 
+void world3d_foe_grip(world3d_t *w, double scale) {
+    for (int k = 0; k < 2; k++) {
+        int body = w->m->dof_bodyid[w->foe_wheel_v[k]], g = w->m->body_geomadr[body];
+        for (int n = w->m->body_geomnum[body]; n > 0; g++, n--) w->m->geom_friction[3 * g] *= scale;
+    }
+}
+
 void world3d_foe_wheel(world3d_t *w, int k, bool on) {
     int body = w->m->dof_bodyid[w->foe_wheel_v[k]];
     w->foe_wheel_dead[k] = !on;

@@ -67,7 +67,7 @@ bool match3d_won(end_t e) {
 
 void match3d_config_default(match3d_config_t *c) {
     *c = (match3d_config_t){ .opponent = OPP_VERT, .tactic = tactic_count - 1, .strength = 1.0, .foe_ease = 1.0,
-                             .tyre_mu = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
+                             .tyre_mu = 1.0, .floor = 1.0, .contact_s = 2e-4, .contact_damping = 0.32, .build = build3d_default, .throttle = 0.75,
                              .battery_a = 5.0, .steer_slip_max = 0.2, .steer_flat_rpm = 4000.0,
                              .hold_until = 0.62, .shake = true, .spin_dir = 1.0, .step_s = 4e-5, .speed_cal_error = 0.001, .seed = 1,
                              .tune = brain_tuning_default };
@@ -86,7 +86,8 @@ bool match3d_init(match3d_t *m, const match3d_config_t *c, const char *xml_dir) 
     }
     char xml[600];
     snprintf(xml, sizeof xml, "%s/%s.xml", xml_dir, r ? robots[r].name : foes[kind].name);
-    if (!world3d_init(&m->w, xml, c->tyre_mu)) return false;
+    if (!world3d_init(&m->w, xml, c->tyre_mu * c->floor)) return false;
+    world3d_foe_grip(&m->w, c->floor);
     world3d_t *w = &m->w;
     w->m->opt.timestep = c->step_s;
     if (r && c->blade_z != 0.0) world3d_raise_weapon(w, c->blade_z);

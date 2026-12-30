@@ -26,6 +26,17 @@ Those are the worst slices of the ring at a friction of 0.5. With no friction at
 
 ![Previous and current tread at 4000 rpm](img/tread.png)
 
+### Softer rubber for more grip
+Same hub and mould, 0.45 mm mesh, friction 0.3. The softer grades' stiffness is guessed, scaled down in proportion to hardness.
+
+| Rubber | Gap left to the lip at 4000 rpm | At 5000 rpm |
+|---|---|---|
+| VytaFlex 40 | 0.44 mm | |
+| VytaFlex 30 | 0.31 mm | 0.02 mm |
+| VytaFlex 20 | 0.05 mm | touches |
+
+So 30 is worth a trial cast and 20 is not. It should wear faster; how much more it grips is not known.
+
 ### Other ways to hold it (`cage_fea.py`, friction 0.5)
 | Hub | Result |
 |---|---|
