@@ -9,6 +9,7 @@ The motor's bell has a raised boss round the shaft, Ø8.9 and 4 mm tall. The CAD
 - **Hub:** its boss now reaches 4 mm further in, with a Ø9.3 recess, 4.6 deep, for the motor's. It lands on the bell, and the motor's boss centres it. Screws are M2 × 8: the old M2 × 5 stopped short of the bell. About 0.4 g more each.
 - **Same place:** the tread, bearing and frame don't move. The new boss sits inside the frame's bore for the motor.
 - **Mould:** new caps, and M3 × 30 bolts for the wheels. The block and washers are unchanged.
+- **No more overflow:** the first casts in the split mould spilled over the wheels and had to be cut back. The caps are now lids over the treads, so extra rubber stays in the basin or on top of the lid, joined to the wheel only by a 0.25 mm fin.
 - **Room for a wider wheel:** the 4 mm between the bell and the tread could be tread, 16 mm instead of 12, if the wheel wells start 4 mm further in. That needs new frame halves and mould halves. Not drawn.
 
 ## Mould that breaks in half (2026-12-26)
