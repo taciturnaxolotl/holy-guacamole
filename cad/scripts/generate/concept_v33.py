@@ -41,7 +41,7 @@ R_SK = RI-CLR_R; R_LIP = RI+2.2
 EAR_R = 68.5; EAR_ANG = [30, 90, 150, 210, 270, 330]; EAR_W = 10.0; EAR_RIN = 64.5   # bolt circle pulled in 2.5 mm so the frame fully wraps the bolt (2.5 mm wall to the OD)
 # motor (vendor STEP, transformed): base 26..31.33 r13.85, can 31.64..51.4 r13.9, shaft back to 24.4
 WALL0, WALL1 = 20.5, 26.0
-CAN_R = 14.0; CAN0 = 26.0; CAN1 = 51.4
+CAN_R = 14.0; CAN0 = 26.0; CAN1 = 51.4                             # CAN1 is the tip of the boss round the shaft, not the bell's face: that is 4 mm further in, at 47.4, and the hub reaches in to it
 WHEEL_R = 21.0; WHEEL_W = 12.0; HUB_R = 16.2; W0, W1 = CAN1, CAN1+WHEEL_W   # Ø42 x 12 (v3.4h, was 9; wheel_v33.py): MJF PA11 ribbed hub, 3x M2 to the can face, 4.8 mm thick cast VytaFlex 40 tread round three printed hoops
 WELL0, WELL1, WELL_Y = CAN1-1.0, W1+0.6, WHEEL_R+4.0
 XB0 = W0+0.05+WHEEL_W+0.15; XB1 = XB0+3.5   # bearing follows the wheel out (end wall 7 -> 4 mm)

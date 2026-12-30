@@ -658,6 +658,70 @@ only lighter hubs and treads. Its present value is an estimate.
 
 ![Floor speed and matches won for four builds](better-guac.png)
 
+### Lighter wheels or grippier wheels?
+
+Grip first. Lighter wheels make it drive faster, but win no more matches.
+
+The wheel is only about half of what spins. From the CAD, the tread is 1.66e-6 kg·m² and
+the hub 1.06e-6, out of the 5.7e-6 estimated for wheel and rotor together. The motor's
+rotor is the other 3.0e-6 or so, so a wheel that weighed nothing would still not halve it.
+
+| Wheel | Wheel + rotor | Full stick | Catch |
+|---|---|---|---|
+| Today | 5.7e-6 | 0.70 m/s | |
+| 8 mm wide instead of 12 | 4.8e-6 | about 0.85 | narrow treads have shredded on other ant melties |
+| Foam tread, 0.4 g/cm³ | 4.7e-6 | about 0.87 | foam grips poorly bare, and tears |
+| Weightless | 3.0e-6 | about 1.3 | |
+
+Matches against the forked spinner and the Viper's drum, bar and lifter, clockwise, on
+exact positions. `floor=0.5` halves the grip of both robots' tyres; "lighter" is 18% less
+wheel and rotor inertia, about the foam tread:
+
+| | Won | Average spin |
+|---|---|---|
+| Normal floor, today | 50 of 60 | 1,770 rpm |
+| Normal floor, lighter | 47 of 60 | 1,760 rpm |
+| Slippery floor, today | 16 of 72 | 1,090 rpm |
+| Slippery floor, lighter | 13 of 72 | 1,130 rpm |
+| Slippery floor, our tyres 40% grippier | 54 of 72 | 1,660 rpm |
+
+![What spins with each wheel, and matches won](wheel-grip.png)
+
+Grip hardly changes driving speed, but at 0.5 it takes 3.0 s to reach 2,600 rpm
+instead of 1.5, and at 0.3 it never gets there. After each hit it has to do that again.
+
+**A wider wheel, 16 mm instead of 12,** is not worth a new frame by itself. It would fill
+the 4 mm between the motor's bell and the tread, with the wheel wells 4 mm further in.
+
+| | 12 mm | 16 mm |
+|---|---|---|
+| Wheel | 10.4 g | 13.5 g; the pair adds 6.2 g and the bigger wells save about 4.8 g |
+| Wheel + rotor | 5.7e-6 kg·m² | 6.7e-6 |
+| Full stick | 0.70 m/s | 0.60 m/s |
+| 0 to 2,600 rpm | 1.5 s | 1.5 s |
+| Hub stress, 100 N on the side of the rim | 36 MPa | 27 MPa |
+| Tread lean at 4,000 rpm | 0.35 mm | 0.35 mm |
+| Won, normal floor | 50 of 60 | 45 of 60 |
+| Won, slippery floor | 16 of 72 | 16 of 72, or 24 if width gives 10% more grip |
+
+Those win counts are within luck of each other. Width barely changes grip on a clean rough
+floor, because [rubber's friction hardly depends on pressure there](https://arxiv.org/abs/1512.01359);
+on a dusty floor it is not known. The gain is a third more rubber to wear through and a hub
+that takes side hits better. So it belongs in the next frame if treads wear out or
+shred too soon. Its frame has not been drawn or stress tested.
+
+What is not known: the real grip of any of these rubbers on an arena floor, and so whether
+40% more can be had. The rotor's share is a difference between an estimate and the CAD.
+
+- **Measure it.** Lock the wheels and drag the robot sideways with a luggage scale, on a
+  dusty floor and again after wiping the treads with alcohol. A pull of about 0.7 of its
+  weight (320 g) is where the sim is comfortable, and 0.5 (230 g) is trouble.
+- **Try VytaFlex 30.** It fits the same hub and mould. See
+  [the tread sims](../cad/scripts/wheel_sim/README.md).
+- **Cleats** are the other known answer: the 3 lb melty
+  [Project LiftOff](https://wiki.nhrl.io/wiki/index.php/Project_LiftOff) runs titanium
+  cleat wheels, now with moulded rubber too, for grip once the cleats wear. Check that an event allows them.
+
 ### Taking turns: better opponents, then a better guac
 
 The opponents' drivers used to stand still turning about half the time, and bounced

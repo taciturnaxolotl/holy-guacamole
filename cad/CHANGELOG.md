@@ -2,6 +2,16 @@
 
 Units and axes are as in the [CAD README](README.md).
 
+## Hub sits flat on the motor (2026-12-30)
+
+The motor's bell has a raised boss round the shaft, Ø8.9 and 4 mm tall. The CAD took its tip for the bell's face, so the hub touched only the boss and stood 4 mm off the bell.
+
+- **Hub:** its boss now reaches 4 mm further in, with a Ø9.3 recess, 4.6 deep, for the motor's. It lands on the bell, and the motor's boss centres it. Screws are M2 × 8: the old M2 × 5 stopped short of the bell. About 0.4 g more each.
+- **Same place:** the tread, bearing and frame don't move. The new boss sits inside the frame's bore for the motor.
+- **Mould caps:** new, with a pocket for the hub's boss, and M3 × 30 bolts for the wheels. They are also lids over the treads, so extra rubber is joined to the wheel only by a 0.25 mm fin. The washers are unchanged.
+- **Mould block:** redrawn, because the first casts overflowed and leaked where the top of the seam gaped. The walls are now as tall as the basin, one pour to a mark is enough, and there are screws above and below the rubber at both ends. The old block's screws were all below the basin, and the middle one sat over a gap, so it could lever the top open.
+- **Room for a wider wheel:** the 4 mm between the bell and the tread could be tread, 16 mm instead of 12, if the wheel wells start 4 mm further in. That needs new frame halves and mould halves, and [the sim says](../docs/driving.md) it is not worth it for driving or wins, only for wear. Not drawn.
+
 ## Mould that breaks in half (2026-12-26)
 
 The first wheel cast in the one-piece cup got stuck. New mould, same tread shape, caps and washers.
