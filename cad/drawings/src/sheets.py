@@ -62,7 +62,7 @@ def pictorial(st):
     s.scene(Scene(parts(OUTSIDE), iso(-62, 30), .95), 108, 207)
     s.scene(Scene(parts(OUTSIDE), iso(-62, -30), 0.5), 160, 139)
     s.text(160, 109, "UNDERSIDE", 2.3, "c")
-    y = s.table(14, 148, [("", 30, "l"), ("", 62, "l")], [("CLASS", "ANTWEIGHT, 1 LB (454 g)"), ("WEIGHT FROM CAD", "455 g + 3.2 g BALANCE WEIGHT"), ("BATTERY", "3S LiHV 380 mAh, 13.05 V FULL"), ("MOTORS", "2 \u00d7 D2822 1100 KV, DIRECT DRIVE"),
+    y = s.table(14, 148, [("", 30, "l"), ("", 62, "l")], [("CLASS", "ANTWEIGHT, 1 LB (454 g)"), ("WEIGHT FROM CAD", "456 g + 3.2 g BALANCE WEIGHT"), ("BATTERY", "3S LiHV 380 mAh, 13.05 V FULL"), ("MOTORS", "2 \u00d7 D2822 1100 KV, DIRECT DRIVE"),
                                                        ("RADIO", "ELRS 2.4 GHz"), ("SPIN SPEED", "4000 RPM")], h=2.2, rh=5.4, head=False)
     s.notes(14, y - 8, 180, [
         "N IS THE SWITCH AND USB END. N, S, E AND W ARE AS SEEN FROM ABOVE.",
@@ -138,13 +138,13 @@ def item_rows():
     v = lambda n, d: abs(volume(n)) / 1000 * d
     r = [("1", "1", "FRAME, LOWER HALF", "MJF PA11", f"{v('lower', 1.05):.1f}"), ("2", "1", "FRAME, UPPER HALF", "MJF PA11", f"{v('upper', 1.05):.1f}"), ("3", "1", "PLATE, TOP", "MJF PA11, 0.8", f"{v('top', 1.05):.1f}"),
          ("4", "1", "PLATE, BOTTOM", "MJF PA11, 0.8", f"{v('bot', 1.05):.1f}"), ("5", "1", "WEAPON RING", "AR550 PLATE, 3/16 IN (4.76)", f"{v('ring', 7.85):.0f}"), ("6", "6", "EAR LINER", "TPU, PRINTED. 3 FITS, SEE SHEET 17", "0.1"),
-         ("7", "2", "MOTOR, BRUSHLESS OUTRUNNER", "PALM BEACH BOTS D2822 1100KV", "44"), ("8", "2", "WHEEL HUB", "MJF PA11", "5.3"), ("9", "2", "TREAD", "VYTAFLEX 40, CAST ON 8, SEE SHEET 19", "4.8"),
+         ("7", "2", "MOTOR, BRUSHLESS OUTRUNNER", "PALM BEACH BOTS D2822 1100KV", "44"), ("8", "2", "WHEEL HUB", "MJF PA11", "5.7"), ("9", "2", "TREAD", "VYTAFLEX 40, CAST ON 8, SEE SHEET 19", "4.8"),
          ("10", "2", "BEARING", "MR128, 8 \u00d7 12 \u00d7 3.5", "1.3"), ("11", "1", "CARRIER BOARD ASSEMBLY", "REV 2, 40 \u00d7 76 \u00d7 1.6, WITH XIAO RP2350", "12"), ("12", "1", "ESC, DUAL BRUSHLESS", "REPEAT ROBOTICS AM32", "6"),
          ("13", "1", "BATTERY", "GNB 3S 380 mAh LiHV, 55 \u00d7 16 \u00d7 18, XT30-F", "32"), ("14", "1", "POWER SWITCH", "FINGERTECH MINI, 3/32 IN HEX", "2.2"), ("15", "1", "RECEIVER", "BETAFPV ELRS LITE 2.4 GHz, FLAT ANTENNA", "0.5"),
          ("16", "2", "HEADING LED", "TINYSLED, ORANGE", "0.4"), ("17", "1", "USB-C EXTENSION", "FLAT RIBBON, SLIM MALE END, PANEL SOCKET", "1.5"),
          ("18", "6", "SCREW, BUTTON HEAD", "M3 \u00d7 20, TITANIUM", ""), ("19", "6", "WASHER", "M3, \u00d87 \u00d7 0.5, DIN 125", ""), ("20", "6", "INSERT, HEAT-SET", "M3 \u00d7 5.7, BRASS", ""),
          ("21", "8", "SCREW, BUTTON HEAD", "M2.5 \u00d7 6", ""), ("22", "8", "INSERT, HEAT-SET", "M2.5 \u00d7 5, BRASS", ""), ("23", "4", "SCREW, WAFER HEAD", "M2 \u00d7 4", ""), ("24", "4", "INSERT, HEAT-SET", "M2 \u00d7 3, BRASS", ""),
-         ("25", "8", "SCREW, SOCKET HEAD CAP", "M3 \u00d7 6", ""), ("26", "6", "SCREW, BUTTON HEAD", "M2 \u00d7 5", ""), ("27", "1", "PLUG, SWITCH LOOP", "XT30 MALE, CABLE", ""), ("28", "2", "PLUG AND LEADS", "JST-GH, 4 PIN", ""),
+         ("25", "8", "SCREW, SOCKET HEAD CAP", "M3 \u00d7 6", ""), ("26", "6", "SCREW, BUTTON HEAD", "M2 \u00d7 8", ""), ("27", "1", "PLUG, SWITCH LOOP", "XT30 MALE, CABLE", ""), ("28", "2", "PLUG AND LEADS", "JST-GH, 4 PIN", ""),
          ("29", "1", "PLUG AND LEADS", "JST-GH, 2 PIN", ""), ("30", "6", "BULLET CONNECTOR, PAIR", "2 mm", ""), ("31", "1", "PAD, BATTERY TOP", "FOAM, 3.2 \u00d7 16 \u00d7 42", ""), ("32", "1", "PAD, ESC TOP EDGE", "FOAM, 1.1", ""),
          ("33", "2", "PAD, HEADING LED", "FOAM, 0.3", ""), ("34", "1", "PAD, RECEIVER", "VHB TAPE, 0.4", ""), ("35", "\u2013", "BALANCE WEIGHT", "ABOUT 3.2 g AT R 44", ""), ("36", "2", "PAD, BATTERY SIDE", "FOAM, 0.9 \u00d7 18 \u00d7 55", "")]
     return r

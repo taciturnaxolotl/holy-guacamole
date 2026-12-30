@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from common import P, names, parts
+from geom import tube
 from hlr import FRONT, TOP, Scene, crop, iso
 from sheet import HAIR
 from steps import spread
@@ -64,15 +65,15 @@ def details(st):
     # ---- wheel ----
     k = 2
     cut = names("hubR", "wheelR", "brgR")
-    sc = crop(Scene(parts(cut), FRONT, k, dmax=.013, cut=cut, clip=(50 * k, -7 * k, 68 * k, 36 * k), jump=1.5))
+    sc = crop(Scene(parts(cut), FRONT, k, dmax=.013, cut=cut, clip=(46 * k, -7 * k, 68 * k, 36 * k), jump=1.5))
     ox, oy = 372 - 59 * k, 176
     s.scene(sc, ox, oy, heavy=.32, thin=.14, hatches={"hubR": (1.4, 135), "wheelR": RUB, "brgR": (.8, 45)}, thick_cap=.4)
     J = lambda x, z: (ox + x * k, oy + z * k)
-    s.centre(*J(48, 14.5), *J(70, 14.5))
-    s.dim(J(51.45, 35.5), J(51.45, -6.5), J(46.5, 0)[0], "\u00d842", "v")
+    s.centre(*J(44.5, 14.5), *J(70, 14.5))
+    s.dim(J(51.45, 35.5), J(51.45, -6.5), J(42.5, 0)[0], "\u00d842", "v")
     s.dim(J(67.1, 20.5), J(67.1, 8.5), J(72, 0)[0], "\u00d812", "v", h=2.3)
     s.dim(J(51.45, 35.5), J(63.45, 33.5), J(0, 39.3)[1], "12", h=2.3)
-    s.dim(J(51.45, -6.5), J(67.3, 10), J(0, -10.5)[1], "15.9", h=2.3)
+    s.dim(J(47.45, 6.5), J(67.3, 10), J(0, -10.5)[1], "19.9", h=2.3)
     for (x, z), y, n in (((58, 34.3), 254, 9), ((55, 27), 236, 8), ((65.4, 19.6), 222, 10)):
         s.balloon(J(x, z), (410, y), n, r=3.2, h=2.3, dot=n != 10)
     s.view_label(372, 145, "WHEEL, 2:1", "MOTOR SIDE ON THE LEFT", 2.8)
@@ -80,12 +81,12 @@ def details(st):
     s.shift(210)
     x = 12
     rows = [["18", "M3 \u00d7 20 BUTTON, Ti, + WASHER", "6", "INSERT 20", "2", "0.3 N\u00b7m", "RING, FROM BELOW"], ["21", "M2.5 \u00d7 6 BUTTON", "8", "INSERT 22", "1.5", "SNUG", "TOP AND BOTTOM PLATES"],
-            ["23", "M2 \u00d7 4 WAFER", "4", "INSERT 24", "1.5", "SNUG", "BOARD, FROM BELOW"], ["25", "M3 \u00d7 6 SOCKET", "8", "MOTOR", "2.5", "SNUG", "MOTORS, FROM THE BATTERY BAY"], ["26", "M2 \u00d7 5 BUTTON", "6", "MOTOR CAN", "\u2013", "SNUG", "WHEEL HUBS, FROM OUTSIDE"]]
+            ["23", "M2 \u00d7 4 WAFER", "4", "INSERT 24", "1.5", "SNUG", "BOARD, FROM BELOW"], ["25", "M3 \u00d7 6 SOCKET", "8", "MOTOR", "2.5", "SNUG", "MOTORS, FROM THE BATTERY BAY"], ["26", "M2 \u00d7 8 BUTTON", "6", "MOTOR BELL", "\u2013", "SNUG", "WHEEL HUBS. THREAD LOCK"]]
     s.text(x, 134.5, "SCREWS", 2.6)
     y = s.table(x, 132, [("NO.", 10, "c"), ("SCREW", 55, "l"), ("QTY", 11, "c"), ("INTO", 26, "l"), ("KEY, mm", 16, "c"), ("TORQUE", 18, "c"), ("WHERE", 56, "l")], rows, h=2.1, rh=5.2)
     s.text(x, y - 8, "RING LINERS (6), TPU", 2.6)
     s.table(x, y - 10.5, [("FILE", 46, "l"), ("WALL", 14, "c"), ("GAP", 14, "c")], [["ear_liner_t0.75_gap0.30", "0.75", "0.30"], ["ear_liner_t0.90_gap0.15", "0.90", "0.15"], ["ear_liner_t1.00_gap0.05", "1.00", "0.05"]], h=2.1, rh=5.2)
-    s.notes(x + 84, y - 8, 106, ["PRINT ALL THREE LINERS AND KEEP THE TIGHTEST ONE THAT SLIDES ON.", "MEASURE THE RING PLATE BEFORE PRINTING THE FRAME. SLOT = PLATE + 0.3."], h=2.1)
+    s.notes(x + 84, y - 8, 106, ["PRINT ALL THREE LINERS AND KEEP THE TIGHTEST ONE THAT SLIDES ON.", "MEASURE THE RING PLATE BEFORE PRINTING THE FRAME. SLOT = PLATE + 0.3.", "THE HUB GOES OVER THE MOTOR BOSS AND SITS ON THE BELL. DO NOT USE HUB SCREWS LONGER THAN 8."], h=2.1)
     y -= 38
     s.text(x, y, "TOOLS", 2.6)
     s.lines(x, y - 5, ["HEX KEYS 1.5, 2, 2.5 (L-KEY FOR THE MOTORS) AND 3/32 IN. SOLDERING IRON WITH INSERT TIPS. 12.0 REAMER.", "TORQUE DRIVER. SCALE. MULTIMETER. EPOXY, CONFORMAL COAT, VHB, FOAM TAPE, HEAT SHRINK."], 2.1)
@@ -132,12 +133,16 @@ def mould_parts():
     for i, x in enumerate((-X, X)):
         for n, g in (("hub", loc("hubR")), ("tread", loc("wheelR")), ("cap", P["mould_cap"]), ("wash", P["mould_washer"])):
             G[f"{n}{i}"] = xf(g, FLIP, (x, 0, 0))
-        G[f"long{i}"] = screw(25, (x, 0, -20.3), (0, 0, 1))
-        G[f"cnut{i}"] = nut((x, 0, 2.0), (0, 0, 1))
+        G[f"long{i}"] = screw(30, (x, 0, -20.3), (0, 0, 1))
+        G[f"cnut{i}"] = nut((x, 0, 6.4), (0, 0, 1))
     # clamp screws: each half holds a nut in the ear on its right, and in the middle head and nut fit either pocket
-    G["clA"], G["clB"], G["clC"] = screw(20, (65.5, 8, -3), (0, -1, 0)), screw(20, (-65.5, -8, -3), (0, 1, 0)), screw(20, (0, -5, -17.5), (0, 1, 0))
-    G["nA"], G["nB"], G["nC"] = nut((65.5, -5, -3), (0, -1, 0)), nut((-65.5, 5, -3), (0, 1, 0)), nut((0, 5, -17.5), (0, 1, 0))
-    G["jA"], G["jB"] = nut((65.5, -.4, -12), (0, -1, 0)), nut((-65.5, .4, -12), (0, 1, 0))
+    for i, z in enumerate((15, -13)):
+        G[f"clA{i}"], G[f"clB{i}"] = screw(20, (66, 10, z), (0, -1, 0)), screw(20, (-66, -10, z), (0, 1, 0))
+        G[f"nA{i}"], G[f"nB{i}"] = nut((66, -7, z), (0, -1, 0)), nut((-66, 7, z), (0, 1, 0))
+    G["clC"], G["nC"] = screw(20, (0, -7, -18), (0, 1, 0)), nut((0, 7, -18), (0, 1, 0))
+    G["jA"], G["jB"] = nut((66, -.4, 1), (0, -1, 0)), nut((-66, .4, 1), (0, 1, 0))
+    for n, x in (("pinA", 66), ("pinB", -66)):
+        G[n] = tube([(x, -4.5, -6), (x, 0, -6), (x, 4.5, -6)], .875)
     return G, X
 
 
@@ -145,20 +150,20 @@ def mould(st):
     s = st.sheet("WHEEL MOULD", "NTS")
     G, X = mould_parts()
     D = 46
-    off = {"halfA": (0, -D, 0), "halfB": (0, D, 0), "clA": (0, D + 22, 0), "clB": (0, -D - 22, 0), "clC": (0, -D - 40, 0), "nA": (0, -D - 16, 0), "nB": (0, D + 16, 0), "nC": (0, D + 30, 0), "jA": (0, -D + 18, 0), "jB": (0, D - 18, 0)}
+    off = {"halfA": (0, -D, 0), "halfB": (0, D, 0), **{f"clA{i}": (0, D + 22, 0) for i in "01"}, **{f"clB{i}": (0, -D - 22, 0) for i in "01"}, "clC": (0, -D - 40, 0), **{f"nA{i}": (0, -D - 16, 0) for i in "01"}, **{f"nB{i}": (0, D + 16, 0) for i in "01"}, "pinA": (0, -D + 26, 0), "pinB": (0, -D + 26, 0), "nC": (0, D + 30, 0), "jA": (0, -D + 18, 0), "jB": (0, D - 18, 0)}
     for i in "01":
-        off.update({f"hub{i}": (0, 0, 52), f"cap{i}": (0, 0, 78), f"cnut{i}": (0, 0, 100), f"wash{i}": (0, 0, -64), f"long{i}": (0, 0, -84)})
-    f = s.scene(Scene([(n, G[n], off[n]) for n in off], iso(-62, 30), .86, jump=1.5), 108, 136, heavy=.36, thin=.13)
+        off.update({f"hub{i}": (0, 0, 66), f"cap{i}": (0, 0, 90), f"cnut{i}": (0, 0, 108), f"wash{i}": (0, 0, -64), f"long{i}": (0, 0, -84)})
+    f = s.scene(Scene([(n, G[n], off[n]) for n in off], iso(-62, 30), .84, jump=1.5), 108, 134, heavy=.36, thin=.13)
     q = lambda n, p: f(np.asarray(p, float) + off[n])
     for x in (-X, X):
-        s.line(*f((x, 0, 112)), *f((x, 0, 104)), w=HAIR, dash=(3, .9, .9, .9))
-    M_ = [("cnut1", (X + 2.7, 0, 3), "E"), ("cap1", (X + 15, 0, 5), "B"), ("hub1", (X + 17, -8, -4), "D"), ("halfB", (60, 10, -8), "A"), ("clA", (65.5, 11, -3), "G"), ("halfA", (50, -20, -14), "A"), ("nA", (65.5, -8, -3), "E"), ("jA", (65.5, -3, -12), "E")]
-    L_ = [("cap0", (-X - 15, 0, 5), "B"), ("hub0", (-X - 17, -8, -4), "D"), ("jB", (-65.5, 2, -12), "E"), ("wash0", (-X - 6, 0, -18), "C"), ("long0", (-X, 0, -10), "F"), ("clB", (-65.5, -9, -3), "G"), ("clC", (0, -6, -17.5), "G")]
+        s.line(*f((x, 0, 124)), *f((x, 0, 118)), w=HAIR, dash=(3, .9, .9, .9))
+    M_ = [("cnut1", (X + 2.7, 0, 7.5), "E"), ("cap1", (X + 14, 0, 9), "B"), ("hub1", (X + 17, -8, -4), "D"), ("halfB", (60, 10, -8), "A"), ("clA0", (66, 13, 15), "G"), ("pinA", (66, 2, -6), "H"), ("halfA", (50, -20, -14), "A"), ("nA0", (66, -9.4, 15), "E"), ("jA", (66, -2.8, 1), "E")]
+    L_ = [("cap0", (-X - 14, 0, 9), "B"), ("hub0", (-X - 17, -8, -4), "D"), ("jB", (-66, .4, 1), "E"), ("pinB", (-66, 4.2, -6), "H"), ("wash0", (-X - 6, 0, -18), "C"), ("long0", (-X, 0, -10), "F"), ("clB0", (-66, -12, 15), "G"), ("clB1", (-66, -12, -13), "G"), ("clC", (0, -9, -18), "G")]
     for lst, bx in ((L_, 17), (M_, 199)):
         g = sorted(((q(n, p), c) for n, p, c in lst), key=lambda t: -t[0][1])
         for (t, c), y in zip(g, spread([a[0][1] for a in g], 8.5, 38, 262)):
             s.balloon(t, (bx, y), c, r=3.3, h=2.4)
-    s.text(16, 259, "PARTS A TO G ARE LISTED ON SHEET 19", 2.2)
+    s.text(16, 259, "PARTS A TO H ARE LISTED ON SHEET 19", 2.2)
 
 
 def casting(st):
@@ -172,27 +177,28 @@ def casting(st):
         ht.update({f"hub{i}": (1.1, 135), f"tread{i}": (1.1, 30, 1), f"cap{i}": (1.8, 135), f"wash{i}": (.8, 135), f"cnut{i}": (.6, 60)})
     e = s.scene(Scene([(n, G[n], None) for n in cut + ["long0", "long1"]], FRONT, k, dmax=.3, cut=cut, whole=("long0", "long1"), jump=1.5), ox, oy, heavy=.3, thin=.13, hatches=ht, thick_cap=.38)
     for x in (-X, X):
-        s.centre(*e((x, 0, 13)), *e((x, 0, -30)))
-    s.dim(e((-X, 0, 11)), e((X, 0, 11)), 265, "68", h=2.3)
-    s.dim(e((-71, 0, -23.5)), e((71, 0, -23.5)), 185, "142", h=2.3)
-    s.leader(e((3, 0, 10)), (ox + 50, 254), "BASIN", h=2.0, land=2)
+        s.centre(*e((x, 0, 14)), *e((x, 0, -30)))
+    s.dim(e((-X, 0, 25)), e((X, 0, 25)), 266, "68", h=2.3)
+    s.dim(e((-71.5, 0, -23.5)), e((71.5, 0, -23.5)), 185, "143", h=2.3)
+    s.leader(e((8.9, 0, 21.9)), (ox + 13, 260.5), "FILL MARK, 14 mL", h=2.0, land=2)
+    s.leader(e((X + 21.6, 0, .9)), (ox + 68, 191), "AIR GAP 0.25", h=2.0, land=2)
     s.leader(e((10.5, 0, -9)), (ox + 4, 191), "GATE", h=2.0, land=2)
     s.leader(e((-X + 19.8, 0, -4)), (ox - 24, 191), "TREAD", h=2.0, land=2, side=-1)
     s.view_label(ox, 178, "SECTION ON THE SPLIT, 1.3:1", None, 2.6)
     # ---- parts ----
     x = 13
-    rows = [["A", "2", "MOULD HALF", "mould_half.step, PETG OR PLA"], ["B", "2", "CAP", "mould_cap.step"], ["C", "2", "PRINTED WASHER", "mould_washer.step"], ["D", "2", "WHEEL HUB", "PART 8. THE TREAD STAYS ON IT"],
-            ["E", "7", "M3 NUT", "2 IN THE CAPS, 3 ON THE CLAMP SCREWS, 2 IN THE SPLIT FOR JACKING"], ["F", "2", "M3 \u00d7 25 OR 30 SOCKET", "ONE THROUGH EACH WHEEL"], ["G", "3", "M3 \u00d7 20 SOCKET", "CLAMP SCREWS. TWO ALSO JACK IT OPEN"]]
+    rows = [["A", "2", "MOULD HALF", "mould_half.step, PETG OR PLA"], ["B", "2", "CAP", "mould_cap.step. A LID OVER THE TREAD"], ["C", "2", "PRINTED WASHER", "mould_washer.step"], ["D", "2", "WHEEL HUB", "PART 8. THE TREAD STAYS ON IT"],
+            ["E", "9", "M3 NUT", "2 IN THE CAPS, 5 ON THE G SCREWS, 2 IN THE SPLIT FOR JACKING"], ["F", "2", "M3 \u00d7 30 SOCKET", "ONE THROUGH EACH WHEEL"], ["G", "5", "M3 \u00d7 20 SOCKET", "HOLD THE HALVES. TWO ALSO JACK IT OPEN"], ["H", "2", "PIN", "1.75 FILAMENT, 9 LONG. LINES UP THE HALVES"]]
     y = s.table(x, 170, [("", 10, "c"), ("QTY", 11, "c"), ("PART", 47, "l"), ("", 122, "l")], rows, h=2.2, rh=5.4)
     y = s.notes(x, y - 8, 190, [
-        "SCUFF THE HUBS AND WIPE WITH ALCOHOL. NO RELEASE ON THEM.",
-        "URETHANE RELEASE ON EVERY MOULD FACE THE RUBBER TOUCHES, 30 MIN TO DRY. NOT PETROLEUM JELLY.",
-        "TWO NUTS IN THE SPLIT, CLOSE THE HALVES, FIT THE G SCREWS, TAPE THE SEAM.",
-        "HUBS IN, MOTOR SIDE UP. CAPS ON. WASHERS AND F SCREWS FROM BELOW UNTIL THE CAPS SEAT.",
+        "SAND THE SPLIT FACES FLAT AND THE ROUND WALLS SMOOTH. SCUFF THE HUBS AND WIPE WITH ALCOHOL.",
+        "URETHANE RELEASE ON EVERY MOULD FACE THE RUBBER TOUCHES, NOT ON THE HUBS. 30 MIN TO DRY. NO PETROLEUM JELLY.",
+        "NUTS IN THE SPLIT, PINS (H) IN, CLOSE THE HALVES. TIGHTEN THE G SCREWS EVENLY UNTIL NO LIGHT SHOWS. TAPE THE SEAM.",
+        "HUBS IN, MOTOR SIDE UP. CAPS ON. WASHERS AND F SCREWS FROM BELOW. PAPER SHOULD SLIDE INTO THE AIR GAP ALL ROUND.",
         "MIX 20 mL OF VYTAFLEX 40 FOR 3 MIN, POUR INTO A CLEAN CUP, MIX AGAIN.",
-        "FILL THE BASIN TO THE BRIM ON A LEVEL BENCH. TOP UP UNTIL THE RUBBER REACHES THE FLARE ALL ROUND.",
+        "ON A LEVEL BENCH, POUR INTO THE BASIN ONCE, UP TO THE GROOVE (14 mL). ADD A LITTLE IF NO RUBBER SHOWS ROUND A CAP.",
         "LEAVE IT 16 HOURS.",
-        "TAKE OFF F, B, C AND G. PUT TWO G SCREWS IN THE JACKING HOLES AND TURN THEM HALF A TURN AT A TIME.",
-        "TRIM FLUSH WITH THE MOTOR SIDE. THE PAIR SHOULD WEIGH WITHIN 0.2 g OF EACH OTHER.",
+        "TAKE OUT F, C AND G. PUT A G SCREW IN THE MIDDLE HOLE AT EACH END AND TURN THEM HALF A TURN AT A TIME.",
+        "PULL THE CAPS OFF. TRIM THE FIN, THE PLUG AT THE GATE AND THE SEAM. THE PAIR SHOULD WEIGH WITHIN 0.2 g OF EACH OTHER.",
     ], head="CASTING", h=2.2)
-    s.text(x, y - 4, "NOT CAST YET AS OF 2026-12-27.", 2.2)
+    s.text(x, y - 4, "NOTHING CAST IN THIS BLOCK YET, 2026-12-30.", 2.2)
