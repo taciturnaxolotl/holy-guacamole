@@ -170,7 +170,7 @@ class Sheet:
         self.line(x, y - 2.9 * s, x, y + 2.9 * s, w=0.1, dash=(1.6, .5, .4, .5))
 
     # ---- views ----
-    def scene(self, sc, ox, oy, heavy=0.42, thin=0.16, solid=(), hatches=None, thick_cap=0.45, weights=None):
+    def scene(self, sc, ox, oy, heavy=0.42, thin=0.16, solid=(), hatches=None, thick_cap=0.45, weights=None, back=()):
         """draw a hidden-line result with its origin at (ox, oy)"""
         from hlr import hatch
         for n, polys in sc.caps.items():
@@ -190,7 +190,20 @@ class Sheet:
                             self.poly(l + (ox, oy), 0.12)
                 for r in [p.exterior, *p.interiors]:
                     self.poly(np.array(r.coords) + (ox, oy), thick_cap, close=True)
-        for kind, n, p in sorted(sc.lines, key=lambda l: l[0] == "outline"):
+        L = sorted(sc.lines, key=lambda l: l[0] == "outline")
+        if back:                                          # what is already there: light and gray, with a white gap around the new parts
+            self.c.setStrokeGray(.38)
+            for kind, n, p in L:
+                if n in back:
+                    self.poly(p + (ox, oy), .2 if kind == "outline" else .11)
+            self.c.setStrokeGray(1)
+            for kind, n, p in L:
+                if n not in back and kind == "outline":
+                    self.poly(p + (ox, oy), 1.5)
+            self.c.setStrokeGray(0)
+        for kind, n, p in L:
+            if n in back:
+                continue
             a, b = (weights or {}).get(n, (heavy, thin))
             self.poly(p + (ox, oy), a if kind == "outline" else b)
         self.last = (sc, ox, oy)
