@@ -10,7 +10,7 @@ The motor's bell has a raised boss round the shaft, Ø8.9 and 4 mm tall. The CAD
 - **Same place:** the tread, bearing and frame don't move. The new boss sits inside the frame's bore for the motor.
 - **Mould:** new caps, and M3 × 30 bolts for the wheels. The block and washers are unchanged.
 - **No more overflow:** the first casts in the split mould spilled over the wheels and had to be cut back. The caps are now lids over the treads, so extra rubber stays in the basin or on top of the lid, joined to the wheel only by a 0.25 mm fin.
-- **Room for a wider wheel:** the 4 mm between the bell and the tread could be tread, 16 mm instead of 12, if the wheel wells start 4 mm further in. That needs new frame halves and mould halves. Not drawn.
+- **Room for a wider wheel:** the 4 mm between the bell and the tread could be tread, 16 mm instead of 12, if the wheel wells start 4 mm further in. That needs new frame halves and mould halves, and [the sim says](../docs/driving.md) it is not worth it for driving or wins, only for wear. Not drawn.
 
 ## Mould that breaks in half (2026-12-26)
 
