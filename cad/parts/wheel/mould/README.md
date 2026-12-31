@@ -56,7 +56,7 @@ At 4000 rpm the bot's spin pushes the tread outboard at about 1000 g, the wheel'
 - **Squeeze:** pinch round the tread. Hard and soft spots mean voids.
 - **Frame lip:** each half has a 1 mm lip at the face of the wheel well. With the wheel fitted, check there is at least 0.6 mm between it and the tread's sloped outer corner (0.8 in CAD; the tread leans about 0.4 mm at 4000 rpm).
 - **Bearing seat:** no urethane on the stub.
-- **Weigh:** the pair within about 0.2 g of each other (about 10.1 g each with the hub).
+- **Weigh:** the pair within about 0.2 g of each other (about 10.5 g each with the hub).
 
 There is 2 mm of rubber over the hoops. If a hoop shows, retire the tread.
 
