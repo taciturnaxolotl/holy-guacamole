@@ -171,7 +171,7 @@ const PARTS = {
   rxtape:{label:'Receiver VHB pad (0.4 mm)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:88,js:1},
   liner:{label:'TPU ear liners (0.8 mm, around each steel ear)',c:0x9be36a,real:0x6f9a4a,metal:0,rough:.7,ex:30,split:6,rad:-11},
   ledB:{label:'Heading LED, bottom (TinySLED)',c:0xff8c00,real:0xff8c00,metal:0,rough:.4,ex:-25},
-  batfoam:{label:'Battery foam pad (1.2 mm, fills pack top 27.2 → plate 28.4)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:52,js:1},
+  batfoam:{label:'Battery foam pad (3.2 mm, fills pack top 25.2 → plate 28.4)',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:52,js:1},
   ledfoam:{label:'LED foam pads (0.3 mm): each TinySLED is clamped between its pad and a plate',c:0x30343a,real:0x30343a,metal:0,rough:.95,ex:0,js:1,halves:{v:[[0,0,92],[0,0,-25]]}},
   ledT:{label:'Heading LED, top (TinySLED)',c:0xff8c00,real:0xff8c00,metal:0,rough:.4,ex:92},
 };
@@ -188,7 +188,7 @@ const STEPS = [
   {t:'Bottom plate on, 4× M2.5', p:['bot']},
   {t:'Plug in from above: receiver → J5, LED Y-splice → J2, USB ribbon → XIAO; motor leads into the 2 mm bullets', w:['rx','ledT','ledB','usb','phE','phW'], p:[]},
   {t:'Switch pigtail through the N-stop notch, down the W corridor, plug into J7', p:['xt30j7'], w:['sw']},
-  {t:'Battery down between the ribs, XT30 into J6, balance lead tucked in the S gap, foam pad on top', p:['battery','batfoam','xt30j6'], w:['bat','bal']},
+  {t:'Battery down between the ribs, XT30 into J6, balance lead over the pack corner and its plug beside the pack N of J6, foam pad on top (stop it 13 mm short of the S end, clear of the balance lead)', p:['battery','batfoam','xt30j6'], w:['bat','bal']},
   {t:'ESC top foam, top plate on, 4× M2.5', p:['escfoam','top']},
   {t:'Switch on: 3/32″ key through the plate, half a turn', p:['hexkey'], key:1},
   {t:'Spin up', p:[]},
@@ -221,7 +221,7 @@ const TAGS = [
   {k:'W',t:'J4 signal · J5 rx',p:[5,-30,6.5],need:'pcb',vw:1,dy:30},
   {k:'W',t:'J2 LEDs',p:[-14,20.7,7],need:'pcb',vw:1},
   {k:'W',t:'USB ribbon',p:[6.7,52.8,22],need:'usbf',vw:1},
-  {k:'W',t:'balance lead',p:[-1.5,-27.3,18.5],need:'battery',vw:1},
+  {k:'W',t:'balance plug',p:[15.4,-1.2,28.2],need:'battery',vw:1},
   {k:'W',t:'motor leads + bullets',p:[15.6,-24,22],need:'motorR',vw:1},
 ];
 
@@ -354,7 +354,7 @@ function buildJsPart(k, p, real){
   }
   if (k==='escfoam'){ for (const s of [1,-1]){ const c=addMesh(grp,new THREE.BoxGeometry(8.5,2.0,1.1),mat,lmat); c.position.set(s*8.75,-37.7,27.8); kids.push({c}); } }
   if (k==='rxtape'){ const c=addMesh(grp,new THREE.BoxGeometry(11,10,0.4),mat,lmat); c.position.set(0,-50,24.8); kids.push({c}); }
-  if (k==='batfoam'){ const g=new THREE.BoxGeometry(17,54.8,1.2); const c=addMesh(grp,g,mat,lmat); c.position.set(0,4.2,27.8); kids.push({c}); }
+  if (k==='batfoam'){ const g=new THREE.BoxGeometry(16,41.6,3.2); const c=addMesh(grp,g,mat,lmat); c.position.set(0,10.8,26.8); kids.push({c}); }
   if (k==='ledfoam'){                          // top: pocket floor z 26.5 | foam 26.5-26.8 | LED 26.8-28.38 | top plate 28.4.  bottom: plate 0.58 | LED 0.62-2.2 | foam 2.2-2.5 | pocket ceiling 2.5
     for (const [z0,z1] of [[26.5,26.8],[2.2,2.5]]){ const c=new THREE.Group(); grp.add(c);
       const g=new THREE.BoxGeometry(21.75,6.3,z1-z0); const me=new THREE.Group(); me.position.set(48.875*Math.cos(5*Math.PI/4),48.875*Math.sin(5*Math.PI/4),(z0+z1)/2); me.rotation.z=5*Math.PI/4;

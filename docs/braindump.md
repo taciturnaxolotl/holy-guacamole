@@ -114,7 +114,7 @@ AR550 3/16" (4.76 mm), Ri 73 / Ro 78, two teeth, 126 g. Six inward ears at 60° 
 
 ### Battery
 
-Single GNB 3S 380 HV pack (55 × 17 × 20, 32 g) on the spin axis at x ±8.5, y −23.2…+31.6, z 7.2–27.2, leads and balance plug out of the S end, on ribs over the carrier board. On-axis, so it sees almost no centrifugal load (unlike v1's 55 mm-radius pockets).
+Single GNB 3S 380 HV pack (55 × 16 × 18 measured, 32 g) on the spin axis at x ±8, y −23.2…+31.6, z 7.2–25.2, leads and balance plug out of the S end, on ribs over the carrier board. On-axis, so it sees almost no centrifugal load (unlike v1's 55 mm-radius pockets).
 
 ### Motor mounting and wheels
 
@@ -441,7 +441,7 @@ Telemetry back channel: RPM, heading error, battery voltage, current draw — lo
  
 ### 9.6 Battery: GNB 3S 380 mAh HV
  
-55 × 17 × 20 mm, 32 g, 13.05 V full / 11.4 V nominal, XT30 (female on the pack, `J6` male on the board). Mounted on the spin axis over the carrier.
+55 × 16 × 18 mm measured (55 × 17 × 20 listed), 32 g, 13.05 V full / 11.4 V nominal, XT30 (female on the pack, `J6` male on the board). Mounted on the spin axis over the carrier.
  
 **Capacity check (open):** a 2-minute match was budgeted at ~420 mAh on 2S (spin-up ~15 A for 10 s, ~7 A steady, ~12 A impact recovery, +20% margin, +20% sag). A rough 3S estimate at ~10 A average over 3 minutes is ~500 mAh, against 380. Measure real average current on the bench soak; lower the ESC current limit or move to a larger pack if it's short.
  

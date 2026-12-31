@@ -31,7 +31,7 @@ The full-assembly STEP is not kept: it is the `parts/frame`, `parts/ring` and `r
 | −0.33…0.58 | bottom plate (0.91) in a 0.6 pocket (R63.5) |
 | 0.9…2.5 | rev-2 carrier 40×76×1.6, up from below into the ledge recesses; 4× M2 into M2×3 heat-sets at (±16.6, +34.5), (±17.0, −34.5) |
 | 0…7.2 | N and S end ledges (abs y ≥ 29.9); S-ledge wire groove x −4.5…13.5, z 2.7…7.3 |
-| 7.2…27.2 | GNB 3S 380 HV pack 55×17×20 at x ±8.5, y −23.2…+31.6; 1.2 foam pad on top to the plate |
+| 7.2…25.2 | GNB 3S 380 HV pack, 55×16×18 as measured (sold as 55×17×20), 18 side upright, at x ±8, y −23.2…+31.6; 0.9 foam each side, 3.2 foam on top to the plate |
 | 7.25…27.25 | Repeat AM32 dual ESC 28×20 on edge on the S ledge, FET side 0.8 off the S wall (y −38.7…−36.7) |
 | 12.1…16.9 | AR550 ring; split plane = 16.9 |
 | 16.9…29.0 | upper half. Battery ribs x ±8.75…10.75 (SE rib stops at y −19.2); L-shelves at z 25.5 with windows over J6 / J7 |
@@ -39,14 +39,14 @@ The full-assembly STEP is not kept: it is the `parts/frame`, `parts/ring` and `r
 | 28.4…29.33 | top plate |
 
 ## Harness (see `harness/harness.js`)
-- **Battery → J6:** XT30, 20 AWG, into the solder cups from above.
+- **Battery → J6:** XT30, 45 mm leads, into the solder cups from above. They leave the pack near the bottom and climb the S gap, which takes up the slack.
 - **J7 ↔ switch:** through the N-stop notch to the switch tabs.
 - **J1 → ESC power:** 20 AWG through the ledge snap channels.
 - **Motors → ESC:** the motor's own ~70 mm silicone leads, twisted, fold in the side corridors and go into 2 mm bullets. The bullets lie between the ESC and the S-ledge face (y −32.1), then short ESC pigtails take over.
 - **J4 → ESC signal and J5 → receiver:** GH-4 cables, both in the S groove.
 - **LEDs → J2:** both TinySLEDs through a Y-splice. The bottom lead runs under the S beam in the 1.5 mm gap.
 - **XIAO USB-C → port:** FPC under the N ledge.
-- **Balance lead:** the XH-4P plug sits high in the S gap.
+- **Balance lead:** 28 mm, just long enough. It goes over the pack's SE corner and between the SE rib and J6. The XH-4P plug (12.3 × 5.7 × 9.8) stands on edge beside the pack, N of J6. Stop the top foam 13 mm short of the pack's S end so it doesn't press on the wires.
 
 ## Open
 - **Bring-up:** AM32 current limit 4–5 A/ch to start. Spin-test 3 min with a thermocouple on the FETs.

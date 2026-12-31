@@ -418,7 +418,7 @@ def wheel(s): return _place(_WH['tread'], s)
 def hub(s): return _place(_WH['hub'], s)
 def brg(s): return _place(_WH['bearing'], s)
 usbf = boxr(1.5, 11.9, 49.6, 56.4, 21.4, 28.0)                                       # USB-C female breakout on the shelves
-battery = boxr(-BAT_W/2, BAT_W/2, BAT_YC-BAT_L/2+0.05, BAT_YC+BAT_L/2-0.05, BAT_Z0+0.05, BAT_Z0+0.05+BAT_H)
+battery = boxr(-8.0, 8.0, BAT_YC-BAT_L/2+0.05, BAT_YC+BAT_L/2-0.05, BAT_Z0+0.05, BAT_Z0+18.05)   # pack as measured (16 x 55 x 18, 2026-12-30); BAT_W / BAT_H above are the listed size and still set the pocket
 # switch: body + 2 terminal tabs (from the IGES), rotated so terminals point -y into the bay
 sw_body = boxr(SW[0]-3.175, SW[0]+3.175, SW[1]-6.35, SW[1]+6.35, SW_TOP-12.7, SW_TOP)
 sw_terms = U(*[boxr(SW[0]-1.675, SW[0]+1.675, SW[1]-12.7, SW[1]-6.35, SW_DZ+z0, SW_DZ+z1) for z0, z1 in ((-1.6, -0.6), (4.39, 5.39))])

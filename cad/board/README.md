@@ -51,7 +51,7 @@ From the `K` dictionary in `scripts/build_rev2.py`, clipped to the board outline
 |---|---|---|
 | BATTERY_4P7 | −9.0…9.0; −19.8…29.9 | battery footprint (x ±8.5) + 0.5, from the S beam to the N ledge; parts ≤ 4.7 |
 | S_BEAM_1P2 | −20…20; −24.8…−19.8 | S cross-beam, z 4.0…7.2; parts ≤ 1.2 under it |
-| S_GAP_XH_PLUG_LOW_PARTS | −20…20; −29.9…−24.8 | the XH plug and motor leads pass above; low parts only |
+| S_GAP_XH_PLUG_LOW_PARTS | −20…20; −29.9…−24.8 | the battery and motor leads pass above; low parts only |
 | MOTOR_SVC_LOOP_7P5 | 14.0 ≤ \|x\| ≤ 17.5; −28…−20 | motor-lead service loop (z 10…22), both sides; parts ≤ 7.5 |
 | LED_CHANNEL_MOUTH_CLEAR | −20…−19; −28.5…−25.5 | mouth of the SW LED lead channel; keep clear |
 | KEYBAND_4P0 | 3.75 ≤ \|x\| ≤ 20; \|y\| ≤ 8 | 2.5 mm L-key sweep to the motor screws (lowest z 6.53); parts ≤ 4.0 |
