@@ -1,6 +1,6 @@
 # Parts to make or order
 
-Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (origin on the spin axis, +Y = N, the switch and USB end). The wheel parts are the exception: they are in their own coordinates (axis +z, the rim's inboard face at z 0, the hub's seat on the motor bell at z -4). The STEPs are the source of truth; the DXFs are cut from them with `export_dxf.py` and checked with `check_dxf.py`, both in [`../scripts`](../scripts).
+Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (origin on the spin axis, +Y = N, the switch and USB end). The wheel parts are the exception: they are in their own coordinates (axis +z, the rim's inboard face at z 0, the hub's seat on the motor bell at z -1.75). The STEPs are the source of truth; the DXFs are cut from them with `export_dxf.py` and checked with `check_dxf.py`, both in [`../scripts`](../scripts).
 
 ## What to order
 
@@ -12,7 +12,7 @@ Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (or
 | Bottom plate | 1 | MJF with the halves (default), or laser-cut sheet | PA11 0.8 mm | `frame/bot.step` or `frame/plate_bottom_0.8mm.dxf` |
 | Weapon ring | 1 | laser or waterjet (SendCutSend, OSH Cut and the like) | AR550, 3/16" (4.76 mm) | `ring/ring_AR550_4.76mm.dxf` |
 | Ear liners | one set of the fit you keep | FDM, at home | TPU | `liners/*.step` (three fits; see [`../CHANGELOG.md`](../CHANGELOG.md), v3.4f) |
-| Wheel hubs | 2 (+ spares) | MJF with the halves | PA11 | `wheel/hub.step` |
+| Wheel hubs | 2 (+ spares) | MJF with the halves. [Fit-check](wheel/mould/README.md#fit-it-to-the-motor) a printed one first | PA11 | `wheel/hub.step` |
 | Wheel treads | 2 (+ spares) | cast at home in the printed mould | VytaFlex 40, 4.5 mL each (mix 20 for the pair) | `wheel/mould/` (mould STEPs + casting steps) |
 
 The carrier board is ordered separately, from `hardware/` (see `hardware/scripts/export_pcbway.sh`).

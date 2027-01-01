@@ -45,11 +45,12 @@ for s in (1, -1):                                                       # 4x M3 
         z = 14.5+dz; xs = s*(WALL0+3.0)
         ms = U(ms, cylx(s*WALL0, xs, 2.75, y, z).union(cylx(xs, s*(WALL0+9.0), 1.5, y, z)))
 ws = None
-for s in (1, -1):                                                       # 3x M2 x 8 button heads per wheel, seated in the hub boss c-bores (local z 1.2), 2.8 mm into the bell at local z -4
+for s in (1, -1):                                                       # 3x M2 x 8 button heads per wheel, seated in the hub boss c-bores (wheel_v33.py), 2.8 mm into the bell
+    _seat = 5.2-(51.25-26.0-23.5)                                       # MOTOR_L in wheel_v33.py
     for k in range(3):
         a = math.radians(120*k+90); lx, ly = 6.0*math.cos(a), 6.0*math.sin(a)
         g = lambda lz: (s*lz+s*(W0+0.05), ly, -s*lx+14.5)
-        h0, h1, t = g(1.2), g(2.3), g(-6.8)
+        h0, h1, t = g(_seat), g(_seat+1.1), g(_seat-8)
         ws = U(ws, cylx(h0[0], h1[0], 1.75, ly, h0[2]).union(cylx(t[0], h0[0], 1.0, ly, h0[2])))
 # hex key in the switch: FingerTech mini switch socket measures 2.39 mm AF = 3/32"
 def hexbar(p0, p1, af=2.38):

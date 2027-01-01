@@ -41,9 +41,10 @@ R_SK = RI-CLR_R; R_LIP = RI+2.2
 EAR_R = 68.5; EAR_ANG = [30, 90, 150, 210, 270, 330]; EAR_W = 10.0; EAR_RIN = 64.5   # bolt circle pulled in 2.5 mm so the frame fully wraps the bolt (2.5 mm wall to the OD)
 # motor (vendor STEP, transformed): base 26..31.33 r13.85, can 31.64..51.4 r13.9, shaft back to 24.4
 WALL0, WALL1 = 20.5, 26.0
-CAN_R = 14.0; CAN0 = 26.0; CAN1 = 51.4                             # CAN1 is the tip of the boss round the shaft, not the bell's face: that is 4 mm further in, at 47.4, and the hub reaches in to it
+CAN_R = 14.0; CAN0 = 26.0; CAN1 = 51.4                             # CAN1 is the tip of the boss round the shaft, not the bell's face: that is 4 mm further in, at 47.4 in the vendor's model and about 48.5 to 49 on the real, longer motor. The hub reaches it
 WHEEL_R = 21.0; WHEEL_W = 12.0; HUB_R = 16.2; W0, W1 = CAN1, CAN1+WHEEL_W   # Ø42 x 12 (v3.4h, was 9; wheel_v33.py): MJF PA11 ribbed hub, 3x M2 to the can face, 4.8 mm thick cast VytaFlex 40 tread round three printed hoops
-WELL0, WELL1, WELL_Y = CAN1-1.0, W1+0.6, WHEEL_R+4.0
+WELL0, WELL1, WELL_Y = CAN1-2.0, W1+1.6, WHEEL_R+4.0               # 1 mm more each way than v3.4h (2027-01-01), so a knocked motor or wheel has room
+HOUS0 = W1+0.6                                                      # the bearing housing still starts here, inside the hub's rim
 XB0 = W0+0.05+WHEEL_W+0.15; XB1 = XB0+3.5   # bearing follows the wheel out (end wall 7 -> 4 mm)
 BRG_SEAT_R = 5.9                                                     # v3.4f: Ø11.8 as printed, ream to 12.0 for the MR128 (MJF can't hold the old Ø12.1 slip)                                  # MR128 outboard support bearing (8x12x3.5) on the hub stub
 M_R = cq.Matrix([[0, 1, 0, CAN0], [1, 0, 0, 0], [0, 0, -1, ZC]])     # model y = axis, model -x (leads) -> bot -y
@@ -137,7 +138,7 @@ disk = Point(0, 0).buffer(R_SK, 256); plan = plan.intersection(disk)
 
 # ---------------- passive 2D (same as topopt) ----------------
 pv_void = unary_union([srect(*BAY), srect(*SWCAV), srect(USB_X[0], USB_X[1], *CHIM_Y), srect(*SPK[:4])] +
-                      [srect(s*CAN0, s*50.5, -15.5, 15.5) for s in (1, -1)] + [srect(s*50.4, s*(W1+2.5), -WELL_Y, WELL_Y) for s in (1, -1)])
+                      [srect(s*CAN0, s*50.5, -15.5, 15.5) for s in (1, -1)] + [srect(s*WELL0, s*(W1+2.5), -WELL_Y, WELL_Y) for s in (1, -1)])
 pv = [pv_void.buffer(2.0, join_style=2).difference(pv_void), disk.difference(Point(0, 0).buffer(R_SK-2.0, 256))]
 pv += [srect(s*WALL0, s*WALL1, -18.5, 18.5) for s in (1, -1)]
 pv += [Point(EAR_R*math.cos(math.radians(a)), EAR_R*math.sin(math.radians(a))).buffer(5.6, 64) for a in EAR_ANG]   # ear pads r5.6: 0.5 mm clear of the lined notch flank (6.1) — r7.5 made sliver tets at the flank
@@ -331,6 +332,8 @@ cham = cham.rotate((0, 0, 0), (0, 0, 1), 60); band = band.rotate((0, 0, 0), (0, 
 for top_ in (True, False):
     c_, b_ = (cham, band) if top_ else (cham.mirror('XY', basePointVector=(0, 0, ZC)), band.mirror('XY', basePointVector=(0, 0, ZC)))
     sk = sk.cut(c_).union(b_)
+for s in (1, -1):
+    for z0, z1 in ((-1.0, 1.4), (H-1.4, H+1.0)): sk = sk.cut(boxr(s*(WELL1-3.0), s*(WELL1-0.4), -16.0, 16.0, z0, z1))   # the skin's inner edge cut across each wheel well as a lip, 1 mm closer to the tread than the end wall: take it back to x 64.6
 # skin gussets: the 1.0 mm R8 curl was a free cantilever over the rim pockets (poke FEA: first yield at 50-90 N, 3-6 mm dent at 300 N).
 # radial fins tie it to the solid ring-support band every FIN_P degrees; skipped at the wheel wells, the LED sector and the ear/spot-face zones
 FIN_P = float(os.environ.get('FIN_P', '0')); FIN_T = float(os.environ.get('FIN_T', '1.2'))
@@ -362,7 +365,7 @@ for a, (bx, by) in zip(EAR_ANG, bolt_xy):
     sk = sk.cut(cyl_z(bx, by, 2.0, INS_Z0, H+1), clean=False)       # Ø4.0 insert bore, pressed from the spot face
 # outboard bearing housings in the wheel-well end walls: the frame takes the rotor+wheel axial pull (~250 N at 4000 rpm), not the motor e-clip
 for s in (1, -1):
-    sk = sk.union(boxr(s*WELL1, s*(XB1+2.5), -9.0, 9.0, ZC-8.0, ZC+8.0)).union(boxr(s*(XB1+2.4), s*(R_SK+1), -7.0, 7.0, ZC-7.0, ZC+7.0).intersect(disc(R_SK-0.3, H)))   # strut: bearing pull goes straight into the rim -> steel ring
+    sk = sk.union(boxr(s*HOUS0, s*(XB1+2.5), -9.0, 9.0, ZC-8.0, ZC+8.0)).union(boxr(s*(XB1+2.4), s*(R_SK+1), -7.0, 7.0, ZC-7.0, ZC+7.0).intersect(disc(R_SK-0.3, H)))   # strut: bearing pull goes straight into the rim -> steel ring
     sk = sk.cut(cyl_x(s*(XB0-0.4), s*(XB1+0.02), BRG_SEAT_R)).cut(cyl_x(s*XB1, s*(XB1+1.5), 5.25))          # race seat + lip (lip bears on the outer race only)
     sk = sk.cut(boxr(s*(XB0-0.4), s*(XB1+0.02), -BRG_SEAT_R, BRG_SEAT_R, ZC, Z_SPLIT)).cut(boxr(s*XB1, s*(XB1+1.5), -4.1, 4.1, ZC, Z_SPLIT))   # open to the split in the LOWER half only (the old +0.5 notched the upper-half lip = 51 MPa hot spot); lip slot 8.2 wide just clears the Ø8 stub
 for bx, by in bolt_xy: sk = sk.cut(cyl_z(bx, by, 1.7, -5, H+5))   # Ø3.4 through, fully enclosed

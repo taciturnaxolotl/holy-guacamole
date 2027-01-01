@@ -17,7 +17,7 @@
 | Ring liners | TPU, printed at home, one U-liner per ear. Three fits are provided (ear clearance 0.30 / 0.15 / 0.05 mm). Use the snuggest set that slides on, so the ear bears on the liner before the bolts |
 | Plates | Top and bottom, MJF PA11 0.8 mm, 4 × M2.5 each, in 0.6 mm pockets |
 | Drive | 2 × Palm Beach Bots D2822 1100KV, 1/8" shaft, 70 mm leads to 2 mm bullets |
-| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub (Ø32.4, 5.9 g, six tall inner ribs) with three printed hoops round it, cast VytaFlex 40 tread, 4.8 mm thick and 10.3–11 mm wide, that flows round and under the hoops (4.6 g, printed mould in `cad/parts/wheel/mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
+| Wheels | Ø42 × 12 mm (v3.4h; was 9): PA11 hub (Ø32.4, 5.5 g, six tall inner ribs) with three printed hoops round it, cast VytaFlex 40 tread, 4.8 mm thick and 10.3–11 mm wide, that flows round and under the hoops (4.6 g, printed mould in `cad/parts/wheel/mould`), outboard MR128 bearing (seat reamed to 12 mm). Centres r 57.45 |
 | Battery | GNB 3S 380 mAh HV, 55 × 16 × 18 mm measured (55 × 17 × 20 listed), 32 g, 13.05 V full |
 | ESC | Repeat AM32 dual, 28 × 20 mm, standing on edge against the S bay wall. Current limit 4–5 A per channel |
 | Receiver | BetaFPV ELRS Lite flat-antenna, on a tray in the S pocket, wired to `J5` |
