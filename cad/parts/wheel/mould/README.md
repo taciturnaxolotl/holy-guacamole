@@ -18,7 +18,7 @@ The block changed on 2026-12-30. The first casts in the older one filled under t
 | `mould_half.step` | 2 | flat bottom (the side with the big round pockets) on the bed, basin up. Both halves are the same part. Use a brim if the corners lift. Rub the split face on sandpaper laid on something flat until it's scratched all over: that face is the seal. Sand the round walls smooth, layer lines grip the rubber and copy onto the tread |
 | `mould_cap.step` | 2 | nut pocket on the bed, plugs up. New on 2026-12-30: a lid over the tread, and a pocket in the middle for the hub's boss. It fits older hubs too. Sand the underside of the lid smooth |
 | `mould_washer.step` | 2 | flat side on the bed, spigot up. Same washer as before |
-| `../hub.step` | 2 + spares | motor side on the bed. The boss that faces the motor sticks out 2.75 mm, so an FDM print needs support under the rim and ribs. The hoops bridge about 4.5 mm between posts. Hubs from before 2027-01-01 cast fine but make the wheel too long for the frame (19.85 or 15.85 mm end to end; this one is 18.6). PLA+ is for fit checks and practice casts, PA11 for spinning fast |
+| `../hub.step` | 2 + spares | motor side on the bed. The boss that faces the motor sticks out 1.75 mm, so an FDM print needs support under the rim and ribs. The hoops bridge about 4.5 mm between posts. Hubs from before 2027-01-01 cast fine but make the wheel too long for the frame (19.85 or 15.85 mm end to end; this one is 17.6). PLA+ is for fit checks and practice casts, PA11 for spinning fast |
 
 **Hardware, all M3:** two × 30 socket-head bolts for the wheels, five × 20 for the block, nine nuts. Two 9 mm bits of 1.75 mm filament line the halves up. The printed washers go under the wheel bolts' heads: a standard M3 washer is Ø7, the same as the hole in the block.
 
@@ -49,7 +49,7 @@ To cast one wheel, fit the hub and cap on that side only and block the other gat
 
 The hub goes over the raised boss round the motor's shaft and sits flat on the bell. Three M2 × 8 button-head screws, with thread lock, reach 2.8 mm into the bell, which is 3 mm thick there. Longer ones could reach the windings.
 
-**Check one bare hub in the frame before casting.** The bearing's seat is printed Ø11.8 on purpose, so ream or file it to 12 first. With the bearing pushed up to the hub's shoulder, it should drop into its seat. The gap from the hub's outer rim to the well's end wall should be about 2.3 mm (2.1 to 2.5). If it isn't, the motor is not 22.5 mm from plate to bell: change `MOTOR_L` in `wheel_v33.py`, and the hub follows.
+**Check one bare hub in the frame before casting.** The bearing's seat is printed Ø11.8 on purpose, so ream or file it to 12 first. With the bearing pushed up to the hub's shoulder, it should drop into its seat. The gap from the hub's outer rim to the well's end wall should be about 2.3 mm (2.1 to 2.5). If it isn't, the motor is not 23.5 mm from plate to bell: change `MOTOR_L` in `wheel_v33.py`, and the hub follows.
 
 ## Check each wheel before it goes on
 At 4000 rpm the bot's spin pushes the tread outboard at about 1000 g, the wheel's own spin throws it outward at about 2600 g, and the two together add about ±1900 g along the axle that reverses every wheel turn.

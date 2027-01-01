@@ -1,6 +1,6 @@
 # Parts to make or order
 
-Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (origin on the spin axis, +Y = N, the switch and USB end). The wheel parts are the exception: they are in their own coordinates (axis +z, the rim's inboard face at z 0, the hub's seat on the motor bell at z -2.75). The STEPs are the source of truth; the DXFs are cut from them with `export_dxf.py` and checked with `check_dxf.py`, both in [`../scripts`](../scripts).
+Everything here is chassis v3.4h (12 mm wheels), in mm, in the chassis frame (origin on the spin axis, +Y = N, the switch and USB end). The wheel parts are the exception: they are in their own coordinates (axis +z, the rim's inboard face at z 0, the hub's seat on the motor bell at z -1.75). The STEPs are the source of truth; the DXFs are cut from them with `export_dxf.py` and checked with `check_dxf.py`, both in [`../scripts`](../scripts).
 
 ## What to order
 

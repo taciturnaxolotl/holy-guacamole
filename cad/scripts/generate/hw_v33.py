@@ -46,7 +46,7 @@ for s in (1, -1):                                                       # 4x M3 
         ms = U(ms, cylx(s*WALL0, xs, 2.75, y, z).union(cylx(xs, s*(WALL0+9.0), 1.5, y, z)))
 ws = None
 for s in (1, -1):                                                       # 3x M2 x 8 button heads per wheel, seated in the hub boss c-bores (wheel_v33.py), 2.8 mm into the bell
-    _seat = 5.2-(51.25-26.0-22.5)                                       # MOTOR_L in wheel_v33.py
+    _seat = 5.2-(51.25-26.0-23.5)                                       # MOTOR_L in wheel_v33.py
     for k in range(3):
         a = math.radians(120*k+90); lx, ly = 6.0*math.cos(a), 6.0*math.sin(a)
         g = lambda lz: (s*lz+s*(W0+0.05), ly, -s*lx+14.5)

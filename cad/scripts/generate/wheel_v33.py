@@ -6,7 +6,7 @@ exports ../../parts/wheel/{hub,tread,bearing}.step and ../../parts/wheel/mould/m
 import math, cadquery as cq
 W = 12.0; R_T = 21.0; R_H = 16.2; R_RIM_IN = 14.9          # hub width, tread OD, hub floor (= tread ID), hub rim ID
 R_BOSS = 8.0; R_SP0 = 4.2; WEB_T = 9.0; N_SPOKE = 6; SPOKE_W = 1.6   # tall thin ribs: the gyroscopic load reverses every wheel turn
-MOTOR_L = 22.5                                               # the real motor, mounting plate to the bell's flat face (kieran, 2027-01-01). The vendor STEP and the shop say 21.4, and a hub sized to them stood the wheel too far out for the frame. This one number sets the hub's length
+MOTOR_L = 23.5                                               # the real motor, mounting plate to the bell's flat face (kieran, 2027-01-01). The vendor STEP and the shop say 21.4, and a hub sized to them stood the wheel too far out for the frame. This one number sets the hub's length
 BELL_H = 51.25-26.0-MOTOR_L                                  # how far the hub reaches past z=0 to the bell. It puts the wheel 0.2 inboard of its place in the CAD, the middle of the bearing seat's 0.4 mm of play
 REC_R, REC_D = 4.65, 4.8                                     # the bell's raised boss is Ø8.92 x 4.0 in the vendor STEP and 4.31 tall by the shop's lengths: it goes into a recess deeper than itself, so the hub lands on the bell's flat face and the boss centres it
 BOSS_T = 5.2-BELL_H+1.4   # M2 x 8 under 5.2 of hub goes 2.8 into the bell, which is 3 thick there

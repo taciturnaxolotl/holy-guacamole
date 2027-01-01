@@ -4,14 +4,14 @@ Units and axes are as in the [CAD README](README.md).
 
 ## Wider wheel wells, hub sized to the real motor (2027-01-01)
 
-With the hub flat on the bell, the motor and wheel would not go into the printed frame: they measured 38.5 mm or more from the motor's plate to the hub's outer face, and the gap was 38. The vendor's motor model is 21.4 mm from plate to bell, and the real one is about 22.5. The frame had not been ordered, so it changed too.
+With the hub flat on the bell, the motor and wheel would not go into the printed frame: they measured 38.5 mm or more from the motor's plate to the hub's outer face, and the gap was 38. The vendor's motor model is 21.4 mm from plate to bell, and the real one is 23.5. The frame had not been ordered, so it changed too.
 
 - **Frame:** each wheel well is 1 mm wider on both sides, and its top and bottom edge is trimmed back beside the wheel. The bearing housing stays where it was. The plates' wheel notches follow.
-- **Hub:** reaches 2.75 mm toward the motor instead of 4, set by one number, `MOTOR_L`. The rim stops 0.6 mm short of where it did.
+- **Hub:** reaches 1.75 mm toward the motor instead of 4, set by one number, `MOTOR_L`. The rim stops 0.6 mm short of where it did.
 - **Room for knocks:** the wheel can shift about 1.8 mm either way before it touches the frame. The bearing takes an outward push first, as before.
 - **Strength (`fea_v33.py`, old and new frame run the same way, 800 g knock at 4000 rpm):** the worst peak falls from 47 to 34 MPa with the ring fitted, and from 52 to 36 without its support. Those peaks are single hot spots: 99% of the frame stays under 11.4 MPa, as before (11.0). The README's 30 MPa limit is for the peak, so neither frame passes it on this mesh.
 - **Unchanged:** tread, bearing, mould, caps, ring, motors, board and battery bay.
-- **Model:** the motors in `reference/` are still the vendor's, so the CAD shows a 1.3 mm gap between bell and hub that the real, longer motor fills.
+- **Model:** the motors in `reference/` are still the vendor's, so the CAD shows a 2.3 mm gap between bell and hub that the real, longer motor fills.
 
 ## Hub sits flat on the motor (2026-12-30)
 
