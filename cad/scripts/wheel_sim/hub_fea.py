@@ -30,7 +30,7 @@ f = 2*wb*w*(Mn*r*np.sin(th))[:, None]*ez; f[rim] += 2*wb*w*mt*rt*(np.sin(th[rim]
 def patch(a, z0, z1): d = np.abs((np.degrees(th)-a+180) % 360-180); return rim & (d < 12) & (z >= z0) & (z <= z1)
 for a, nm in ((0, 'spoke'), (GAP, 'gap')):
     F[f'land_mid_{nm}'] = dist(patch(a, 0, 12), (-100*math.cos(math.radians(a)), -100*math.sin(math.radians(a)), 0)); F[f'land_edge_{nm}'] = dist(patch(a, 8.9, 12.01), (-100*math.cos(math.radians(a)), -100*math.sin(math.radians(a)), 0))
-    F[f'side_{nm}'] = dist((r > 16.1) & (z > 11.99) & (z < 12.01) & (np.abs((np.degrees(th)-a+180) % 360-180) < 15), (0, 0, -100))
+    F[f'side_{nm}'] = dist((r > 16.1) & (np.abs(z-z[r > 16.1].max()) < .01) & (np.abs((np.degrees(th)-a+180) % 360-180) < 15), (0, 0, -100))
 os.chdir(os.environ.get('WORK', '/tmp'))
 with open(tag+'.inp', 'w') as q:
     q.write('*NODE,NSET=N\n'+''.join(f'{i+1},{a:.6f},{b:.6f},{c:.6f}\n' for i, (a, b, c) in enumerate(X)))

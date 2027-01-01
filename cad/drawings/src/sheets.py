@@ -138,7 +138,7 @@ def item_rows():
     v = lambda n, d: abs(volume(n)) / 1000 * d
     r = [("1", "1", "FRAME, LOWER HALF", "MJF PA11", f"{v('lower', 1.05):.1f}"), ("2", "1", "FRAME, UPPER HALF", "MJF PA11", f"{v('upper', 1.05):.1f}"), ("3", "1", "PLATE, TOP", "MJF PA11, 0.8", f"{v('top', 1.05):.1f}"),
          ("4", "1", "PLATE, BOTTOM", "MJF PA11, 0.8", f"{v('bot', 1.05):.1f}"), ("5", "1", "WEAPON RING", "AR550 PLATE, 3/16 IN (4.76)", f"{v('ring', 7.85):.0f}"), ("6", "6", "EAR LINER", "TPU, PRINTED. 3 FITS, SEE SHEET 17", "0.1"),
-         ("7", "2", "MOTOR, BRUSHLESS OUTRUNNER", "PALM BEACH BOTS D2822 1100KV", "44"), ("8", "2", "WHEEL HUB", "MJF PA11", "5.9"), ("9", "2", "TREAD", "VYTAFLEX 40, CAST ON 8, SEE SHEET 19", "4.6"),
+         ("7", "2", "MOTOR, BRUSHLESS OUTRUNNER", "PALM BEACH BOTS D2822 1100KV", "44"), ("8", "2", "WHEEL HUB", "MJF PA11", "5.6"), ("9", "2", "TREAD", "VYTAFLEX 40, CAST ON 8, SEE SHEET 19", "4.6"),
          ("10", "2", "BEARING", "MR128, 8 \u00d7 12 \u00d7 3.5", "1.3"), ("11", "1", "CARRIER BOARD ASSEMBLY", "REV 2, 40 \u00d7 76 \u00d7 1.6, WITH XIAO RP2350", "12"), ("12", "1", "ESC, DUAL BRUSHLESS", "REPEAT ROBOTICS AM32", "6"),
          ("13", "1", "BATTERY", "GNB 3S 380 mAh LiHV, 55 \u00d7 16 \u00d7 18, XT30-F", "32"), ("14", "1", "POWER SWITCH", "FINGERTECH MINI, 3/32 IN HEX", "2.2"), ("15", "1", "RECEIVER", "BETAFPV ELRS LITE 2.4 GHz, FLAT ANTENNA", "0.5"),
          ("16", "2", "HEADING LED", "TINYSLED, ORANGE", "0.4"), ("17", "1", "USB-C EXTENSION", "FLAT RIBBON, SLIM MALE END, PANEL SOCKET", "1.5"),

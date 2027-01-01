@@ -209,7 +209,7 @@ def fasteners():
             out[f"ms{n}{i}"] = place(shcs(3, 6, 5.5, 3, 2.5), (s * 23.5, y, 14.5 + dz), "x" if s > 0 else "-x")
         for k in range(3):
             a = math.radians(120 * k + 90)
-            out[f"ws{n}{k}"] = place(button(2, 8, 3.5, 1.1, 1.3), (s * (1.2 + 51.45), 6 * math.sin(a), 14.5 - s * 6 * math.cos(a)), "-x" if s > 0 else "x")
+            out[f"ws{n}{k}"] = place(button(2, 8, 3.5, 1.1, 1.3), (s * (2.45 + 51.45), 6 * math.sin(a), 14.5 - s * 6 * math.cos(a)), "-x" if s > 0 else "x")
     return out
 
 
